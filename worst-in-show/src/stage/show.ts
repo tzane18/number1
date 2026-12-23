@@ -1,4 +1,5 @@
 import { DOT, REGINALD } from '../content/cast';
+import { makeover } from './acts/makeover';
 import { choose } from './acts/choose';
 import { anyObjections, duel, trial } from './acts/objection';
 import { addLines } from '../content/lines';
@@ -478,21 +479,7 @@ export class Show {
   }
 
   /** Halfway through everybody may add to their masterpiece. */
-  private async makeover() {
-    const g = this.game, w = this.world, ps = this.players.filter(p => p.bot || p.on); g.players = ps;
-    await this.hud.close(); w.strike(); this.hud.clear(); w.light('day'); green(w, { width: 24 }); w.look({ x: 0, y: 5.4, z: 21, lx: 0, ly: 2.5, lz: 0, fov: 30 }, 0);
-    this.sound.music('draw'); this.hud.title('The Makeover', 'Add one thing to your contestant.', 'Half time'); void this.talk.say('makeover', { now: true }).catch(() => {});
-    const per = ps.length > 16 ? 10 : ps.length > 8 ? 8 : 8, sc = ps.length > 16 ? 0.72 : ps.length > 8 ? 0.85 : 1.1;
-    const stand = (p: Player, i: number) => { const r = Math.floor(i / per), c = i % per, n = Math.min(per, ps.length - r * per), u = w.puppet(p, p.look); u.scale = sc; u.place((c - (n - 1) / 2) * 2.5 * sc + (r % 2) * 0.8, 0, 3 - r * 2.3); u.mood = 'idle'; return u; };
-    ps.forEach(stand); w.tagAll(ps, 30); await this.clock.wait(2.2); await this.hud.open();
-    for (const p of ps) if (p.d) { p.d = { s: p.d.s.slice(0, 120), e: p.d.e }; }
-    this.hud.prompt('Add one thing!', 'A hat. Wings. A bigger bottom.');
-    const out = await g.draw({ who: ps.filter(p => p.extra !== 'walk'), ask: 'Add one thing!', sub: 'It changes how they perform', secs: 25, under: p => p.d ?? undefined, eyes: false, keep: false, done: 'Lovely!' });
-    this.hud.prompt(null);
-    for (const [p, d] of out) { p.d = cleanDoodle({ s: d.s, e: p.d?.e ?? d.e }); redress(p); }
-    let i = 0; for (const p of ps) { const u = stand(p, i); w.bits.burst('puff', u.x, 1, u.z + 0.3, 10); u.punch(0.4); this.sound.ladder(i, 0.4); u.mood = 'cheer'; w.tag(u, p.name, { c: p.c }); await this.clock.wait(Math.min(0.14, 1.8 / ps.length)); i++; }
-    void this.talk.say('makeover.done', { now: true }).catch(() => {}); await this.clock.wait(3.2);
-  }
+  private async makeover() { const g = this.game, ps = g.players = this.players.filter(p => p.bot || p.on); await makeover(g, ps, p => redress(p)); }
 
   /** Podium, trophies, and everybody gets something. */
   private async ceremony() {

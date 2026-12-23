@@ -164,11 +164,15 @@ export class World {
     const seen = new Set(f.flatMap(q => q.s.map(z => z.u)));
     for (const u of this.crew.puppets) if (!seen.has(u)) u.visible = false;
     const from = this.vantage(m);
+    // the camera follows a smoothed copy of the path, so it glides without ever falling behind, whatever the frame rate
+    const path = f.map(q => q.s.find(z => z.u === m.u)).map((z, i, l) => z ?? l.find(y => y) ?? { x: 0, y: 0, z: 0 });
+    const glide = f.map((_, i) => { let x = 0, y = 0, z = 0, w = 0; for (let j = Math.max(0, i - 7); j <= Math.min(f.length - 1, i + 7); j++) { const c = 8 - Math.abs(j - i), p = path[j]!; x += p.x * c; y += p.y * c; z += p.z * c; w += c; } return { x: x / w, y: y / w, z: z / w }; });
     return k => {
       const t = a + (b - a) * clamp(k); while (i < f.length - 2 && f[i + 1]!.t < t) i++;
       const p = f[i]!, q = f[i + 1]!, h = clamp((t - p.t) / Math.max(1e-3, q.t - p.t));
       for (const z of p.s) { const n = q.s.find(y => y.u === z.u) ?? z, u = z.u; u.x = lerp(z.x, n.x, h); u.y = lerp(z.y, n.y, h); u.z = lerp(z.z, n.z, h); u.vx = z.vx * 0.45; u.vy = z.vy * 0.45; u.vz = z.vz * 0.45; u.spin = lerp(z.spin, n.spin, h); u.turn = z.turn; u.scale = z.scale; u.face = z.face; u.mood = z.mood; u.visible = z.visible && (u === m.u || !(u.z > m.u.z + 0.9 && Math.abs(u.x - m.u.x) < 5)); }
-      const u = m.u, big = Math.max(0.8, u.scale); this.chase({ x: u.x + from.x * big, y: u.y + from.y * big, z: u.z + from.z * big, lx: u.x, ly: u.y + 1.15 * big, lz: u.z, fov: 30 }, k === 0 ? 1000 : 9);
+      const big = Math.max(0.8, m.u.scale), c = glide[i]!, d = glide[i + 1] ?? c, x = lerp(c.x, d.x, h), y = lerp(c.y, d.y, h), z = lerp(c.z, d.z, h);
+      this.chase({ x: x + from.x * big, y: y + from.y * big, z: z + from.z * big, lx: x, ly: y + 1.15 * big, lz: z, fov: 30 }, 1000);
     };
   }
 
@@ -197,7 +201,6 @@ export class World {
     const act = dt * this.slow;
     this.t += act;
     this.stop -= dt;
-    for (const f of this.ticks) f(act, this.t);
     this.crew.update(this.stop > 0 ? 0.0001 : act); this.record();
     for (const p of this.props) p.update(act);
     this.bits.update(act, this.cam);
@@ -213,6 +216,8 @@ export class World {
     this.cam.lookAt(s.lx + n(0.8) * sh * 0.3, s.ly + n(1.1) * sh * 0.3, s.lz);
     this.cam.rotateZ(n(0.7) * sh * 0.02);
     const fov = s.fov - this.kick; if (Math.abs(fov - this.cam.fov) > 0.001 || this.asp !== this.cam.aspect) { this.cam.fov = fov; this.asp = this.cam.aspect; this.cam.updateProjectionMatrix(); }
+    // after the camera, so that scenery which travels with the view is never a frame behind
+    for (const f of this.ticks) f(act, this.t);
     this.sun.target.position.set(s.lx, s.ly * 0.4, s.lz); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 50);
     for (const [u, t] of this.tags) if (!t.update(dt, u, this.cam)) { t.dispose(); this.tags.delete(u); }
     if (!this.blind) this.renderer.render(this.scene, this.cam);
