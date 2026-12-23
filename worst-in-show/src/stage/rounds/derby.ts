@@ -44,8 +44,8 @@ const derby: Round = {
     'derby.pants': [{ w: 'R', t: 'Those are my pants, {p}.' }, { w: 'D', t: 'Oh, I ironed those!' }, { w: 'R', t: 'I should like them back, {p}.' }],
     'derby.goose': [{ w: 'R', t: 'Who opened the crate?' }, { w: 'D', t: 'Nobody told me there was a goose!' }, { w: 'R', t: 'It was clearly labelled. Nobody reads.' }, { w: 'D', t: 'Run, babies! Run!' }],
     'derby.fling': [{ w: 'R', t: 'The goose has taken {p}.' }, { w: 'D', t: 'That is one way to travel!' }, { w: 'R', t: 'First class goose for {p}.' }, { w: 'R', t: 'The goose is within its rights.' }],
-    'derby.photo': [{ w: 'R', t: 'Nobody breathe. That is how we got here.' }, { w: 'D', t: 'I cannot look! Yes I can!' }, { w: 'R', t: 'We shall need the ruler.' }],
-    'derby.snail': [{ w: 'R', t: 'And now, the snail.' }, { w: 'D', t: 'I have money on the snail!' }, { w: 'R', t: 'The snail has trained all year for this.' }, { w: 'D', t: 'Come on, snail! Sorry, everyone else!' }],
+    'derby.photo': [{ w: 'R', t: 'Nobody breathe. That is how we got here.' }, { w: 'D', t: 'Whose nose is that? Is that a nose?' }, { w: 'R', t: 'We shall need the ruler.' }],
+    'derby.snail': [{ w: 'R', t: 'And now, the snail.' }, { w: 'D', t: 'I bet my best bow on the snail!' }, { w: 'R', t: 'The snail has trained all year for this.' }, { w: 'D', t: 'Come on, snail! Sorry, everyone else!' }],
     'derby.beaten': [{ w: 'R', t: 'Beaten by a snail. Magnificent, {p}.' }, { w: 'D', t: 'The snail did it! I am crying!' }, { w: 'R', t: 'History will remember {p}.' }, { w: 'R', t: 'In fairness, a very quick snail.' }],
   },
 

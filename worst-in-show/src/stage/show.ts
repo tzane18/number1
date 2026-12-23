@@ -258,14 +258,14 @@ export class Show {
 
   private async lobby() {
     this.phase = 'lobby'; this.now = 'lobby'; this.single = null; this.hostNews(true);
-    this.world.strike(); this.hud.clear(); this.hud.showJoin(false);
+    this.world.strike(); this.hud.clear(); this.hud.showJoin(false); this.hud.root.classList.add('green');
     const set = lobby(this.game); this.onDrawn = p => set.drawn(p); this.onGone = p => set.gone(p); this.onRename = () => set.renamed(); this.onBoop = p => set.tap(p); this.onNew = () => {};
     this.drawLobby(); await this.hud.open(); this.hud.untitle();
     const start = new Promise<void>(ok => { this.go = () => { if (this.players.length) ok(); }; });
     for (const p of this.players) this.welcome(p);
     if (this.opt.auto) await this.clock.wait(this.quick ? 0.2 : 1.5).catch(() => {}); else await start;
     this.go = null; this.onRename = null; this.onDrawn = this.onNew = this.onGone = this.onBoop = null;
-    this.phase = 'show'; this.lobbyEl?.remove(); this.footEl?.remove(); this.lobbyEl = this.footEl = null; this.hostNews(true);
+    this.phase = 'show'; this.hud.root.classList.remove('green'); this.lobbyEl?.remove(); this.footEl?.remove(); this.lobbyEl = this.footEl = null; this.hostNews(true);
     // everybody runs into the tent. A skip only shortens the run
     if (!this.quick && set.ready) await set.ready().catch(e => { if (!(e instanceof Skip)) console.error('lobby', e); });
   }

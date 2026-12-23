@@ -11,7 +11,7 @@ import { BOARD_H, buildStreet } from './_opening_set';
 
 export interface Venue { /** 0 village, 1 county, 2 city, 3 the world, 4 the moon */ i: number; name: string; from: string }
 export const openingLines: Lines = {
-  'op.0': [{ w: 'R', t: 'The hall has asked us not to touch anything.' }, { w: 'R', t: 'Four hundred years of tradition end tonight.' }, { w: 'D', t: 'They let us have the good chairs, Reginald!' }],
+  'op.0': [{ w: 'R', t: 'The hall has asked us not to touch anything.' }, { w: 'R', t: 'They mended the roof this morning. Such optimism.' }, { w: 'D', t: 'They let us have the good chairs, Reginald!' }],
   'op.1': [{ w: 'R', t: 'The county expects greatness. The county is new to this.' }, { w: 'D', t: 'I promised the farmer we would close the gate!' }, { w: 'R', t: 'Every cow within ten miles has a ticket.' }],
   'op.2': [{ w: 'R', t: 'The city has seen everything. Until this evening.' }, { w: 'D', t: 'They have a lift here! I went in it twice!' }],
   'op.3': [{ w: 'R', t: 'Every nation has sent its very best. And then there is us.' }, { w: 'D', t: 'I waved at the queen! It was a lamp!' }],

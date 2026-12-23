@@ -22,7 +22,7 @@ export const ceremonyLines: Lines = {
   'end.award': [{ w: 'R', t: 'And the prize for effort goes to {p}.' }, { w: 'R', t: 'A unanimous decision: {p}!' }, { w: 'R', t: 'Nobody else even entered. {p}!' }, { w: 'R', t: 'Please be upstanding for {p}.' }, { w: 'R', t: 'The judges wept. Well done, {p}.' }, { w: 'R', t: 'By a margin of one biscuit: {p}!' }],
   'end.third': [{ w: 'R', t: 'In third place: {p}!' }, { w: 'R', t: 'Third, and proud of it: {p}!' }],
   'end.second': [{ w: 'R', t: 'In second place: {p}!' }, { w: 'R', t: 'So very close. {p}!' }],
-  'end.hush': [{ w: 'R', t: 'And now, the winner. Nobody breathe.' }, { w: 'D', t: 'I cannot look. I am looking.' }, { w: 'R', t: 'Silence, please. This is history.' }],
+  'end.hush': [{ w: 'R', t: 'And now, the winner. Let me find my glasses.' }, { w: 'D', t: 'I cannot look. I am looking.' }, { w: 'R', t: 'Silence, please. This is history.' }],
   'end.win': [{ w: 'R', t: 'Best in Show, for the whole evening: {p}!' }, { w: 'R', t: 'Your champion: {p}!' }, { w: 'R', t: 'Bow down. It is {p}!' }],
   'end.equal': [{ w: 'R', t: 'Sit down. There is another top prize.' }, { w: 'R', t: 'One more trophy. It is exactly as big.' }, { w: 'D', t: 'Wait! The other top prize! The good one!' }],
   'end.worst': [{ w: 'R', t: 'Worst in Show, for the whole evening: {p}!' }, { w: 'R', t: 'Nobody has ever failed so beautifully. {p}!' }, { w: 'R', t: 'A disaster from start to finish. Bravo, {p}!' }],

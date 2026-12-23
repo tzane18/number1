@@ -4,12 +4,12 @@ import { SAMPLES } from '../../content/sketch';
 import type { Doodle } from '../../shared/doodle';
 import { clamp, damp } from '../../shared/rng';
 import type { Game, Round } from '../game';
-import type { Player } from '../players';
+import { isHouse, type Player } from '../players';
 import { makeCutout } from '../world/cutout';
-import { cutShape, paint } from '../world/kit';
+import { cutShape, paint, slab } from '../world/kit';
 import type { Puppet } from '../world/puppet';
 import { H, Lens, THROUGH, W, type Gadget } from './_whose_lens';
-import { away, BAG, Bag, BOX, gallery, PIC, Plate } from './_whose_set';
+import { away, BAG, Bag, BOX, gallery, PIC, Plate, stage } from './_whose_set';
 
 /**
  * Whose Bit Is This? Somebody's creature hangs in a gilded frame, seen from far too close through something
@@ -17,8 +17,10 @@ import { away, BAG, Bag, BOX, gallery, PIC, Plate } from './_whose_set';
  * Guess, and then throw custard at the picture so that nobody else can.
  */
 interface Sitter { name: string; label: string; c: string; d: Doodle; p?: Player; judge?: 'R' | 'D' }
-type State = 'stand' | 'fly' | 'glass' | 'wash';
-interface Guest { p: Player; u: Puppet; bag: Bag; x: number; y: number; z: number; st: State; t: number; vy: number; vx: number; vz: number; spin: number; pts: number; right: number; asked: number; wrong: Sitter[]; blamed: Sitter[]; opts: Sitter[]; said: Sitter | null; at: number; cool: number; idle: number; threw: number; glassed: boolean }
+type State = 'stand' | 'fly' | 'glass' | 'wash' | 'trap' | 'puff';
+/** what happens to people who do not know their own family. A different one for every picture */
+type Exit = 'bounce' | 'trap' | 'sneeze' | 'pop';
+interface Guest { p: Player; u: Puppet; bag: Bag; x: number; y: number; z: number; st: State; t: number; vy: number; vx: number; vz: number; spin: number; pts: number; eye: number; sc: number; pop: number; right: number; asked: number; wrong: Sitter[]; blamed: Sitter[]; opts: Sitter[]; said: Sitter | null; at: number; cool: number; idle: number; threw: number; glassed: boolean }
 interface Blob { o: THREE.Object3D; t: number; from: THREE.Vector3; to: THREE.Vector3; hit: () => void }
 
 /** people nobody has ever met, for families too small to fill a line up */
@@ -26,15 +28,27 @@ const STRANGERS: [string, number][] = [['Lance the horse', 0], ['Gary the potato
 const PAPERS = ['#f3a5b5', '#9fd6e8', '#f7cf6b', '#a9dfc4', '#c9b6f2', '#ffb48a'];
 const NUMBER = ['Nobody', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const count = (n: number) => NUMBER[n] ?? String(n);
-const FULL = 100, LOW = 20, SECS = [7, 6.5, 6, 5.5, 5, 5];
+const FULL = 100, LOW = 20, SECS = [6.5, 6, 5.5, 5, 5.5], FOOL = 60;
+/** who has hung on this wall tonight, and what they looked like when they did */
+const shown = new Map<string, string>(), used = new Set<string>();
+/** the least used first, in a different order every time */
+const fresh = <T extends string>(l: T[], g: Game, tag: string, n = l.length): T[] => { const left = l.filter(q => !used.has(tag + q)); if (left.length < n) for (const q of l) used.delete(tag + q); const out = [...g.rng.shuffle(left), ...g.rng.shuffle(l.filter(q => !left.includes(q)))].slice(0, n); for (const q of out) used.add(tag + q); return out; };
 
+const HOME = { x: 0, y: 5.2, z: 24, lx: 0, ly: 3.6, lz: 0, fov: 30.5 };
+let pic: THREE.Mesh, holes: THREE.InstancedMesh;
 let lens: Lens, plate: Plate, reg: Puppet, dot: Puppet, sorry: THREE.Object3D[] = [], waves: THREE.Object3D[] = [];
 
 const whose: Round = {
-  id: 'whose', name: 'Whose Bit Is This?', how: 'Guess whose creature this is.', mood: 'wits', thumb: 'pick', min: 3, max: 40, secs: 70, music: 'sneaky', light: 'theatre',
+  id: 'whose', name: 'Whose Bit Is This?', how: 'Guess whose creature this is.', mood: 'wits', thumb: 'pick', min: 5, max: 40, secs: 66, music: 'sneaky', light: 'theatre',
+  editions: [
+    { id: 'pair', name: 'Two At Once', note: 'Two creatures, one frame. Name either one.' },
+    { id: 'shadow', name: 'The Shadow Show', note: 'The lamp has broken. Shadows only.' },
+    { id: 'upside', name: 'Hung By A Fool', note: 'Everything is on the wall upside down.' },
+  ],
   lines: {
     'whose.title': [{ w: 'R', t: 'Art. Seen from slightly too close.' }, { w: 'D', t: 'I love a gallery. Nobody touch anything!' }, { w: 'R', t: 'Everybody has a bag on. For fairness.' }],
-    'whose.look': [{ w: 'R', t: 'Note the brushwork. Note the sausages.' }, { w: 'D', t: 'Is that a knee? I hope that is a knee.' }, { w: 'R', t: 'A masterpiece. Or an elbow.' }, { w: 'D', t: 'I know that one! I am not allowed to say.' }, { w: 'R', t: 'I have seen this in a dream. A bad one.' }],
+    'whose.look': [{ w: 'R', t: 'Note the brushwork. Then look away.' }, { w: 'D', t: 'Is that a knee? I hope that is a knee.' }, { w: 'R', t: 'A masterpiece. Or an elbow.' }, { w: 'D', t: 'I know that one! I am not allowed to say.' }, { w: 'R', t: 'I have seen this in a dream. A bad one.' }, { w: 'D', t: 'It moved! Paintings do not usually move.' }],
+    'whose.last': [{ w: 'R', t: 'Our final piece. It is insured.' }, { w: 'D', t: 'Last one! I am holding my own hand.' }, { w: 'R', t: 'We have saved the worst until last.' }],
     'whose.known': [{ w: 'R', t: 'Unmistakable. It is {p}.' }, { w: 'R', t: '{p} is thrilled to be recognised.' }, { w: 'D', t: 'Look at that little face! So happy!' }, { w: 'R', t: 'One would know that anywhere. {p}.' }],
     'whose.all': [{ w: 'D', t: 'They all knew! That is love, that is.' }, { w: 'R', t: 'Every one of you. How very dull.' }, { w: 'R', t: 'Nobody was fooled, {p}.' }],
     'whose.some': [{ w: 'R', t: 'It was, of course, {p}.' }, { w: 'D', t: 'Some of you need to visit more often.' }, { w: 'R', t: 'Half of you have never looked at {p}.' }, { w: 'D', t: 'Mixed results. Mostly flying ones.' }],
@@ -45,23 +59,25 @@ const whose: Round = {
   },
 
   set(g) {
-    const w = g.world; lens = new Lens(); gallery(g, lens); plate = new Plate(g);
+    const w = g.world; lens = new Lens(); lens.shadow = g.edition === 'shadow'; pic = gallery(g, lens); if (g.edition === 'upside') pic.rotation.z = Math.PI; if (lens.shadow) w.light('night'); plate = new Plate(g);
     reg = w.extra(REGINALD, '#1d1a26'); dot = w.extra(DOT, '#e5342b');
-    for (const [u, s] of [[reg, -1], [dot, 1]] as const) { u.scale = 1.42; u.face = -s; u.place(s * BOX.x, BOX.y + 0.35, BOX.z + 0.35); }
+    for (const [u, s] of [[reg, -1], [dot, 1]] as const) { u.scale = 1.42; u.face = -s; u.place(s * BOX.x, BOX.y + 0.35, BOX.z + 0.35); if (g.edition === 'upside') { u.spin = Math.PI; u.y += 1; } }
     sorry = [-1, 1].map(s => { const o = away(); o.visible = false; return w.add(o, s * BOX.x, BOX.y + 1.62, BOX.z + 0.9); });
-    waves = [0, 1, 2].map(i => { const p: number[] = [-19, -4]; for (let k = 0; k <= 76; k++) p.push(-19 + k * 0.5, 0.9 + (k % 4 === 1 ? 0.55 : k % 4 === 2 ? 0.42 : 0)); p.push(19, -4); const o = cutShape(p, 0.12, ['#8fd6f0', '#5cb8e0', '#3f9fd0'][i]!); o.visible = false; return w.add(o, 0, -4, [3.9, 1.9, -0.6][i]!); });
-    const sea = new THREE.Mesh(new THREE.BoxGeometry(38, 4, 5.6), paint('#5cb8e0')); sea.geometry.translate(0, -1.35, 0); sea.visible = false; waves.push(w.add(sea, 0, -6, 1.1));
-    w.look({ x: 0, y: 5.2, z: 22, lx: 0, ly: 4.45, lz: 0, fov: 30.5 }, 0); w.spread(15);
+    waves = [0, 1, 2].map(i => { const p: number[] = [-19, -4]; for (let k = 0; k <= 76; k++) p.push(-19 + k * 0.5, 0.9 + (k % 4 === 1 ? 0.55 : k % 4 === 2 ? 0.42 : 0)); p.push(19, -4); const o = cutShape(p, 0.12, ['#8fd6f0', '#5cb8e0', '#3f9fd0'][i]!); o.visible = false; return w.add(o, 0, -4, [9, 5.6, 0.4][i]!); });
+    const sea = new THREE.Mesh(new THREE.BoxGeometry(38, 4, 9), paint('#5cb8e0')); sea.geometry.translate(0, -1.35, 0); sea.visible = false; waves.push(w.add(sea, 0, -6, 4.4));
+    w.look(HOME, 0); w.spread(15);
     w.every(dt => lens.draw(dt));
     // the guests arrive in their bags behind the curtain
-    const n = g.players.length, rows = n > 14 ? 2 : 1, per = Math.ceil(n / rows), sc = n <= 5 ? 1.42 : n <= 8 ? 1.24 : n <= 11 ? 1.1 : n <= 14 ? 0.96 : n <= 24 ? 0.86 : 0.78, gap = Math.min(3, (rows > 1 ? 19.6 : 18.4) / per);
-    if (rows > 1) { const s = new THREE.Mesh(new THREE.BoxGeometry(21, 0.85, 1.5), paint('#a92333')); s.castShadow = s.receiveShadow = true; w.add(s, 0, 0.42, -1.55); const e = new THREE.Mesh(new THREE.BoxGeometry(21, 0.14, 0.1), paint('#f5b52e')); w.add(e, 0, 0.82, -0.78); }
-    guests = g.players.map((p, i) => { const r = Math.floor(i / per), inRow = Math.min(per, n - r * per), k = i % per, u = w.puppet(p, BAG), bag = new Bag(p), x = (k - (inRow - 1) / 2) * gap + (rows > 1 ? (r ? 0.25 : -0.25) * gap : 0); u.redraw(bag.cut); u.scale = sc; const q: Guest = { p, u, bag, x, y: rows > 1 && r === 1 ? 0.85 : 0, z: rows > 1 ? (r ? -1.5 : 1.7) : (n <= 5 ? 2.4 : 1.6) + (i % 2) * 0.4, st: 'stand', t: 0, vy: 0, vx: 0, vz: 0, spin: 0, pts: 0, right: 0, asked: 0, wrong: [], blamed: [], opts: [], said: null, at: 0, cool: 0, idle: 0, threw: 0, glassed: false }; u.place(q.x, q.y, q.z); return q; });
+    const n = g.players.length, rows = n > 20 ? 3 : n > 10 ? 2 : 1, per = Math.ceil(n / rows), gap = Math.min(2.7, 15.4 / per), sc = [1.5, 1.22, 1][rows - 1]! * Math.min(1, gap / [1.82, 1.4, 1.15][rows - 1]!), step = [0, 0.95, 0.66][rows - 1]!, front = [6.4, 6.6, 7.2][rows - 1]!;
+    for (let r = 1; r < rows; r++) { const z = front - r * 2.1; w.add(slab(22, step * r, 2, '#a92333', { raw: true }), 0, 0, z); w.add(slab(22, 0.12, 0.12, '#f5b52e', { raw: true }), 0, step * r - 0.1, z + 1); }
+    // the back row leaves a gap in the middle, so that nobody stands in front of the price
+    guests = g.players.map((p, i) => { const r = Math.floor(i / per), inRow = Math.min(per, n - r * per), k = i % per, u = w.puppet(p, BAG), bag = new Bag(p), mid = k - (inRow - 1) / 2, x = rows > 1 && r === rows - 1 ? mid * gap * 0.94 + (mid < 0 ? -1 : 1) * 1.9 : mid * gap + (rows > 1 ? (r % 2 ? 0.25 : -0.25) * gap : 0); u.redraw(bag.cut); u.scale = sc; const q: Guest = { p, u, bag, x, y: r * step, z: front - r * 2.1 + (rows > 1 ? 0 : (i % 2) * 0.35), st: 'stand', t: 0, vy: 0, vx: 0, vz: 0, spin: 0, pts: 0, eye: 0, sc, pop: 0, right: 0, asked: 0, wrong: [], blamed: [], opts: [], said: null, at: 0, cool: 0, idle: 0, threw: 0, glassed: false }; u.place(q.x, q.y, q.z); return q; });
+    const ring = new THREE.CircleGeometry(1, 26); ring.rotateX(-Math.PI / 2); holes = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ color: '#1a0c14' }), n); holes.frustumCulled = false; holes.visible = false; w.set.add(holes);
   },
 
   async play(g) {
-    const w = g.world, n = g.players.length, of = new Map(guests.map(q => [q.p, q])), blobs: Blob[] = [];
-    let sitter: Sitter | null = null, t0 = 0, T = 8, open = false, giant: Puppet | null = null, late = false, judgeHit = 0, saidCustard = false, double = 1, wash = 0;
+    const w = g.world, n = g.players.length, STAGE = stage(n), up2 = g.edition === 'upside', pair = g.edition === 'pair', of = new Map(guests.map(q => [q.p, q])), blobs: Blob[] = [];
+    let sitter: Sitter[] | null = null, t0 = 0, T = 8, open = false, giants: Puppet[] = [], late = false, judgeHit = 0, saidCustard = false, double = 1, wash = 0;
     const worth = (t: number) => (FULL - (FULL - LOW) * clamp((t - t0) / (T * 1000))) * double;
 
     // ================================================================ custard
@@ -70,7 +86,7 @@ const whose: Round = {
     const fling = (q: Guest) => {
       if (!open || g.now < q.cool || q.st !== 'stand') return; q.cool = g.now + 0.55; q.threw++; q.vy = Math.max(q.vy, 3); q.u.punch(0.25);
       const from = new THREE.Vector3(q.u.x, q.u.y + q.u.tall * 0.9, q.u.z), up = lens.splats.length + blobs.length, r = g.rng.next();
-      if (up < 5 && r < 0.86) { const x = g.rng.range(0.14, 0.86), y = g.rng.range(0.1, 0.7); lob(from, new THREE.Vector3((x - 0.5) * PIC.w, PIC.y + (0.5 - y) * PIC.h, PIC.z + 0.1), () => { lens.splat(x * W, y * H, g.rng.range(78, 108) * q.p.body.heft); g.play('splat', { vol: 0.5, pan: x - 0.5 }); w.bits.burst('drop', (x - 0.5) * PIC.w, PIC.y + (0.5 - y) * PIC.h, PIC.z + 0.4, 6, { colours: ['#ffd84f', '#f7c93e'], speed: 2.4, size: 0.2 }); }); return; }
+      if (up < 5 && r < 0.86) { const x = g.rng.range(0.14, 0.86), y = g.rng.range(0.1, 0.7); lob(from, new THREE.Vector3((x - 0.5) * PIC.w, PIC.y + (0.5 - y) * PIC.h, PIC.z + 0.1), () => { lens.splat((up2 ? 1 - x : x) * W, (up2 ? 1 - y : y) * H, g.rng.range(78, 108) * q.p.body.heft); g.play('splat', { vol: 0.5, pan: x - 0.5 }); w.bits.burst('drop', (x - 0.5) * PIC.w, PIC.y + (0.5 - y) * PIC.h, PIC.z + 0.4, 6, { colours: ['#ffd84f', '#f7c93e'], speed: 2.4, size: 0.2 }); }); return; }
       const j = [reg, dot].filter(u => u.visible);
       if (r > 0.9 && j.length && g.now > judgeHit + 2.5) { const u = g.rng.pick(j); judgeHit = g.now; lob(from, new THREE.Vector3(u.x, u.y + 2, u.z + 0.3), () => { g.play('splat'); g.play('gasp', { vol: 0.6 }); dirty(u, 1.4); u.mood = 'flail'; u.punch(-0.35); w.bits.burst('drop', u.x, u.y + 2, u.z + 0.5, 16, { colours: ['#ffd84f', '#fff2b0'], speed: 4, size: 0.28 }); g.later(1, () => { u.mood = 'idle'; }); if (!saidCustard) { saidCustard = true; void g.say('whose.custard').catch(() => {}); } }); return; }
       // butterfingers: it lands on a relative
@@ -85,8 +101,15 @@ const whose: Round = {
         if (q.st === 'stand') {
           if (u.y > q.y + 0.01 || q.vy > 0) { q.vy -= 26 * dt; u.y += q.vy * dt; if (u.y <= q.y) { if (q.vy < -7) { u.punch(-0.4); g.play('land', { vol: 0.35, pan: u.x / 12 }); w.bits.burst('puff', u.x, q.y + 0.1, u.z + 0.2, n > 14 ? 2 : 4); } u.y = q.y; q.vy = 0; } }
           const air = u.y > q.y + 0.6; u.vy = q.vy; u.vx = u.vz = 0; u.x = q.x; u.z = q.z; u.spin = damp(u.spin, 0, 12, dt);
-          if (q.idle < g.now) u.mood = air ? (q.vy < -6 ? 'flail' : 'air') : open && late && !q.said && sitter?.p !== q.p ? 'brace' : 'idle';
+          if (q.idle < g.now) u.mood = air ? (q.vy < -6 ? 'flail' : 'air') : open && late && !q.said && !sitter?.some(s => s.p === q.p) ? 'brace' : 'idle';
         } else if (q.st === 'fly') { q.vy -= 15 * dt; u.x += q.vx * dt; u.y += q.vy * dt; u.z += q.vz * dt; u.spin += q.spin * dt; u.vx = q.vx; u.vy = q.vy; u.mood = 'flail'; if (u.y < 0 && q.vy < 0) { u.y = 0; if (q.vy < -5) { q.vy *= -0.45; q.vx *= 0.7; q.spin *= 0.6; u.punch(-0.4); w.bits.burst('puff', u.x, 0.2, u.z, 5); g.play('thud', { vol: 0.4, pan: u.x / 12 }); } else { q.vy = 0; q.vx = damp(q.vx, 0, 6, dt); q.vz = damp(q.vz, 0, 6, dt); q.spin = 0; u.mood = 'dizzy'; const lie = Math.round((u.spin - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2; u.spin = damp(u.spin, lie, 10, dt); } } if (Math.abs(u.x) > 15) u.visible = false; }
+        else if (q.st === 'trap') {
+          // nobody falls until they have looked down
+          if (q.t < 0.62) { u.mood = 'run'; u.vx = 9 * (q.x < 0 ? 1 : -1); u.y = q.y + Math.sin(q.t * 40) * 0.05; } else { q.vy -= 34 * dt; u.y += q.vy * dt; u.vx = 0; u.vy = q.vy; u.mood = 'air'; if (u.y < q.y - 5) u.visible = false; }
+        } else if (q.st === 'puff') {
+          const k = clamp(q.t / 0.7); u.scale = q.sc * (1 + 0.4 * k); u.spin = Math.sin(g.now * 46 + q.x) * 0.07 * k; u.vx = u.vy = u.vz = 0; u.y = q.y + k * 0.25; u.mood = 'float';
+          if (q.t > q.pop) { u.scale = q.sc; g.play('bang', { vol: 0.55, rate: 1.1 + q.pop * 0.3, pan: u.x / 12 }); w.bits.burst('paper', u.x, u.y + u.tall * 0.6, u.z + 0.3, n > 14 ? 5 : 11, { colours: ['#d9a873', '#f3c79c', '#fffaf0'], speed: 6, size: 0.36 }); launch(q); q.vy *= 0.85; }
+        }
         else if (q.st === 'glass') {
           // straight into the television
           const T1 = 0.55; if (q.t < T1) { const k = q.t / T1; u.x = q.x + (q.vx - q.x) * k; u.y = q.y + (q.vy - q.y) * k + Math.sin(k * Math.PI) * 2.5; u.z = q.z + (q.vz - q.z) * k * k; u.spin += q.spin * dt; u.mood = 'flail'; }
@@ -94,9 +117,10 @@ const whose: Round = {
         } else { u.mood = 'float'; u.x += q.vx * dt; q.vx *= 1 + 0.9 * dt; u.y = wash * 1.75 - 0.85 + Math.sin(g.now * 5 + q.x) * 0.16; u.spin = Math.sin(g.now * 3 + q.x) * 0.35; if (Math.abs(u.x) > 15) u.visible = false; }
       }
       for (const b of [...blobs]) { b.t += dt / 0.42; const k = Math.min(1, b.t); b.o.position.lerpVectors(b.from, b.to, k); b.o.position.y += Math.sin(k * Math.PI) * 1.5; b.o.scale.set(1, 1 + 0.3 * Math.sin(b.t * 20), 1); if (k >= 1) { blobs.splice(blobs.indexOf(b), 1); b.o.removeFromParent(); (b.o as THREE.Mesh).geometry.dispose(); b.hit(); } }
+      holes.visible = guests.some(q => q.st === 'trap'); if (holes.visible) { guests.forEach((q, i) => { const k = q.st === 'trap' ? clamp(q.t * 7) * (1 - clamp((q.t - 1.5) * 5)) * q.sc * 0.78 : 0; M.makeScale(Math.max(k, 1e-4), 1, Math.max(k * 0.8, 1e-4)); M.setPosition(q.x, q.y + 0.13, q.z + 0.1); holes.setMatrixAt(i, M); }); holes.instanceMatrix.needsUpdate = true; }
       waves.forEach((o, i) => { o.visible = wash > 0.01; o.position.y = -1.7 + wash * 2.3 + Math.sin(g.now * 4 + i * 2) * 0.14; o.position.x = ((g.now * (i % 2 ? -3.2 : 3.8)) % 2); });
     });
-    const home = () => { guests.forEach((q, i) => { w.untag(q.u); if (q.st === 'stand' && q.u.visible) return; q.st = 'stand'; q.u.visible = true; q.u.scale = q.u.scale; q.u.place(q.x, 11 + (i % 7) * 0.8, q.z); q.vy = 0; q.u.spin = 0; q.idle = 0; q.u.mood = 'flail'; }); };
+    const home = () => { guests.forEach((q, i) => { w.untag(q.u); if (q.st === 'stand' && q.u.visible) return; q.st = 'stand'; q.u.visible = true; q.u.scale = q.sc; q.u.place(q.x, 8.5 + (i % 7) * 0.6, q.z); q.vy = -13; q.u.spin = 0; q.idle = 0; q.u.mood = 'flail'; }); };
     const launch = (q: Guest) => { q.st = 'fly'; q.t = 0; const s = q.x < 0 ? -1 : 1, v = 1 / q.p.body.heft; q.vy = g.rng.range(9.5, 14) * v; q.vx = (s * g.rng.range(1.5, 5) + g.rng.range(-2.5, 2.5)) * v; q.vz = g.rng.range(0.4, 2.2); q.spin = g.rng.range(5, 11) * (g.rng.chance(0.5) ? 1 : -1); q.u.punch(0.4); g.moment(q.p, q.wrong.length); };
 
     // ================================================================ phones
@@ -112,44 +136,53 @@ const whose: Round = {
       const b = p.bot!, q = of.get(p); if (!q || !sitter || !p.pad) return true;
       if (b.plan !== p.padId) { b.plan = p.padId; b.t = p.pad.k === 'pick' ? (g.rng.chance(0.05) ? 99 : T * clamp(g.rng.range(0.18, 0.75) + (1 - b.speed) * 0.3 - b.nerve * 0.12, 0.12, 0.97)) : g.rng.range(0.5, 2.5); }
       b.t -= dt; if (b.t > 0 || !open) return true;
-      if (p.pad.k === 'pick') { if (q.said) return true; const k = clamp((g.ms - t0) / (T * 1000)), sure = b.skill * 0.5 + k * 0.28, yes = q.opts.indexOf(sitter); send({ i: g.rng.chance(sure) ? yes : g.rng.int(0, q.opts.length - 1), t: g.ms }); b.t = 99; }
+      if (p.pad.k === 'pick') { if (q.said) return true; const k = clamp((g.ms - t0) / (T * 1000)), sure = b.skill * 0.5 + k * 0.28, yes = q.opts.findIndex(o => sitter!.includes(o)); send({ i: g.rng.chance(sure) ? yes : g.rng.int(0, q.opts.length - 1), t: g.ms }); b.t = 99; }
       else if (p.pad.k === 'btn') { send({ n: 1, t: g.ms }); b.t = g.rng.range(0.9, 3.2); }
       return true;
     };
 
     // ================================================================ tonight's exhibition
-    const people: Sitter[] = [...g.players].filter(p => p.d).sort((a, b) => Number(b.on || !!b.bot) - Number(a.on || !!a.bot) || a.spot - b.spot || g.rng.next() - 0.5).map(p => ({ name: p.name, label: p.name, c: p.c, d: p.d!, p }));
-    const all: Sitter[] = g.players.map(p => people.find(s => s.p === p) ?? { name: p.name, label: p.name, c: p.c, d: SAMPLES[2]!, p });
-    const odd: Sitter[] = g.rng.shuffle(STRANGERS.filter(([s]) => !g.players.some(p => p.bot?.npc && s.startsWith(p.name.split(' ').pop()!)))).map(([s, i]) => ({ name: s, label: s, c: '#8b5a34', d: SAMPLES[i]! }));
-    const R: Sitter = { name: 'Sir Reginald', label: 'Sir Reginald', c: '#f5b52e', d: REGINALD, judge: 'R' }, D: Sitter = { name: 'Dot', label: 'Dot', c: '#f3a5b5', d: DOT, judge: 'D' }, judge = g.rng.chance(0.5) ? R : D;
-    const list: Sitter[] = people.slice(0, 5); if (list.length < 5) { list.splice(2, 0, odd[0]!); let i = 0; while (list.length < 5) list.push(people.length ? people[i++ % people.length]! : odd[1 + (i++ % 4)]!); }
-    list.splice(n < 5 ? 4 : g.rng.int(2, 4), 0, judge);
-    const mid = g.rng.shuffle<Gadget>(['sausages', 'cheese', 'tiles', 'custard', 'keyhole']).slice(0, 4), gadgets: Gadget[] = ['monocle', ...mid, 'blender'], papers = g.rng.shuffle(PAPERS);
+    const face = (p: Player): Doodle => p.look ?? p.d ?? SAMPLES[2]!, all: Sitter[] = g.players.map(p => ({ name: p.name, label: p.name, c: p.c, d: face(p), p }));
+    // people who have not hung here tonight come first, then people who have changed since
+    const seen = (p: Player) => { const was = shown.get(p.pid + p.name); return was === undefined ? 0 : was !== JSON.stringify(face(p)) ? 1 : 2; };
+    const people = g.rng.shuffle(all.filter(s => s.p!.d && g.people.includes(s.p!))).sort((a, b) => Number(b.p!.on || !!b.p!.bot) - Number(a.p!.on || !!a.p!.bot) || seen(a.p!) - seen(b.p!) || a.p!.spot - b.p!.spot);
+    const names = fresh(STRANGERS.map(([s]) => s).filter(s => !g.players.some(p => p.bot?.npc && s.startsWith(p.name.split(' ').pop()!))), g, 'odd'), odd: Sitter[] = names.map(s => ({ name: s, label: s, c: '#8b5a34', d: SAMPLES[STRANGERS.find(q => q[0] === s)![1]]! }));
+    const R: Sitter = { name: 'Sir Reginald', label: 'Sir Reginald', c: '#f5b52e', d: REGINALD, judge: 'R' }, D: Sitter = { name: 'Dot', label: 'Dot', c: '#f3a5b5', d: DOT, judge: 'D' }, judge = fresh(['R', 'D'], g, 'judge', 1)[0] === 'R' ? R : D;
+    const TURNS = SECS.length, stars = people.slice(0, TURNS), guestsOfHonour = [...(stars.length < TURNS || g.edition === '' || g.rng.chance(0.55) ? [judge] : []), ...odd];
+    if (!pair && stars.length === TURNS && guestsOfHonour[0] === judge) stars.pop();
+    const list: Sitter[][] = stars.map(s => [s]); let fill = 0; while (list.length < TURNS) list.splice(Math.min(list.length, g.rng.int(1, Math.max(1, list.length - 1))), 0, [guestsOfHonour[fill++ % guestsOfHonour.length]!]);
+    if (pair) { const rest = [...people.slice(TURNS), ...g.rng.shuffle([R, D]), ...odd].filter(s => !list.some(l => l[0] === s)); for (const [i, l] of g.rng.shuffle([...list]).entries()) l.push(rest[i % rest.length]!); }
+    for (const s of list.flat()) if (s.p) shown.set(s.p.pid + s.p.name, JSON.stringify(s.d));
+    // the first one is easy to understand, the last one is worth waiting for, and nothing in between is where it was last time
+    const first = fresh<Gadget>(['monocle', 'keyhole'], g, 'one', 1)[0]!, final = fresh<Gadget>(['blender', 'tiles', 'knit'], g, 'end', 1)[0]!, mid = fresh((['sausages', 'cheese', 'custard', 'keyhole', 'monocle', 'tiles', 'knit', 'blender'] as Gadget[]).filter(q => q !== first && q !== final), g, 'mid', TURNS - 2), gadgets: Gadget[] = [first, ...mid, final], papers = g.rng.shuffle(PAPERS), exits = fresh<Exit>(['trap', 'sneeze', 'pop', 'bounce'], g, 'exit'), chatty = g.rng.shuffle([0, 1, 2, 3]).slice(0, 2); let weepy = g.rng.chance(0.5) || up2;
     /** the same line up for everybody, minus yourself */
-    const options = (s: Sitter, turn: number) => {
-      const want = clamp(n + 1, 4, 6), extra: Sitter[] = [s.judge ? (s === R ? D : R) : turn % 2 ? R : D]; if (n < 6 && s !== odd[0]) extra.push(odd[turn % Math.min(3, odd.length)]!); else if (n < 6) extra.push(odd[1]!);
-      const pool = g.rng.shuffle(all.filter(q => q.p !== s.p)), key = new Map<string, number>();
-      for (const q of guests) { const l = [s, ...pool.filter(o => o.p !== q.p).slice(0, Math.max(0, want - 1 - (n < 6 ? extra.length : 1))), ...extra].slice(0, want); for (const o of l) if (!key.has(o.name)) key.set(o.name, g.rng.next()); q.opts = l.sort((a, b) => key.get(a.name)! - key.get(b.name)!); }
+    const options = (who: Sitter[], turn: number) => {
+      const want = pair ? 6 : clamp(n + 1, 4, 6), extra = [who.includes(R) ? D : who.includes(D) ? R : turn % 2 ? R : D, ...(n < 7 ? odd.filter(o => !who.includes(o)).slice(turn % 3, (turn % 3) + 2) : [])].slice(0, n < 7 ? 2 : 1);
+      const pool = g.rng.shuffle(all.filter(q => !who.some(s => s.p && s.p === q.p))), key = new Map<string, number>();
+      for (const q of guests) { const l = [...who, ...pool.filter(o => o.p !== q.p).slice(0, Math.max(0, want - who.length - extra.length)), ...extra].slice(0, want); for (const o of l) if (!key.has(o.name)) key.set(o.name, g.rng.next()); q.opts = l.sort((a, b) => key.get(a.name)! - key.get(b.name)!); }
     };
+    const room = (dark: boolean) => { w.light(dark ? 'night' : 'theatre'); w.spread(15); };
+    /** somebody bangs on the back of the picture */
+    const knock = (k: number) => { lens.crack = k; lens.bulge = 1; g.play('thud', { rate: 0.6 + k * 0.08 }); g.play('crack', { vol: 0.5 }); w.shake(0.14 + k * 0.05); w.bits.burst('puff', 0, PIC.y, PIC.z + 0.4, 4 + k * 2, { speed: 3 }); for (const q of guests) if (q.st === 'stand' && q.u.y <= q.y) { q.vy = 2.2 + k * 0.6; q.u.y += 0.02; } g.fx(g.players, { v: [30 + k * 15] }); };
 
-    w.look({ y: 5.6, z: 20.5, ly: 5.2 }, 0); w.look({ x: 0, y: 5.2, z: 22, lx: 0, ly: 4.45, lz: 0 }, 1.4);
+    w.look({ y: 5.6, z: 21.5, ly: 4.6 }, 0); w.look(HOME, 1.4);
+    if (n > 10) for (const q of guests) w.tag(q.u, q.p.name, { c: q.p.c, secs: 2.6, size: 0.62 });
     for (let turn = 0; turn < list.length; turn++) {
-      const s = list[turn]!, last = turn === list.length - 1, gad = gadgets[turn]!; T = SECS[turn]!; double = last ? 2 : 1;
+      const who = list[turn]!, s = who[0]!, last = turn === list.length - 1, gad = gadgets[turn]!, name = who.map(q => (pair ? q.name.split(' the ')[0]! : q.name)).join(' and '), owners = who.flatMap(q => (q.p ? [q.p] : [])), judged = who.some(q => q.judge); T = SECS[turn]!; double = last ? 2 : 1;
       // ---------------------------------------------------------- hang it
-      lens.shut = 1; lens.hang(s.d, gad, papers[turn]!, g.rng); options(s, turn); for (const q of guests) { q.said = null; }
-      const seat = s.judge ? (s.judge === 'R' ? 0 : 1) : -1; sorry.forEach((o, i) => { const u = i ? dot : reg; if (i === seat) { if (u.visible) w.bits.burst('puff', u.x, u.y + 1.5, u.z + 0.5, 6); u.visible = false; o.visible = true; } else { u.visible = true; o.visible = false; } }); reg.mood = dot.mood = 'idle';
-      home(); if (last) { g.sound.hurry(1.15); g.play('bell'); } else if (turn < 4) void g.say('whose.look').catch(() => {});
-      g.hud.prompt(turn === 0 ? 'Whose creature is this?' : last ? 'Last one! Double points!' : THROUGH[gad], undefined, true); plate.set(`Worth ${FULL * double}`, last);
+      lens.shut = 1; lens.hang(s.d, gad, papers[turn % papers.length]!, g.rng, who[1]?.d); options(who, turn); for (const q of guests) { q.said = null; }
+      sorry.forEach((o, i) => { const u = i ? dot : reg, gone = who.includes(i ? D : R); if (gone && u.visible) w.bits.burst('puff', u.x, u.y + 1.5, u.z + 0.5, 6); u.visible = !gone; o.visible = gone; }); reg.mood = dot.mood = 'idle';
+      home(); if (lens.shadow) room(true); if (last) { g.sound.hurry(1.15); g.play('bell'); void g.say('whose.last').catch(() => {}); } else if (chatty.includes(turn)) void g.say('whose.look').catch(() => {});
+      g.hud.prompt(last ? 'Last one! Double points!' : turn === 0 ? (pair ? 'Two at once! Name either one.' : 'Whose creature is this?') : THROUGH[gad], undefined, true); plate.set(`Worth ${FULL * double}`, last);
       g.play('curtain', { vol: 0.6 }); await g.loop((_, t) => { lens.shut = 1 - clamp(t / 0.55); return t >= 0.55; });
 
       // ---------------------------------------------------------- guess
-      sitter = s; t0 = g.ms; open = true; late = false; const end = t0 + T * 1000, owner = s.p;
-      g.pads(p => (p === owner ? { k: 'btn', mode: 'tap', label: 'THROW CUSTARD!', sub: 'It is YOU. Look innocent.', note: 'Every wrong guess pays you', tone: '#ffc61a' } : { k: 'pick', ask: 'Whose creature is this?', opts: of.get(p)!.opts.map(o => ({ t: o.label, c: o.c })), cols: of.get(p)!.opts.length > 5 ? 2 : 1, change: false, end }));
-      g.fx(guests.filter(q => q.p !== owner).map(q => q.p), { v: [30] }); if (owner) g.fx(owner, { m: 'It is YOU!', sub: 'Look innocent.', v: [30, 60, 30, 60, 30], ms: 1200 }); g.hud.timer(g.now + T);
-      let step = 0; const guessing = guests.filter(q => q.p !== owner);
-      const quickest = 2.2; let allIn = 0;
+      sitter = who; t0 = g.ms; open = true; late = false; const end = t0 + T * 1000, mine = (p: Player) => owners.includes(p);
+      g.pads(p => (mine(p) ? { k: 'btn', mode: 'tap', label: 'THROW CUSTARD!', sub: 'It is YOU. Look innocent.', note: 'Every wrong guess pays you', tone: '#ffc61a' } : { k: 'pick', ask: 'Whose creature is this?', opts: of.get(p)!.opts.map(o => ({ t: o.label, c: o.c })), cols: of.get(p)!.opts.length > 5 ? 2 : 1, change: false, end }));
+      const guessing = guests.filter(q => !mine(q.p)); g.fx(guessing.map(q => q.p), { v: [30] }); for (const o of owners) g.fx(o, { m: 'It is YOU!', sub: 'Look innocent.', v: [30, 60, 30, 60, 30], ms: 1200 }); g.hud.timer(g.now + T);
+      let step = 0; const quickest = 2.2; let allIn = 0;
       await g.loop((dt, t) => {
-        lens.k = clamp(t / T) * 0.96; if (lens.step !== step) { step = lens.step; g.play(({ keyhole: 'creak', monocle: 'ding', sausages: 'slide', cheese: 'munch', tiles: 'paper', custard: 'bubble', blender: 'rattle' } as const)[gad], { vol: 0.5 }); if (gad === 'blender') w.shake(0.12); }
+        lens.k = clamp(t / T) * 0.96; if (lens.step !== step) { step = lens.step; g.play(({ keyhole: 'creak', monocle: 'ding', sausages: 'slide', cheese: 'munch', tiles: 'paper', custard: 'bubble', blender: 'rattle', knit: 'tick', portrait: 'ding' } as const)[gad], { vol: 0.5 }); if (gad === 'blender') w.shake(0.12); }
         plate.set(`Worth ${Math.round(worth(g.ms) / (5 * double)) * 5 * double}`, last); late = t > T - 2.2;
         const awake = guessing.filter(q => (q.p.bot || q.p.on) && !q.p.asleep); if (awake.length && awake.every(q => q.said) && t > quickest) allIn += dt; return t >= T || allIn > 0.7;
       });
@@ -157,63 +190,92 @@ const whose: Round = {
       // slow connections get their say; nobody else notices, the drums are rolling
       const votes = () => { const m = new Map<Sitter, number>(); for (const q of guessing) if (q.said) m.set(q.said, (m.get(q.said) ?? 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
       if (allIn <= 0.7) { const till = g.now + 0.36; await g.loop(() => g.now >= till); } open = false;
-      const [top] = votes(); g.hud.prompt(top ? (top[1] * 2 >= guessing.length && guessing.length > 2 ? `Most of you say ${top[0].name}` : top[1] > 1 ? `${count(top[1])} of you say ${top[0].name}` : 'Nobody can agree') : 'Nobody has a clue', undefined, true); g.rest('It is...', g.players);
-      if (n <= 14) for (const q of guessing) if (q.said) w.tag(q.u, q.said.name, { c: q.said.c, secs: 1.75, size: 0.86 });
-      w.look({ y: 5.6, z: 18.5, ly: 5.1 }, 1); await g.hush(last ? 1.3 : 0.9);
+      const [top] = votes(); g.hud.prompt((top ? (top[1] * 2 >= guessing.length && guessing.length > 2 ? `Most of you say ${top[0].name}` : top[1] > 1 ? `${count(top[1])} of you say ${top[0].name}` : 'Nobody can agree') : 'Nobody has a clue').replace(/ /g, '\u00a0'), undefined, true); g.rest('It is...', g.players);
+      if (n <= 14) for (const q of guessing) if (q.said) w.tag(q.u, q.said.name, { c: q.said.c, secs: last ? 2.7 : 1.7, size: 0.86 });
+
+      // ---------------------------------------------------------- it wants to come out
+      lens.k = gad === 'tiles' ? 1 : Math.max(lens.k, 0.9); g.sound.dip(0.12, 0.2); g.play('roll', { vol: 0.9 }); w.look({ y: 5.4, z: last ? 18 : 21, ly: last ? 5 : 4.4 }, last ? 1.9 : 0.9); if (last) room(true);
+      await g.wait(0.4); knock(1); if (last) { await g.wait(0.55); knock(2); await g.wait(0.42); knock(3); } await g.wait(0.3);
+      // and then nothing at all
+      g.sound.dip(0.02, 0.05); if (last) g.hud.prompt(null); await g.wait(last ? 0.75 : 0.25);
 
       // ---------------------------------------------------------- out it comes
-      const right = guessing.filter(q => q.said === s).sort((a, b) => a.at - b.at), wrong = guessing.filter(q => q.said !== s), sad = !right.length, share = guessing.length ? wrong.length / guessing.length : 0;
-      for (const q of guessing) { q.asked++; if (q.said === s) { q.right++; q.pts += worth(q.at); q.bag.star(); } else if (q.said) { q.wrong.push(s); q.blamed.push(q.said); } if (!q.said) { if (!q.p.bot && !q.p.touched) q.p.asleep = true; } }
-      const mine = owner ? of.get(owner)! : null; if (mine) { mine.pts += FULL * 0.7 * share * double; owner!.spot++; w.bits.burst('puff', mine.u.x, mine.u.y + 1, mine.u.z + 0.2, 12); mine.u.visible = false; }
-      lens.torn = true; lens.splats = []; g.play('crash'); g.play('paper'); w.shake(0.35); w.punch(1); w.look({ x: 0, y: 5.2, z: 22, ly: 4.45 }, 0.5);
+      const right = guessing.filter(q => q.said && who.includes(q.said)).sort((a, b) => a.at - b.at), wrong = guessing.filter(q => !right.includes(q)), sad = !right.length, share = guessing.length ? wrong.length / guessing.length : 0;
+      for (const q of guessing) { q.asked++; if (right.includes(q)) { q.right++; q.pts += worth(q.at); q.eye += worth(q.at) / double; q.bag.star(); } else if (q.said) { q.wrong.push(s); q.blamed.push(q.said); } if (!q.said) { if (!q.p.bot && !q.p.touched) q.p.asleep = true; } }
+      for (const o of owners) { const q = of.get(o)!; q.pts += FOOL * share * double; o.spot++; w.bits.burst('puff', q.u.x, q.u.y + 1, q.u.z + 0.2, 12); q.u.visible = false; }
+      room(false); lens.torn = true; lens.splats = []; g.play('crash'); g.play('paper'); if (last) g.play('cymbal'); w.shake(last ? 0.6 : 0.35); w.punch(last ? 2 : 1);
       for (let i = 0; i < 5; i++) w.bits.burst('paper', (i - 2) * 1.4, PIC.y, PIC.z + 0.4, 12, { colours: [lens.back, '#fffaf0', lens.back], speed: 6, size: 0.42, dz: 0.7, life: 2.2, floor: 0.08 });
-      const big = (giant = w.extra(s.d, s.c, 512)); big.scale = 0.8; big.place(0, PIC.y - 1.5, PIC.z + 0.2); big.mood = 'air'; const full = clamp(6.1 / (big.tall / big.scale), 1.8, 3.1), floor = n > 14 ? 0.9 : 0.3;
-      await g.loop((_, t) => { const k = clamp(t / 0.5); big.scale = 0.8 + (full - 0.8) * k; big.y = (PIC.y - 1.5) * (1 - k) + floor * k + Math.sin(k * Math.PI) * 2; big.z = PIC.z + 0.2 + k * 1.75; big.vy = k < 0.5 ? 8 : -8; return k >= 1; });
-      big.punch(-0.5); g.hit({ x: 0, y: floor, z: big.z, tall: 1 }, last ? 3 : 2, s.c); g.play('thud', { rate: 0.7 }); g.sound.dip(1, 0.3);
+      const bigs = who.map((q, i) => { const b = w.extra(q.d, q.c, 512); b.scale = 0.8; b.place(0, PIC.y - 1.5, PIC.z + 0.2); b.mood = 'air'; b.spin = up2 ? Math.PI : 0; return { b, s: q, x: who.length > 1 ? (i ? 2.75 : -2.75) : 0, full: clamp((n > 10 ? 4.9 : 5.4) / (b.tall / b.scale), 1.7, 2.9) * (who.length > 1 ? 0.8 : 1) }; }), big = bigs[0]!; giants = bigs.map(q => q.b);
+      /** where the feet go so that the lowest part of a creature touches the stage, whichever way up it is */
+      const sole = (q: { b: Puppet; full: number }) => { if (!up2) return STAGE; const leg = q.b.legLen * 0.86; return STAGE - q.full * (2 * (leg + q.b.h * 0.42) - q.b.h - leg); };
+      // the last one says hello to the camera on its way down
+      const air = last ? 1.15 : 0.5, near = last ? 7.6 : 0;
+      await g.loop((_, t) => { const k = clamp(t / air), z = Math.sin(Math.min(1, k * (last ? 1.12 : 1)) * Math.PI) ** 0.7 * near; for (const q of bigs) { const grow = clamp(t / (last ? 0.4 : 0.5)); q.b.scale = 0.8 + (q.full - 0.8) * grow; q.b.x = q.x * grow; q.b.y = (PIC.y - 1.5) * (1 - k) + sole(q) * k + Math.sin(k * Math.PI) * (last ? 0.7 : 2); q.b.z = PIC.z + 0.2 + k * 1.75 + z; q.b.vy = k < 0.5 ? 8 : -8; } return k >= 1; });
+      for (const q of bigs) q.b.punch(-0.5); g.hit({ x: big.x, y: STAGE, z: -1.6, tall: 1 }, last ? 3 : 2, s.c); g.play('thud', { rate: 0.7 }); g.sound.dip(1, 0.3); w.look({ ...HOME, z: last ? 19.5 : 21.5, ly: 4.3 }, 0.35);
       const errs = new Map<Sitter, number>(); for (const q of wrong) if (q.said) errs.set(q.said, (errs.get(q.said) ?? 0) + 1);
       const silly = [...errs].sort((a, b) => b[1] - a[1] || Number(!b[0].p) - Number(!a[0].p))[0];
       const sub = sad ? 'Nobody knew.' : !wrong.length ? 'Everybody knew!' : silly ? (silly[1] > 1 ? `${count(silly[1])} of you said ${silly[0].name}` : `${wrong.find(q => q.said === silly[0])!.p.name} said ${silly[0].name}`) : undefined;
-      g.hud.prompt(`It is ${s.name}!`.replace(/ /g, '\u00a0'), sub);
-      if (owner) w.tag(big, owner.name, { c: owner.c, secs: 3, size: 1.3 });
-      right.forEach((q, i) => { q.idle = g.now + 3; q.u.mood = 'cheer'; if (i < 3 || n <= 14) w.tag(q.u, `+${Math.round(worth(q.at))}`, { c: '#23994a', secs: 2, size: 0.9 }); g.sound.ladder(i, 0.35); });
+      // first the name, then, when that has sunk in, who has embarrassed themselves
+      const card = (t: string) => g.hud.prompt(t.replace(/ /g, '\u00a0'), undefined, true); card(`It is ${name}!`); if (sub) g.later(1.15, () => { if (sitter === who) card(sub); });
+      for (const q of bigs) w.tag(q.b, q.s.name, { c: q.s.c, secs: 4, size: 1.25 });
+      right.forEach((q, i) => { q.idle = g.now + 3; q.u.mood = 'cheer'; if (i < 3 || n <= 14) w.tag(q.u, n > 14 ? `${q.p.name} +${Math.round(worth(q.at))}` : `+${Math.round(worth(q.at))}`, { c: '#23994a', secs: 2, size: 0.9 }); g.sound.ladder(i, 0.35); });
       // ---- phones
       const place = (q: Guest) => 1 + guests.filter(o => o.pts > q.pts + 0.5).length;
       for (const q of guests) {
         const p = q.p, now = `You are number ${place(q)} of ${n}`;
-        if (p === owner) { g.fx(p, { m: `+${Math.round(FULL * 0.7 * share * double)}`, sub: sad ? 'Fooled everybody' : wrong.length ? `Fooled ${count(wrong.length).toLowerCase()}` : 'Fooled nobody', f: '#ffc61a', v: [40, 30, 90], s: 'win', ms: 1600 }); g.pad(p, { k: 'wait', msg: 'That is you!', sub: now, up: true }); }
-        else if (q.said === s) { g.fx(p, { m: `+${Math.round(worth(q.at))}`, sub: right[0] === q ? 'First to know!' : 'You knew!', f: '#23994a', v: [30, 30, 30], s: 'chime', ms: 1400 }); g.pad(p, { k: 'wait', msg: `Yes! ${s.name}!`, sub: now, up: true }); }
-        else { g.fx(p, { m: q.said ? 'WRONG!' : 'TOO SLOW!', sub: `That was ${s.name}`, f: '#d8392f', v: [140], s: 'hurt', ms: 1400 }); g.pad(p, { k: 'wait', msg: `It was ${s.name}`, sub: now, up: true }); }
+        if (mine(p)) { g.fx(p, { m: `+${Math.round(FOOL * share * double)}`, sub: sad ? 'Fooled everybody' : wrong.length ? `Fooled ${count(wrong.length).toLowerCase()}` : 'Fooled nobody', f: '#ffc61a', v: [40, 30, 90], s: 'win', ms: 1600 }); g.pad(p, { k: 'wait', msg: 'That is you!', sub: now, up: true }); }
+        else if (right.includes(q)) { g.fx(p, { m: `+${Math.round(worth(q.at))}`, sub: right[0] === q ? 'First to know!' : 'You knew!', f: '#23994a', v: [30, 30, 30], s: 'chime', ms: 1400 }); g.pad(p, { k: 'wait', msg: `Yes! ${q.said!.name}!`, sub: now, up: true }); }
+        else { g.fx(p, { m: q.said ? 'WRONG!' : 'TOO SLOW!', sub: `That was ${name}`, f: '#d8392f', v: [140], s: 'hurt', ms: 1400 }); g.pad(p, { k: 'wait', msg: `It was ${name}`, sub: now, up: true }); }
       }
 
-      if (s.judge) void g.say('whose.judge').catch(() => {}); else if (owner) void g.say(sad ? 'whose.nobody' : !wrong.length ? 'whose.all' : right.length * 2 >= guessing.length ? 'whose.known' : 'whose.some', { p: owner }).catch(() => {});
+      if (judged && !owners.length) void g.say('whose.judge').catch(() => {}); else if (owners[0]) void g.say(sad ? 'whose.nobody' : !wrong.length ? 'whose.all' : right.length * 2 >= guessing.length ? 'whose.known' : 'whose.some', { p: owners[0] }).catch(() => {});
       reg.mood = sad ? 'sad' : 'cheer'; dot.mood = sad ? 'sad' : 'dance';
-      const flood = sad && !s.judge && wrong.length > 0;
-      if (flood) {
-        // heartbreak: a silence, a lip, and then the plumbing goes
-        big.mood = 'sad'; g.play('aww'); await g.wait(0.75); g.play('gasp', { rate: 0.7 }); big.punch(-0.2); const eyes = big.cut.eyes.length ? big.cut.eyes : [{ x: 0.5, y: 0.7, r: 0.1 }]; let drip = 0; g.play('splash'); g.play('bubble', { delay: 0.4 });
-        for (const q of guests) if (q.u.visible) g.later(0.45 + g.rng.range(0, 0.25), () => { if (q.st !== 'stand') return; q.st = 'wash'; q.vx = (q.x < 0 ? -1 : 1) * g.rng.range(1.6, 3.2); g.moment(q.p, q.wrong.length); });
-        await g.loop((dt, t) => { wash = t < 1.7 ? damp(wash, 1, 3.4, dt) : damp(wash, 0, 4, dt); big.punch(Math.sin(t * 30) * 0.02); drip -= dt; if (drip < 0 && t < 1.7) { drip = 0.05; for (const e of eyes) { const x = big.x + (e.x - 0.5) * big.w * big.scale, y = big.y + (0.5 + e.y * big.h) * big.scale; w.bits.burst('drop', x, y, big.z + 0.3, 3, { colours: ['#8fd6f0', '#5cb8e0', '#ffffff'], speed: 4, up: 5, size: 0.34, dx: e.x < 0.5 ? -0.8 : 0.8 }); } } return t > 2.4; }); wash = 0;
+      const hop = (t: number, high = 0.7) => { for (const [i, q] of bigs.entries()) q.b.y = sole(q) + (t < 1.9 ? Math.sin(((t * 1.6 + i * 0.5) % 1) * Math.PI) * high : 0); };
+      if (sad && owners.length && wrong.length) {
+        // heartbreak: a silence, a lip, and then either the plumbing goes or the legs do
+        for (const q of bigs) q.b.mood = 'sad'; g.play('aww'); await g.wait(0.75); g.play('gasp', { rate: 0.7 }); for (const q of bigs) q.b.punch(-0.2); const wet = weepy; weepy = !weepy || up2;
+        if (wet) {
+          let drip = 0; g.play('splash'); g.play('bubble', { delay: 0.4 }); const at = { x: 0, y: 0, z: 0 };
+          for (const q of guests) if (q.u.visible) g.later(0.45 + g.rng.range(0, 0.25), () => { if (q.st !== 'stand') return; q.st = 'wash'; q.vx = (q.x < 0 ? -1 : 1) * g.rng.range(1.6, 3.2); g.moment(q.p, q.wrong.length); });
+          await g.loop((dt, t) => { wash = t < 1.7 ? damp(wash, 1, 3.4, dt) : damp(wash, 0, 4, dt); drip -= dt; for (const q of bigs) q.b.punch(Math.sin(t * 30) * 0.02); if (drip < 0 && t < 1.7) { drip = 0.05; for (const { b } of bigs) for (const e of b.cut.eyes.length ? b.cut.eyes : [{ x: 0.5, y: 0.7, r: 0.1 }]) { b.toWorld((e.x - 0.5) * b.w, b.legLen * 0.86 + e.y * b.h, 0.2, at); w.bits.burst('drop', at.x, at.y, at.z + 0.3, 3, { colours: ['#8fd6f0', '#5cb8e0', '#ffffff'], speed: 4, up: 5, size: 0.34, dx: e.x < 0.5 ? -0.8 : 0.8 }); } } return t > 2.4; }); wash = 0;
+        } else {
+          // it faints, all of it at once, and the floor does the rest
+          let down = false; const lean = g.rng.chance(0.5) ? 1 : -1; g.play('creak', { rate: 0.6 }); g.play('slide', { rate: 0.6 });
+          await g.loop((_, t) => { const k = clamp((t - 0.25) / 0.6) ** 3; for (const { b, full } of bigs) { b.mood = 'freeze'; b.spin = -lean * (Math.min(t, 0.25) * 0.25 + k * 1.5); b.y = STAGE + k * full * (b.w * 0.42 - b.legLen * 0.86 - b.h * 0.42); } if (k >= 1 && !down) { down = true; g.play('thud', { rate: 0.5 }); g.play('crash', { vol: 0.6 }); w.shake(0.6); w.bits.burst('puff', 0, STAGE + 0.3, 0, 22, { speed: 7, size: 0.5 }); for (const { b } of bigs) { b.punch(-0.4); b.mood = 'dizzy'; } for (const q of guests) if (q.u.visible) launch(q); g.play('boing'); } return t > 2.7; });
+        }
       } else {
-        big.mood = s.judge ? 'brace' : 'cheer'; g.play(right.length * 2 >= guessing.length ? 'cheer' : 'ooh', { vol: 0.8 });
-        // the floor bounces: those who did not know leave by air, and one of them finds the television
-        const star = g.rng.shuffle(wrong.filter(q => q.said)).sort((a, b) => Number(a.glassed) - Number(b.glassed) || b.wrong.length - a.wrong.length)[0];
-        for (const q of wrong) if (q !== star) { q.st = 'stand'; launch(q); } if (wrong.length) { g.play('boing'); g.play('whoosh'); }
-        if (star) { g.moment(star.p, star.wrong.length + 1); await g.wait(0.25); star.glassed = true; star.st = 'glass'; star.t = 0; star.spin = g.rng.chance(0.5) ? 13 : -13; star.vx = (star.x < 0 ? -1 : 1) * g.rng.range(1.7, 2.3); star.vy = 4.1; star.vz = 14.6; g.play('whoosh', { rate: 0.7 }); g.later(0.6, () => { w.tag(star.u, star.p.name, { c: star.p.c, secs: 1.2 }); star.p.spot++; }); }
-        await g.loop((_, t) => { const hop = (t * 1.6) % 1; big.y = floor + (t < 1.9 ? Math.sin(hop * Math.PI) * 0.7 : 0); return t > (star ? 2.15 : 1.9); });
+        for (const q of bigs) q.b.mood = q.s.judge ? 'brace' : 'cheer'; if (!sad) g.play(right.length * 2 >= guessing.length ? 'cheer' : 'ooh', { vol: 0.8 }); if (last) w.bits.confetti(0, 9, 3);
+        const how: Exit = last ? 'bounce' : exits[turn % exits.length]!; w.look(HOME, 0.6);
+        if (how === 'trap' && wrong.length) { g.play('creak'); g.play('gasp', { delay: 0.15 }); for (const q of wrong) { q.st = 'trap'; q.t = -g.rng.range(0, 0.18); q.vy = 0; } g.later(0.62, () => { g.play('slide', { rate: 0.8 }); g.play('whoosh', { rate: 0.7 }); g.play('crash', { vol: 0.4, delay: 0.75 }); for (const q of wrong) g.moment(q.p, q.wrong.length); }); }
+        else if (how === 'pop' && wrong.length) { g.play('inflate'); g.play('stretch', { delay: 0.3 }); [...wrong].sort((a, b) => a.x - b.x).forEach((q, i, l) => { q.st = 'puff'; q.t = 0; q.pop = 0.72 + (i / l.length) * 0.7; }); }
+        else if (how === 'sneeze' && wrong.length) {
+          for (const q of bigs) q.b.punch(0.4); g.play('inflate', { rate: 0.8 }); g.play('gasp'); for (const q of guests) q.u.jolt(q.x < 0 ? 0.3 : -0.3); await g.loop((_, t) => { hop(0); for (const q of bigs) q.b.jolt(-0.02); return t > 0.6; });
+          for (const q of bigs) { q.b.punch(-0.6); w.bits.burst('puff', q.b.x, STAGE + 3, 0.6, 22, { speed: 9, size: 0.55 }); } g.play('deflate', { rate: 1.6 }); g.play('wind', { vol: 0.8 }); g.play('splash', { vol: 0.4 }); w.shake(0.5);
+          for (const q of wrong) { launch(q); const s = q.x < 0 ? -1 : 1; q.vx = (s * g.rng.range(8, 13)) / q.p.body.heft; q.vy *= 0.55; q.vz = g.rng.range(1, 5); q.spin = -s * g.rng.range(9, 15); } for (const q of right) q.u.jolt(q.x < 0 ? -0.4 : 0.4);
+        } else {
+          // the floor bounces: those who did not know leave by air, and one of them finds the television
+          const star = g.rng.shuffle(wrong.filter(q => q.said)).sort((a, b) => Number(a.glassed) - Number(b.glassed) || Number(isHouse(a.p)) - Number(isHouse(b.p)) || b.wrong.length - a.wrong.length)[0];
+          for (const q of wrong) if (q !== star) launch(q); if (wrong.length) { g.play('boing'); g.play('whoosh'); }
+          if (star) { await g.wait(0.25); star.glassed = true; star.st = 'glass'; star.t = 0; star.spin = g.rng.chance(0.5) ? 13 : -13; star.vx = (star.x < 0 ? -1 : 1) * g.rng.range(1.7, 2.2); star.vz = 16.2 - (star.sc - 1) * 2.4; star.vy = 4.9 - star.u.tall * 0.5; g.play('whoosh', { rate: 0.7 }); g.moment(star.p, star.wrong.length + 1); g.later(0.6, () => { w.tag(star.u, star.p.name, { c: star.p.c, secs: 1.2 }); star.p.spot++; }); }
+        }
+        await g.loop((_, t) => { hop(t); return t > (how === 'pop' ? 2.3 : last ? 2.5 : how === 'sneeze' ? 1.5 : 1.95); });
       }
-      // ---------------------------------------------------------- and off again
-      if (!last) { g.play('pop'); w.bits.burst('puff', big.x, big.y + 2, big.z + 0.4, 16, { speed: 5, size: 0.5 }); w.removePuppet(big); giant = null; sitter = null; }
+      // ---------------------------------------------------------- and off again: only out of sight, because a replay may want them back
+      if (!last) { g.play('pop'); for (const b of giants) { w.bits.burst('puff', b.x, b.y + 2, b.z + 0.4, 16, { speed: 5, size: 0.5 }); w.untag(b); b.visible = false; } giants = []; sitter = null; w.look(HOME, 0.5); }
       g.hud.prompt(null);
     }
 
     // ================================================================ bags off
-    if (giant) { w.bits.burst('puff', 0, 2.5, -1.4, 16, { speed: 5, size: 0.5 }); w.removePuppet(giant); giant = null; }
-    sitter = null; lens.shut = 1; lens.torn = false; plate.set('The best eye in the family', true); home(); g.rest('Bags off!', g.players); await g.wait(0.75); void g.say('whose.bags').catch(() => {});
-    let next = 0; const line = [...guests].sort((a, b) => a.x - b.x); await g.loop((_, t) => { while (next < line.length && t > (next / line.length) * 0.9) { const q = line[next]!; q.u.redraw(makeCutout(q.p.look ?? q.p.d ?? SAMPLES[2]!, 256)); q.vy = 5; q.u.punch(0.35); w.bits.burst('paper', q.u.x, q.u.y + 1.6, q.u.z + 0.3, 5, { colours: ['#f3c79c', '#d9a873'], speed: 4 }); g.play('paper', { vol: 0.5, rate: 0.9 + next * 0.02 }); next++; } return next >= line.length && t > 1.1; });
-    const order = g.rank(p => of.get(p)!.pts, g.players, 0.5), champ = of.get(order[0]![0]!)!; await g.hush(0.9);
-    champ.idle = g.now + 9; champ.u.mood = 'cheer'; champ.z = 4; champ.x = clamp(champ.x, -6, 6); champ.vy = 9; champ.u.scale *= 1.45; w.look({ x: champ.x * 0.5, y: 4.4, z: 17, lx: champ.x * 0.7, ly: 3.1, lz: 0 }, 0.7); g.hit({ x: champ.x, y: 1, z: 4, tall: 2 }, 3, champ.p.c); g.play('win'); g.play('cheer'); w.bits.confetti(champ.x * 0.6, 9, 3); w.tag(champ.u, champ.p.name, { c: champ.p.c, size: 1.4 }); await g.wait(1.7);
+    for (const b of giants) { w.bits.burst('puff', b.x, 3, -1.4, 16, { speed: 5, size: 0.5 }); w.untag(b); b.visible = false; }
+    sitter = null; lens.shut = 1; lens.torn = false; plate.set('The best eye in the family', true); w.look(HOME, 0.6); home(); g.rest('Bags off!', g.players); await g.wait(0.7); void g.say('whose.bags').catch(() => {});
+    let next = 0; const line = [...guests].sort((a, b) => a.x - b.x); await g.loop((_, t) => { while (next < line.length && t > (next / line.length) * 0.8) { const q = line[next]!; q.u.redraw(makeCutout(face(q.p), 256)); q.vy = 5; q.u.punch(0.35); w.bits.burst('paper', q.u.x, q.u.y + 1.6, q.u.z + 0.3, 5, { colours: ['#f3c79c', '#d9a873'], speed: 4 }); g.play('paper', { vol: 0.5, rate: 0.9 + next * 0.02 }); next++; } return next >= line.length && t > 1; });
+    // the best eye gets the frame. House contestants never do
+    const real = new Set(g.people), order = g.rank(p => of.get(p)!.pts, g.players, 0.5), best = order.map(l => l.filter(p => real.has(p))).find(l => l.length)!, champ = of.get(best[0]!)!;
+    lens.shadow = false; lens.hang(face(champ.p), 'portrait', '#ffd34d', g.rng); lens.k = 1; room(true); w.look({ y: 5.3, z: 21, ly: 4.6 }, 1); await g.hush(0.9); g.sound.dip(0.02, 0.05); await g.wait(0.4); g.sound.dip(1, 0.3); room(false);
+    const side = champ.x > 0 ? 1 : -1; champ.idle = g.now + 9; champ.u.mood = 'cheer'; champ.z = 8.6; champ.y = 0; champ.x = side * 3.3; champ.vy = 9; champ.u.scale = 1.85; w.look({ x: side * 0.8, y: 5, z: 21.5, lx: side * 0.5, ly: 4, lz: 0 }, 0.6); g.hit({ x: champ.x, y: 1, z: 8.6, tall: 2 }, 3, champ.p.c); g.play('win'); g.play('cheer'); w.bits.confetti(0, 9, 3); w.tag(champ.u, champ.p.name, { c: champ.p.c, size: 1.4 });
+    for (const q of guests) if (q !== champ) { q.idle = g.now + 9; q.u.mood = 'cheer'; } reg.mood = 'cheer'; dot.mood = 'dance'; await g.loop((_, t) => { lens.shut = 1 - clamp(t / 0.35); return t > 2.1; }); w.untag(champ.u);
 
-    const losers = guests.filter(q => !order[0]!.includes(q.p)), bad = losers.filter(q => q.wrong.length).sort((a, b) => b.wrong.length - a.wrong.length || a.pts - b.pts)[0] ?? [...losers].sort((a, b) => a.pts - b.pts)[0];
+    const losers = guests.filter(q => real.has(q.p) && !best.includes(q.p)), bad = losers.filter(q => q.wrong.length).sort((a, b) => b.wrong.length - a.wrong.length || Number(b.glassed) - Number(a.glassed) || a.pts - b.pts)[0] ?? [...losers].sort((a, b) => a.pts - b.pts)[0];
     const low = (k: number) => count(k).toLowerCase();
     const why = (q: Guest) => {
       const m = q.wrong.length; if (!m && q.threw > 2) return `Threw ${low(q.threw)} custards at fine art`; if (!m) return 'Stood in a gallery with a bag on';
@@ -222,8 +284,9 @@ const whose: Round = {
       if (m >= 4) return `Wrong about ${low(m)} faces out of ${low(q.asked)}`;
       const i = Math.max(0, q.blamed.findIndex(b => !b.p)); return `Looked at ${q.wrong[i]!.name}. Saw ${q.blamed[i]!.name}`;
     };
-    g.finish({ order, best: champ.right ? `Recognised ${low(champ.right)} out of ${low(champ.asked)} creatures` : 'Too mysterious to be recognised', worst: bad ? { p: bad.p, why: why(bad) } : undefined });
+    g.finish({ order, best: champ.right ? `Recognised ${low(champ.right)} out of ${low(champ.asked)} creatures` : 'Too mysterious to be recognised', worst: bad ? { p: bad.p, why: why(bad) } : undefined, marks: { of: new Map(guests.filter(q => q.asked && q.right).map(q => [q.p, q.eye / q.asked])), say: k => `an eye worth ${Math.round(k)} out of 100` } });
   },
 };
+const M = new THREE.Matrix4();
 let guests: Guest[] = [];
 export default whose;

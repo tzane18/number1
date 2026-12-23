@@ -10,11 +10,13 @@ import { FONT } from '../world/kit';
  */
 export const W = 1024, H = 640;
 type C = CanvasRenderingContext2D;
-export type Gadget = 'keyhole' | 'monocle' | 'sausages' | 'cheese' | 'tiles' | 'custard' | 'blender';
+export type Gadget = 'keyhole' | 'monocle' | 'sausages' | 'cheese' | 'tiles' | 'custard' | 'blender' | 'knit' | 'portrait';
 export const THROUGH: Record<Gadget, string> = {
   keyhole: 'Through a keyhole', monocle: 'Through a monocle, far too close', sausages: 'Behind some sausages', cheese: 'Through a cheese',
-  tiles: 'Dropped down the stairs', custard: 'Under some custard', blender: 'In a blender',
+  tiles: 'Dropped down the stairs', custard: 'Under some custard', blender: 'In a blender', knit: 'Knitted by an aunt', portrait: '',
 };
+/** one drawing, measured up for its frame */
+interface Art { d: Doodle; still: HTMLCanvasElement; x0: number; y0: number; bw: number; bh: number; fit: number; eyes: [number, number, number][]; spots: [number, number][] }
 interface Splat { x: number; y: number; r: number; age: number; seed: number }
 
 function layer(): [HTMLCanvasElement, C] { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d')!]; }
@@ -24,45 +26,57 @@ export class Lens {
   private el: HTMLCanvasElement; private c: C; private A: HTMLCanvasElement; private a: C; private B: HTMLCanvasElement; private b: C;
   gadget: Gadget = 'keyhole'; k = 0; /** 1 the velvet is shut, 0 open */ shut = 1; torn = false; splats: Splat[] = []; back = '#f3a5b5';
   /** goes up by one each time something in the picture changes, so the round can make a noise */ step = 0;
-  private d: Doodle | null = null; private still: HTMLCanvasElement | null = null; private x0 = 0; private y0 = 0; private bw = 1; private bh = 1; private fit = 1; private eyes: [number, number, number][] = [];
-  private spots: [number, number][] = []; private t = 0; private perm: number[] = []; private swaps: [number, number][] = []; private seed = 1; private cheeseAt: [number, number, number][] = [];
+  /** the lamp is broken: shadows and eyes only */ shadow = false;
+  /** how hard somebody is banging on the back of the picture: whole numbers are cracks */ crack = 0; bulge = 0;
+  private arts: Art[] = []; private wool: HTMLCanvasElement = document.createElement('canvas'); private t = 0; private perm: number[] = []; private swaps: [number, number][] = []; private seed = 1; private cheeseAt: [number, number, number][] = [];
 
   constructor() {
     [this.el, this.c] = layer(); [this.A, this.a] = layer(); [this.B, this.b] = layer();
     this.texture = new THREE.CanvasTexture(this.el); this.texture.colorSpace = THREE.SRGBColorSpace; this.texture.generateMipmaps = false; this.texture.minFilter = THREE.LinearFilter; this.draw(0);
   }
 
-  hang(d: Doodle, gadget: Gadget, back: string, r: Rng) {
-    this.d = d; this.gadget = gadget; this.back = back; this.k = 0; this.torn = false; this.splats = []; this.step = 0; this.seed = r.range(1, 90);
-    this.still = papercut(d, 720).still; this.eyes = d.e.length ? d.e : autoEyes(d);
-    // the same frame the scissors use
-    const ink = inkBox(d) ?? { x: 300, y: 300, w: 400, h: 400 }; let x0 = ink.x, y0 = ink.y, x1 = ink.x + ink.w, y1 = ink.y + ink.h;
-    for (const [x, y, q] of this.eyes) { x0 = Math.min(x0, x - q); x1 = Math.max(x1, x + q); y0 = Math.min(y0, y - q); y1 = Math.max(y1, y + q); }
-    const rim = Math.max(x1 - x0, y1 - y0, 120) * 0.055 + 14; this.x0 = x0 - rim; this.y0 = y0 - rim; this.bw = x1 - x0 + rim * 2; this.bh = y1 - y0 + rim * 2;
-    this.fit = Math.min((W * 0.84) / this.bw, (H * 0.9) / this.bh);
-    // start nose first in some ink, wander, end in the middle
-    const pts: [number, number][] = []; for (const s of d.s) if (s.c !== 11) for (let i = 0; i + 1 < s.p.length; i += 2) pts.push([s.p[i]!, s.p[i + 1]!]);
-    const far = pts.filter(([x, y]) => this.eyes.every(([a, b, q]) => Math.hypot(a - x, b - y) > q * 2.4)), pool = far.length > 3 ? far : pts.length ? pts : [[500, 500] as [number, number]];
-    this.spots = [r.pick(pool), r.pick(pool), r.pick(pool)];
+  /** Two drawings share a frame half and half, with a rip down the middle. */
+  hang(d: Doodle, gadget: Gadget, back: string, r: Rng, d2?: Doodle) {
+    this.arts = (d2 ? [d, d2] : [d]).map(q => this.measure(q, r)); this.gadget = gadget; this.back = back; this.k = 0; this.torn = false; this.splats = []; this.step = 0; this.crack = this.bulge = 0; this.seed = r.range(1, 90);
     // tiles: every tile starts somewhere else and goes home two at a time
     const n = 15; this.perm = r.shuffle(Array.from({ length: n }, (_, i) => i)); this.swaps = []; const p = [...this.perm]; for (const i of r.shuffle(Array.from({ length: n }, (_, q) => q))) { if (p[i] !== i) { const j = p.indexOf(i); this.swaps.push([i, j]); [p[i], p[j]] = [p[j]!, p[i]!]; } }
     this.cheeseAt = [[0, 0, 74], [205, -120, 60], [-230, 90, 66], [60, 215, 52], [-120, -205, 58], [330, 120, 48], [-390, -110, 54], [210, 300, 40], [-300, 300, 46], [420, -170, 44]];
+  }
+  private measure(d: Doodle, r: Rng): Art {
+    let still = papercut(d, 720).still; const eyes = d.e.length ? d.e : autoEyes(d);
+    if (this.shadow) { const c = document.createElement('canvas'), q = c.getContext('2d')!; c.width = still.width; c.height = still.height; q.drawImage(still, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = '#241522'; q.fillRect(0, 0, c.width, c.height); still = c; }
+    // the same frame the scissors use
+    const ink = inkBox(d) ?? { x: 300, y: 300, w: 400, h: 400 }; let x0 = ink.x, y0 = ink.y, x1 = ink.x + ink.w, y1 = ink.y + ink.h;
+    for (const [x, y, q] of eyes) { x0 = Math.min(x0, x - q); x1 = Math.max(x1, x + q); y0 = Math.min(y0, y - q); y1 = Math.max(y1, y + q); }
+    const rim = Math.max(x1 - x0, y1 - y0, 120) * 0.055 + 14, bw = x1 - x0 + rim * 2, bh = y1 - y0 + rim * 2;
+    // start nose first in some ink, wander, end in the middle
+    const pts: [number, number][] = []; for (const s of d.s) if (s.c !== 11) for (let i = 0; i + 1 < s.p.length; i += 2) pts.push([s.p[i]!, s.p[i + 1]!]);
+    const far = pts.filter(([x, y]) => eyes.every(([a, b, q]) => Math.hypot(a - x, b - y) > q * 2.4)), pool = far.length > 3 ? far : pts.length ? pts : [[500, 500] as [number, number]];
+    return { d, still, eyes, x0: x0 - rim, y0: y0 - rim, bw, bh, fit: Math.min((W * 0.84) / bw, (H * 0.9) / bh), spots: [r.pick(pool), r.pick(pool), r.pick(pool)] };
   }
   splat(x: number, y: number, r: number) { this.splats.push({ x, y, r, age: 0, seed: this.t * 37 + x }); }
 
   /** The drawing itself, `zoom` times bigger than would be polite. */
   private sitter(c: C, zoom: number, rot = 0, wander = 1) {
-    c.fillStyle = this.back; c.fillRect(0, 0, W, H); c.fillStyle = 'rgba(255,255,255,.2)'; for (let y = 0; y < 6; y++) for (let x = 0; x < 9; x++) { c.beginPath(); c.arc(x * 128 + (y % 2) * 64, y * 128, 17, 0, 7); c.fill(); }
-    const d = this.d; if (!d || !this.still) return;
-    const q = smooth(this.k * 1.05), hop = this.k * 2.4, i = Math.min(1, Math.floor(hop)), e = smooth(clamp((hop - i) * 1.6)), s0 = this.spots[i]!, s1 = this.spots[i + 1]!, cx = this.x0 + this.bw / 2, cy = this.y0 + this.bh / 2, w = wander * (1 - q);
-    const fx = lerp(cx, lerp(s0[0], s1[0], e), w), fy = lerp(cy, lerp(s0[1], s1[1], e), w), z = this.fit * zoom;
-    c.save(); c.translate(W / 2, H / 2); c.rotate(rot); c.scale(z, z); c.translate(-fx, -fy);
-    c.save(); c.shadowColor = 'rgba(40,20,20,.4)'; c.shadowBlur = 16; c.shadowOffsetY = 8; c.drawImage(this.still, this.x0, this.y0, this.bw, this.bh); c.restore();
-    if (zoom > 1.25) paintInk(c, d, 3, Math.floor(this.t * 7) % 3);
+    if (this.shadow) { zoom = 1 + (zoom - 1) * 0.32; wander *= 0.6; } // a shadow from too close is only the dark
+    c.fillStyle = this.back; c.fillRect(0, 0, W, H);
+    if (this.shadow) { const g = c.createRadialGradient(W / 2 + Math.sin(this.t * 1.3) * 60, H * 0.45, 60, W / 2, H / 2, 640); g.addColorStop(0, '#fff6cf'); g.addColorStop(0.55, '#ffd982'); g.addColorStop(1, '#c97a3a'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
+    else { c.fillStyle = 'rgba(255,255,255,.2)'; for (let y = 0; y < 6; y++) for (let x = 0; x < 9; x++) { c.beginPath(); c.arc(x * 128 + (y % 2) * 64, y * 128, 17, 0, 7); c.fill(); } }
+    if (this.arts.length < 2) { if (this.arts[0]) this.one(c, this.arts[0], zoom, rot, wander); return; }
+    const rip = (o: number) => { for (let i = 0; i <= 12; i++) c.lineTo(W / 2 + (i % 2 ? 17 : -17) + o, (i / 12) * H); };
+    this.arts.forEach((a, i) => { c.save(); c.beginPath(); rip(0); c.lineTo(i ? W : 0, H); c.lineTo(i ? W : 0, 0); c.closePath(); c.clip(); if (i) { c.fillStyle = 'rgba(40,20,60,.16)'; c.fillRect(0, 0, W, H); } this.one(c, a, zoom, rot, wander); c.restore(); });
+    c.save(); c.lineJoin = 'miter'; c.beginPath(); rip(0); c.strokeStyle = '#fffaf0'; c.lineWidth = 17; c.stroke(); c.beginPath(); rip(9); c.strokeStyle = 'rgba(60,30,40,.3)'; c.lineWidth = 5; c.stroke(); c.restore();
+  }
+  private one(c: C, A: Art, zoom: number, rot: number, wander: number) {
+    const q = smooth(this.k * 1.05), hop = this.k * 2.4, i = Math.min(1, Math.floor(hop)), e = smooth(clamp((hop - i) * 1.6)), s0 = A.spots[i]!, s1 = A.spots[i + 1]!, cx = A.x0 + A.bw / 2, cy = A.y0 + A.bh / 2, w = wander * (1 - q);
+    const fx = lerp(cx, lerp(s0[0], s1[0], e), w), fy = lerp(cy, lerp(s0[1], s1[1], e), w), z = A.fit * zoom;
+    c.save(); c.translate(W / 2, H / 2); c.rotate(rot + (this.shadow ? Math.sin(this.t * 1.3) * 0.035 : 0)); c.scale(z, z); c.translate(-fx, -fy);
+    if (this.shadow) c.drawImage(A.still, A.x0, A.y0, A.bw, A.bh);
+    else { c.save(); c.shadowColor = 'rgba(40,20,20,.4)'; c.shadowBlur = 16; c.shadowOffsetY = 8; c.drawImage(A.still, A.x0, A.y0, A.bw, A.bh); c.restore(); if (zoom > 1.25) paintInk(c, A.d, 3, Math.floor(this.t * 7) % 3); }
     // nervous eyes: they know they are being looked at
     const lx = Math.sin(this.t * 1.7) > 0.2 ? 0.45 : Math.sin(this.t * 1.7) < -0.4 ? -0.45 : 0.05, ly = Math.sin(this.t * 2.6) * 0.25, blink = (this.t * 0.43) % 1 > 0.94;
-    for (const [x, y, r] of this.eyes) {
-      c.lineWidth = Math.max(4, r * 0.13); c.strokeStyle = '#1d1a26'; c.fillStyle = blink ? '#f3c79c' : '#fff'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
+    for (const [x, y, r] of A.eyes) {
+      c.lineWidth = Math.max(4, r * 0.13); c.strokeStyle = '#1d1a26'; c.fillStyle = blink ? (this.shadow ? '#1d1a26' : '#f3c79c') : '#fff'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
       if (blink) { c.beginPath(); c.moveTo(x - r, y); c.lineTo(x + r, y); c.stroke(); continue; }
       c.fillStyle = '#0d0b12'; c.beginPath(); c.arc(x + lx * r, y + ly * r, r * 0.5, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x + lx * r - r * 0.16, y + ly * r - r * 0.18, r * 0.14, 0, 7); c.fill();
     }
@@ -74,7 +88,7 @@ export class Lens {
   draw(dt: number) {
     this.t += dt; const c = this.c, k = clamp(this.k), t = this.t; c.setTransform(1, 0, 0, 1, 0, 0); c.lineCap = c.lineJoin = 'round';
     if (this.torn) { this.hole(c); this.texture.needsUpdate = true; return; }
-    if (this.shut < 1) { this.a.clearRect(0, 0, W, H); this[this.gadget](c, k, t); this.custardOn(c, dt); }
+    if (this.shut < 1) { this.a.clearRect(0, 0, W, H); this[this.gadget](c, k, t); this.custardOn(c, dt); this.knock(c, dt); }
     if (this.shut > 0) this.velvet(c);
     this.texture.needsUpdate = true;
   }
@@ -110,7 +124,7 @@ export class Lens {
     for (const [x, y, r] of this.cheeseAt) { a.fillStyle = '#d99a1e'; a.beginPath(); a.arc(x, y, r * g + 11, 0, 7); a.fill(); }
     a.globalCompositeOperation = 'destination-out'; for (const [x, y, r] of this.cheeseAt) { a.beginPath(); a.arc(x, y, r * g, 0, 7); a.fill(); } a.restore();
     // something is eating it from the edges
-    const bites = Math.floor(k * 11); for (let i = 0; i < bites; i++) { const s = i % 4, u = ((i * 0.37 + 0.2) % 1), bx = s === 0 ? 0 : s === 1 ? W : u * W, by = s === 2 ? 0 : s === 3 ? H : u * H; for (let j = 0; j < 5; j++) { const q = (j / 5) * Math.PI * 2; a.beginPath(); a.arc(bx + Math.cos(q) * 92, by + Math.sin(q) * 92, 74, 0, 7); a.fill(); } a.beginPath(); a.arc(bx, by, 110, 0, 7); a.fill(); }
+    a.globalCompositeOperation = 'destination-out'; const bites = Math.floor(k * 11); for (let i = 0; i < bites; i++) { const s = i % 4, u = ((i * 0.37 + 0.2) % 1), bx = s === 0 ? 0 : s === 1 ? W : u * W, by = s === 2 ? 0 : s === 3 ? H : u * H; for (let j = 0; j < 5; j++) { const q = (j / 5) * Math.PI * 2; a.beginPath(); a.arc(bx + Math.cos(q) * 92, by + Math.sin(q) * 92, 74, 0, 7); a.fill(); } a.beginPath(); a.arc(bx, by, 110, 0, 7); a.fill(); }
     a.globalCompositeOperation = 'source-over'; this.lay(c); this.step = bites;
   }
   private tiles(c: C, k: number, t: number) {
@@ -137,7 +151,28 @@ export class Lens {
     this.step = Math.floor(k * 6);
   }
 
+  /** a portrait in wool: huge stitches that slowly become small ones */
+  private knit(c: C, k: number, t: number) {
+    this.sitter(this.b, 1.02, 0, 0); const n = [7, 9, 12, 16, 21, 28, 38, 52][Math.min(7, Math.floor(k * 8.2))]!, m = Math.round((n * H) / W), s = W / n, v = H / m, q = this.wool.getContext('2d', { willReadFrequently: true })!;
+    this.wool.width = n; this.wool.height = m; q.imageSmoothingQuality = 'high'; q.drawImage(this.B, 0, 0, n, m); const px = q.getImageData(0, 0, n, m).data; c.fillStyle = '#5b3a4a'; c.fillRect(0, 0, W, H); c.lineWidth = s * 0.44;
+    for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4, X = (x + 0.5) * s + Math.sin(t * 2.4 + y * 0.7) * s * 0.05, Y = (y + 0.5) * v; c.strokeStyle = `rgb(${px[i]},${px[i + 1]},${px[i + 2]})`; c.beginPath(); c.moveTo(X - s * 0.27, Y - v * 0.42); c.lineTo(X - s * 0.02, Y + v * 0.4); c.moveTo(X + s * 0.27, Y - v * 0.42); c.lineTo(X + s * 0.02, Y + v * 0.4); c.stroke(); }
+    this.step = Math.min(7, Math.floor(k * 8.2));
+  }
+  /** the winner, hung at last, with a rosette */
+  private portrait(c: C, _k: number, t: number) {
+    this.sitter(this.b, 0.84, Math.sin(t * 2) * 0.03, 0); c.drawImage(this.B, 0, 0); const x = W - 128, y = H - 128; c.save(); c.translate(x, y); c.rotate(Math.sin(t * 2.4) * 0.08);
+    c.fillStyle = '#b3202f'; for (const q of [-1, 1]) { c.beginPath(); c.moveTo(q * 8, 20); c.lineTo(q * 66, 122); c.lineTo(q * 34, 108); c.lineTo(q * 16, 134); c.closePath(); c.fill(); } c.beginPath(); for (let i = 0; i <= 32; i++) { const a = (i / 32) * Math.PI * 2, r = i % 2 ? 72 : 88; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fillStyle = '#e5342b'; c.fill(); c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(0, 0, 54, 0, 7); c.fill();
+    c.fillStyle = '#d79a1c'; c.beginPath(); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 18 : 40; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); c.restore();
+  }
+
   // ------------------------------------------------------------ things that happen to the picture
+  /** somebody behind the canvas wants to get out */
+  private knock(c: C, dt: number) {
+    this.bulge = Math.max(0, this.bulge - dt * 4.5); if (this.bulge > 0.01) { this.a.setTransform(1, 0, 0, 1, 0, 0); this.a.globalCompositeOperation = 'source-over'; this.a.drawImage(this.el, 0, 0); c.save(); const s = 1 + this.bulge * 0.13; c.translate(W / 2, H / 2); c.scale(s, s); c.drawImage(this.A, -W / 2, -H / 2); c.restore(); }
+    if (this.crack < 1) return; c.save(); c.translate(W / 2, H / 2); c.lineJoin = 'miter';
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + this.seed, far = this.crack * 105 * (0.8 + 0.35 * Math.sin(i * 5 + this.seed)); const line = () => { c.beginPath(); c.moveTo(0, 0); for (let j = 1; j <= 5; j++) { const r = (far * j) / 5, b = a + (j % 2 ? 0.13 : -0.13); c.lineTo(Math.cos(b) * r * 1.3, Math.sin(b) * r); } c.stroke(); }; c.strokeStyle = '#fffaf0'; c.lineWidth = 9 + this.crack * 5; line(); c.strokeStyle = '#2a1722'; c.lineWidth = 2 + this.crack * 2.4; line(); }
+    c.restore();
+  }
   private custardOn(c: C, dt: number) {
     for (const s of [...this.splats]) {
       s.age += dt; const slide = Math.max(0, s.age - 0.5) ** 2 * 60, f = s.age < 0.12 ? 0.5 + s.age * 5 : 1 - clamp((s.age - 2.1) / 0.5); if (f <= 0) { this.splats.splice(this.splats.indexOf(s), 1); continue; }
