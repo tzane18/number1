@@ -62,7 +62,7 @@ const tug: Round = {
     { id: 'whisper', name: 'The Whisper Match', note: 'Captains may only mouth it. No noise!' },
   ],
   lines: {
-    'tug.title': [{ w: 'R', t: 'Tug of War. How families settled things before lawyers.' }, { w: 'D', t: 'I love this one. Somebody always eats mud.' }, { w: 'R', t: 'One rope. Two teams. No dignity.' }, { w: 'R', t: 'I trained for this. I was asked to stop.' }],
+    'tug.title': [{ w: 'R', t: 'Tug of War. How families settled things before lawyers.' }, { w: 'D', t: 'I love this one. Somebody always eats mud.' }, { w: 'R', t: 'One rope. Two teams. No dignity.' }, { w: 'R', t: 'At school, I was the rope.' }],
     'tug.captain': [{ w: 'R', t: '{p} will now shout at {q}.' }, { w: 'R', t: '{p} has been given power. Heaven help us.' }, { w: 'D', t: 'I would follow that captain anywhere. Nearly.' }, { w: 'R', t: 'Orders today will be shouted by {p}.' }],
     'tug.fall': [{ w: 'R', t: 'Pulling the ground there, {p}.' }, { w: 'D', t: 'So keen! So early!' }, { w: 'R', t: 'The rope was over there, {p}.' }, { w: 'D', t: 'That is not the rope, sweetheart!' }],
     'tug.wrong': [{ w: 'R', t: '{p} is obeying the enemy.' }, { w: 'D', t: 'Wrong captain! Wrong captain!' }, { w: 'R', t: 'I smell treason. It is {p}.' }],

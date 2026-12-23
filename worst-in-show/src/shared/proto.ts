@@ -86,7 +86,7 @@ export interface Input {
 /** One-shot effect on a phone. */
 export interface Fx { /** full screen flash */ f?: string; /** big word */ m?: string; sub?: string; /** vibration pattern */ v?: number[]; /** sound name */ s?: string; ms?: number }
 
-export interface Me { name: string; c: string; cn: string; d: Doodle | null; score: number; rank: number; of: number; host: boolean }
+export interface Me { name: string; c: string; cn: string; /** as seen on the TV tonight, plasters, crown and all */ d: Doodle | null; /** the drawing itself, when the TV has dressed it up */ raw?: Doodle | null; score: number; rank: number; of: number; host: boolean }
 
 export type ToPhone =
   | { t: 'me'; me: Me }

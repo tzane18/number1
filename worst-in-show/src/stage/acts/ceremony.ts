@@ -260,7 +260,7 @@ export async function ceremony(g: Game, all: Player[] = [...g.all], wreck: Playe
     for (const p of all) U(p).mood = g.rng.chance(0.5) ? 'dance' : 'cheer'; for (const u of [reginald, dot, ...hall.extras]) u.mood = 'cheer'; w.bits.confetti(0, 11, 3, 18, 200);
     await g.wait(1.3); w.bits.confetti(0, 11, 3, 18, 120); dot.mood = 'dance'; reginald.mood = 'dance'; await g.wait(1.8);
   } finally {
-    over = true; frozen = false; w.slow = 1; g.onInput = null; g.botPlay = null; g.hud.layer.replaceChildren(); g.hud.prompt(null); g.sound.dip(1, 0.3); deliver();
+    over = true; frozen = false; w.slow = 1; g.onInput = null; g.botPlay = null; g.hud.layer.replaceChildren(); g.hud.prompt(null); g.sound.dip(1, 0.3); photo ??= ''; deliver(); // an empty one: nobody waits for a photo that was never taken
     if (g.hud.shut) quiet(g.hud.open());
   }
 }

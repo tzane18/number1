@@ -28,7 +28,9 @@ if (!w['PointerEvent']) {
       t.target.dispatchEvent(p);
     }
   };
-  for (const [a, b] of [['touchstart', 'pointerdown'], ['touchmove', 'pointermove'], ['touchend', 'pointerup'], ['touchcancel', 'pointercancel']] as const) addEventListener(a, e => say(b, e), { capture: true, passive: true });
+  // on newer phones a scroll cancels the touch. Here the list would press whatever ends up under the finger
+  let rolled = false; addEventListener('scroll', () => { rolled = true; }, true); addEventListener('touchstart', e => { if (e.touches.length === 1) rolled = false; }, { capture: true, passive: true });
+  for (const [a, b] of [['touchstart', 'pointerdown'], ['touchmove', 'pointermove'], ['touchend', 'pointerup'], ['touchcancel', 'pointercancel']] as const) addEventListener(a, e => say(b === 'pointerup' && rolled ? 'pointercancel' : b, e), { capture: true, passive: true });
   // a touch belongs to whatever it started on, which is all that capturing is for
   E['setPointerCapture'] ??= () => {}; E['releasePointerCapture'] ??= () => {}; E['hasPointerCapture'] ??= () => true;
 }

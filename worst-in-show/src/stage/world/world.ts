@@ -148,9 +148,9 @@ export class World {
   /** Call when an event ends, so a disaster in the very last second still counts. */
   flushMoments() { for (const w of [...this.wanted]) this.keepMoment(w); }
   /** Where to stand for a replay so that no scenery is in the way. Small things that still block the view are taken off. */
-  private vantage(m: Moment): { x: number; y: number; z: number } {
+  private vantage(m: Moment, back: number): { x: number; y: number; z: number } {
     const f = m.frames, big = Math.max(0.8, m.u.scale), spots = [0.05, 0.3, 0.5, 0.7, 0.95].map(k => f[Math.round(k * (f.length - 1))]!.s.find(z => z.u === m.u)).filter((z): z is Snap => !!z), sg = (spots[0]?.x ?? 0) > 0 ? -1 : 1;
-    const views = [{ x: sg * 3.2, y: 2.6, z: 8.6 }, { x: -sg * 3.2, y: 2.6, z: 8.6 }, { x: sg * 1.4, y: 5.2, z: 7.6 }, { x: 0, y: 8, z: 5 }], ray = new THREE.Raycaster(), at = new THREE.Vector3(), to = new THREE.Vector3(); ray.camera = this.cam;
+    const views = [{ x: sg * 3.2, y: 2.6, z: 8.6 }, { x: -sg * 3.2, y: 2.6, z: 8.6 }, { x: sg * 1.4, y: 5.2, z: 7.6 }, { x: 0, y: 8, z: 5 }].map(v => ({ x: v.x * back, y: v.y * back, z: v.z * back })), ray = new THREE.Raycaster(), at = new THREE.Vector3(), to = new THREE.Vector3(); ray.camera = this.cam;
     const shown = (o: THREE.Object3D | null): boolean => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
     this.set.updateMatrixWorld(true);
     let best = views[0]!, least = Infinity, block = new Set<THREE.Object3D>();
@@ -162,13 +162,22 @@ export class World {
     const box = new THREE.Box3(), size = new THREE.Vector3(); for (const o of block) if (box.setFromObject(o).getSize(size).length() < 9 * big) o.visible = false;
     return best;
   }
+  /** How far back the camera has to stand to get in what the star holds up: 1 for nothing at all, 1.45 for a parcel twice as tall as they are. */
+  private room(m: Moment): number {
+    const big = Math.max(0.8, m.u.scale), box = new THREE.Box3(); let top = 0;
+    for (const at of [m.at - 0.15, m.at]) {
+      const f = m.frames.reduce((a, b) => Math.abs(b.t - at) < Math.abs(a.t - at) ? b : a), s = f.s.find(z => z.u === m.u); if (!s) continue;
+      for (const z of f.o) if (z.v && Math.abs(z.p.x - s.x) < 1.6 * big && Math.abs(z.p.z - s.z) < 1.6 * big && z.p.y > s.y + 0.8 * big && z.p.y < s.y + 5 * big) { z.o.position.copy(z.p); z.o.quaternion.copy(z.q); z.o.scale.copy(z.s); z.o.updateMatrixWorld(true); if (!box.setFromObject(z.o).isEmpty()) top = Math.max(top, (box.max.y - s.y) / big); }
+    }
+    return 1 + clamp((Math.min(top, 6) - 3.4) / 3.4, 0, 0.45);
+  }
   /** Show a moment again, close and slow. `step` is called with 0..1 and returns nothing. Drive it from the show clock. */
   startReplay(m: Moment): (k: number) => void {
     this.replaying = true; const f = m.frames, a = f[0]!.t, b = f[f.length - 1]!.t; let i = 0;
     const seen = new Set(f.flatMap(q => q.s.map(z => z.u)));
     for (const u of this.crew.puppets) if (!seen.has(u)) u.visible = false;
     const filmed = new Set(f.flatMap(q => q.o.map(z => z.o))); for (const o of filmed) { if (!o.parent) this.set.add(o); o.visible = false; } // out of the way while we look for a place to stand
-    const from = this.vantage(m);
+    const back = this.room(m), from = this.vantage(m, back), eye = 1.15 + (back - 1) * 1.5;
     // the camera follows a smoothed copy of the path, so it glides without ever falling behind, whatever the frame rate
     const path = f.map(q => q.s.find(z => z.u === m.u)).map((z, i, l) => z ?? l.find(y => y) ?? { x: 0, y: 0, z: 0 });
     const glide = f.map((_, i) => { let x = 0, y = 0, z = 0, w = 0; for (let j = Math.max(0, i - 7); j <= Math.min(f.length - 1, i + 7); j++) { const c = 8 - Math.abs(j - i), p = path[j]!; x += p.x * c; y += p.y * c; z += p.z * c; w += c; } return { x: x / w, y: y / w, z: z / w }; });
@@ -178,7 +187,7 @@ export class World {
       for (const z of p.s) { const n = q.s.find(y => y.u === z.u) ?? z, u = z.u; u.x = lerp(z.x, n.x, h); u.y = lerp(z.y, n.y, h); u.z = lerp(z.z, n.z, h); u.vx = z.vx * 0.45; u.vy = z.vy * 0.45; u.vz = z.vz * 0.45; u.spin = lerp(z.spin, n.spin, h); u.turn = z.turn; u.scale = z.scale; u.face = z.face; u.mood = z.mood; u.visible = z.visible && (u === m.u || !(u.z > m.u.z + 0.9 && Math.abs(u.x - m.u.x) < 5)); }
       for (const z of p.o) { const n = q.o.find(y => y.o === z.o) ?? z; z.o.position.lerpVectors(z.p, n.p, h); z.o.quaternion.slerpQuaternions(z.q, n.q, h); z.o.scale.lerpVectors(z.s, n.s, h); z.o.visible = z.v; }
       const big = Math.max(0.8, m.u.scale), c = glide[i]!, d = glide[i + 1] ?? c, x = lerp(c.x, d.x, h), y = lerp(c.y, d.y, h), z = lerp(c.z, d.z, h);
-      this.chase({ x: x + from.x * big, y: y + from.y * big, z: z + from.z * big, lx: x, ly: y + 1.15 * big, lz: z, fov: 30 }, 1000);
+      this.chase({ x: x + from.x * big, y: y + from.y * big, z: z + from.z * big, lx: x, ly: y + eye * big, lz: z, fov: 30 }, 1000);
     };
   }
 

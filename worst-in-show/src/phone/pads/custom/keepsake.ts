@@ -110,7 +110,7 @@ const keepsake: Make = (raw, ctx) => {
   const show = (url: string) => { photo = url; two.src = url; second.replaceChildren(two); paint(); };
   const draw = () => { cert = certificate(p).toDataURL('image/jpeg', 0.9); one.src = cert; };
   draw(); void Promise.all([document.fonts.load('400 40px Abril'), document.fonts.load('800 40px Shantell')]).then(draw).catch(() => {});
-  if (photo) show(photo); paint();
+  if (photo) show(photo); else if (photo === '') { tabs[1]!.remove(); second.remove(); } paint();
 
   /** The TV has moved on. Stay on top of the waiting screen, get out of the way of a game. */
   const close = () => {

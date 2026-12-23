@@ -36,7 +36,35 @@ export const SCRIBBLES: Doodle[] = [
   { s: [curve(26, t => { const a = -2.4 + t * 4.2; return [430 + Math.cos(a) * 130, 430 + Math.sin(a) * 130 + t * 90]; }).s[0]!, { c: 0, w: W, p: [600, 640, 690, 600, 780, 610] }], e: [] },
   // a slope that changes its mind
   curve(34, t => [230 + t * 540, 640 - t * 260 + Math.sin(t * 9) * 95]),
+  // a spring that has been sat on
+  curve(60, t => [270 + t * 440 + Math.cos(t * TAU * 4) * 60, 500 + Math.sin(t * TAU * 4) * (170 - t * 100) + t * 60]),
+  // two arches that are not speaking
+  { s: [curve(18, t => [250 + t * 210, 560 - Math.sin(t * Math.PI) * 230]).s[0]!, curve(18, t => [560 + t * 200, 420 + Math.sin(t * Math.PI) * 190]).s[0]!], e: [] },
+  // a dropped stitch and what it left behind
+  { s: [{ c: 0, w: W, p: [610, 270, 420, 350, 590, 470, 450, 560, 500, 700, 400, 690] }, { c: 0, w: W, p: [670, 640, 760, 590] }], e: [] },
+  // a question that forgot what it was asking
+  curve(40, t => { const a = -2.7 + t * 5.2; return t < 0.75 ? [500 + Math.cos(a) * (150 - t * 30), 420 + Math.sin(a) * 140] : [500 + Math.cos(-2.7 + 0.75 * 5.2) * 127 - (t - 0.75) * 420, 420 + Math.sin(-2.7 + 0.75 * 5.2) * 140 + (t - 0.75) * 620]; }),
+  // a lopsided triangle with the door left open
+  { s: [{ c: 0, w: W, p: [350, 610, 480, 330, 540, 350, 740, 640, 520, 660, 500, 590] }], e: [] },
+  // a wave, waving
+  curve(44, t => [230 + t * 540 + Math.sin(t * TAU * 2) * 70, 520 + Math.sin(t * TAU * 1.5 + 0.6) * 150]),
+  // three dashes in no particular order
+  { s: [{ c: 0, w: W, p: [290, 380, 400, 460] }, { c: 0, w: W, p: [470, 640, 620, 610, 640, 540] }, { c: 0, w: W, p: [610, 330, 740, 380, 700, 440] }], e: [] },
+  // a lasso that missed
+  curve(48, t => (t < 0.7 ? [420 + Math.cos(t * 9 - 1) * 150, 420 + Math.sin(t * 9 - 1) * 105] : [420 + Math.cos(5.3) * 150 + (t - 0.7) * 900, 420 + Math.sin(5.3) * 105 + Math.sin((t - 0.7) * 10) * 300])),
+  // a comb with ideas of its own
+  { s: [{ c: 0, w: W, p: [260, 400, 740, 430] }, { c: 0, w: W, p: [360, 410, 340, 610] }, { c: 0, w: W, p: [540, 420, 580, 560, 530, 600] }], e: [] },
+  // half an eight and a full stop
+  { s: [curve(30, t => { const a = t * 4.6 - 0.4; return [470 - Math.sin(a) * 130 + t * 70, 440 - Math.cos(a) * 110 + t * 180]; }).s[0]!, { c: 0, w: 46, p: [330, 650, 334, 654] }], e: [] },
+  // a bracket hugging a wiggle
+  { s: [curve(18, t => { const a = 2.1 + t * 2.1; return [470 + Math.cos(a) * 200, 500 + Math.sin(a) * 230]; }).s[0]!, curve(24, t => [450 + t * 320, 500 + Math.sin(t * TAU * 1.5) * 90]).s[0]!], e: [] },
 ];
+/** what the return visits do to a robot's best intentions */
+export function spoil(d: Doodle, rule: string, r: Rng): Doodle {
+  if (rule === 'one') return { s: [{ c: d.s[0]?.c ?? 0, w: 26, p: d.s.flatMap(k => k.p) }], e: [] };
+  const turn = (p: number[], a: number, x: number, y: number) => { const q: number[] = [], c = Math.cos(a), s = Math.sin(a); for (let i = 0; i < p.length; i += 2) { const u = p[i]! - 500, v = p[i + 1]! - 500; q.push(500 + u * c - v * s + x, 500 + u * s + v * c + y); } return q; };
+  return { s: d.s.map((k, i) => ({ ...k, p: rule === 'turn' ? turn(k.p, i * 0.22 + r.range(-0.2, 0.2), 0, 0) : turn(k.p, r.range(-0.25, 0.25), r.range(-85, 85), r.range(-85, 85)) })), e: [] };
+}
 
 /** Lighter copy for phones: people draw enormous scribbles and every voter gets six of them. */
 export function light(d: Doodle): Doodle {
@@ -89,6 +117,8 @@ export const TITLES = [
   'Not a Hedgehog', 'The Interview', 'Fear of Trampolines', 'We Need to Talk', 'Gravy at Midnight', 'The Lonely Elbow', 'Someone Ate the Map', 'Yes, but Louder', 'The Last Warm Day', 'Doris Knows',
   'A Cough in Church', 'The Moon Owes Me Money', 'Untitled, on Purpose', 'Escape from Tuesday', 'Truth, Wearing a Hat', 'The Big Decision', 'Half a Plan', 'Cousin of the Sea', 'The Quiet Trombone', 'Sorry About the Sofa',
   'A Polite Explosion', 'Goodbye, Biscuit', 'The Neighbour Returns', 'Seven Minutes Late', 'Courage, in Socks', 'The Unopened Letter', 'Wind, Mostly', 'What the Cat Saw',
+  'Dave, Eventually', 'The Last Crisp', 'A Shy Volcano', 'Tea with the Enemy', 'I Can Explain', 'Knees of Destiny', 'The Wet Philosopher', 'Do Not Open', 'Auntie in Orbit', 'The Other Sock',
+  'Mild Panic', 'Almost a Horse', 'The Sausage Decides', 'Forgive Me, Linda', 'Big Feelings, Small Hat', 'The Ladder Knew', 'Ghost with a Permit', 'Lunch Is Cancelled',
 ];
 /** For people who handed in the scribble exactly as it came. */
 export const BLANKS = ['Less Is Less', 'The Artist Was Out', 'Silence, in Ink', 'I Was Told to Finish'];

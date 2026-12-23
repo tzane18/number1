@@ -55,26 +55,29 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
   }
   const scale = (c: CanvasRenderingContext2D) => { const k = base.width / 1000; c.setTransform(k, 0, 0, k, 0, 0); };
   function repaint() {
-    b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, base.width, base.height); scale(b);
+    // the paper is painted too: a browser that forces dark mode turns the page black, but never a picture
+    b.setTransform(1, 0, 0, 1, 0, 0); b.fillStyle = '#fffdf6'; b.fillRect(0, 0, base.width, base.height); scale(b);
     if (pad.guide) { b.save(); b.globalAlpha = 0.16; b.setLineDash([26, 26]); paintInk(b, pad.guide); b.restore(); }
     if (pad.under) paintInk(b, pad.under);
     paintInk(b, d);
   }
 
-  let cur: Stroke | null = null, grab: (typeof eyes)[number] | null = null, moved = 0, lx = 0, ly = 0;
+  let cur: Stroke | null = null, grab: (typeof eyes)[number] | null = null, moved = 0, lx = 0, ly = 0, sx = 0, sy = 0, /** the finger that draws. The thumb that holds the phone may rest on the paper */ pen = -1;
   const at = (e: { clientX: number; clientY: number }) => { const r = top.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 1000, ((e.clientY - r.top) / r.height) * 1000] as const; };
   top.addEventListener('pointerdown', e => {
-    if (over || sent || cur || grab) return;
+    if (over || sent) return;
     e.preventDefault();
+    if (cur || grab) { if (Math.hypot(lx - sx, ly - sy) > 40) return; cur = null; grab = null; } // a touch that has only rested gives way
+    pen = e.pointerId;
     try { top.setPointerCapture(e.pointerId); } catch { /* fine */ }
     const [x, y] = at(e);
     grab = eyes.find(k => Math.hypot(k.x - x, k.y - y) < k.r * 1.25) ?? null;
-    moved = 0; lx = x; ly = y;
+    moved = 0; lx = sx = x; ly = sy = y;
     if (grab) { loose = false; ctx.play('tick'); return; }
     cur = { c: ink, w: slim ? 13 : 30, p: [x, y] };
   });
   const move = (e: PointerEvent) => {
-    if (!cur && !grab) return;
+    if ((!cur && !grab) || e.pointerId !== pen) return;
     e.preventDefault();
     const list = e.getCoalescedEvents?.();
     for (const q of list && list.length ? list : [e]) {
@@ -89,7 +92,8 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
     }
   };
   top.addEventListener('pointermove', move);
-  const up = () => {
+  const up = (e?: PointerEvent) => {
+    if (e && e.pointerId !== pen) return;
     if (grab) { if (moved < 12) { grab.r = grab.r < 56 ? 74 : grab.r < 90 ? 108 : 40; ctx.play('pop'); } grab = null; dirty = true; return; }
     if (!cur) return;
     cur.p.push(lx, ly); cur.p = thin(cur.p);

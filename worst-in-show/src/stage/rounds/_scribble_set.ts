@@ -88,9 +88,16 @@ export class Work {
     if (!this.plate.visible) { draw(); this.plate.visible = true; this.flipT = 0.5; } else { this.flipT = 0; this.next = draw; }
   }
   unveil() { this.fall = 0; }
+  /** throw the velvet over it */
+  cover() { this.sheet.visible = true; this.fall = -1; this.drape = 1; }
+  private drape = 0; private plateV = NaN;
+  /** something heavy went past and took the plate with it */
+  knock() { this.plateV = 3; }
   get open() { return this.fall >= 0 || !this.sheet.visible; }
   update(dt: number) {
     this.vr += (-(this.rot - this.rest) * 46 - this.vr * 2.6) * dt; this.rot += this.vr * dt; this.g.rotation.z = this.rot;
+    if (this.drape > 0) { this.drape = Math.max(0, this.drape - dt * 2.4); this.sheet.position.y = this.y - 0.05 + this.drape * this.drape * 9; this.sheet.position.z = this.z + 0.42; this.sheet.scale.setScalar(1); this.sheet.rotation.z = this.drape * 0.3; }
+    if (!Number.isNaN(this.plateV) && this.plate.visible) { this.plateV -= 26 * dt; this.plate.position.y += this.plateV * dt; this.plate.position.z += dt * 2; this.plate.rotation.z += dt * 6; if (this.plate.position.y < -2) this.plate.visible = false; }
     if (this.fall >= 0 && this.sheet.visible) { this.fall += dt; const f = this.fall; this.sheet.position.y = this.y + 0.05 + f * 0.6 - f * f * 15; this.sheet.position.z = this.z + 0.42 + f * 1.4; this.sheet.scale.set(1 - f * 0.4, 1 - Math.min(0.6, f * 0.8), 1); this.sheet.rotation.z = Math.sin(f * 7) * 0.12; if (this.sheet.position.y < -2.5) this.sheet.visible = false; }
     if (this.flipT >= 0) { this.flipT += dt / 0.32; if (this.flipT >= 0.5 && this.next) { this.next(); this.next = null; } const k = Math.min(1, this.flipT); this.plate.scale.y = Math.max(0.02, Math.abs(Math.cos(k * Math.PI))) * (k >= 1 ? 1 : 1.1); if (k >= 1) this.flipT = -1; }
   }
@@ -99,14 +106,27 @@ export class Work {
 /** Splashes of paint and tomato on any upright surface. One draw call, reused for ever. */
 export class Stains {
   private m: THREE.InstancedMesh; private at = 0; private o = new THREE.Object3D(); private c = new THREE.Color(); private live: { i: number; x: number; y: number; z: number; r: number; s: number; t: number; life: number }[] = [];
-  constructor(w: World, readonly max = 320) {
+  constructor(w: World, readonly max = 320, glow = false) {
     const shapes: THREE.Shape[] = []; const s = new THREE.Shape(); for (let i = 0; i <= 60; i++) { const a = (i / 60) * Math.PI * 2, r = 0.36 + Math.sin(a * 5 + 1) * 0.07 + Math.sin(a * 8 + 2) * 0.05 + Math.max(0, Math.sin(a * 3 + 4)) ** 6 * 0.2; if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(r, 0); } shapes.push(s);
     for (const [x, y, r] of [[0.72, 0.2, 0.09], [-0.6, 0.5, 0.07], [-0.3, -0.75, 0.11], [0.4, -0.66, 0.06], [0.2, 0.78, 0.06]] as const) { const q = new THREE.Shape(); q.absarc(x, y, r, 0, Math.PI * 2, false); shapes.push(q); }
-    this.m = new THREE.InstancedMesh(new THREE.ShapeGeometry(shapes, 8), new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.55 }), max); this.m.frustumCulled = false; this.m.receiveShadow = true; this.o.scale.setScalar(0); this.o.updateMatrix(); for (let i = 0; i < max; i++) { this.m.setMatrixAt(i, this.o.matrix); this.m.setColorAt(i, this.c); } w.set.add(this.m);
+    this.m = new THREE.InstancedMesh(new THREE.ShapeGeometry(shapes, 8), glow ? new THREE.MeshBasicMaterial({ color: '#fff' }) : new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.55 }), max); this.m.frustumCulled = false; this.m.receiveShadow = true; this.o.scale.setScalar(0); this.o.updateMatrix(); for (let i = 0; i < max; i++) { this.m.setMatrixAt(i, this.o.matrix); this.m.setColorAt(i, this.c); } w.set.add(this.m);
     w.every(dt => { for (const l of [...this.live]) { l.t += dt; if (l.t > l.life) this.live.splice(this.live.indexOf(l), 1); this.put(l.i, l.x, l.y - Math.max(0, l.t - 0.25) * 0.5, l.z, l.r, l.s * Math.max(0, Math.min(1, (l.life - l.t) * 2.5))); this.m.instanceMatrix.needsUpdate = true; } });
   }
   private put(i: number, x: number, y: number, z: number, r: number, s: number) { this.o.position.set(x, y, z); this.o.rotation.set(0, 0, r); this.o.scale.setScalar(Math.max(0.0001, s)); this.o.updateMatrix(); this.m.setMatrixAt(i, this.o.matrix); }
   add(x: number, y: number, z: number, size: number, hex: string, r: number, life = 0) { const i = this.at; this.at = (this.at + 1) % this.max; this.live = this.live.filter(l => l.i !== i); const Z = z + (i % 60) * 0.0012; this.put(i, x, y, Z, r, size); this.m.setColorAt(i, this.c.set(hex)); this.m.instanceMatrix.needsUpdate = true; this.m.instanceColor!.needsUpdate = true; if (life) this.live.push({ i, x, y, z: Z, r, s: size, t: 0, life }); }
+}
+
+/** One line that never lifts off the wall, and the enormous pencil responsible. `at` takes 0..1 and returns where the point is. */
+export function endless(w: World, pts: [number, number][], z: number) {
+  const path = new THREE.CatmullRomCurve3(pts.map(([x, y]) => new THREE.Vector3(x, y, z))), SEG = 1100, geo = new THREE.TubeGeometry(path, SEG, 0.13, 6), line = new THREE.Mesh(geo, paint('#e5342b', 0.6)); line.frustumCulled = false; geo.setDrawRange(0, 0); w.set.add(line);
+  const pen = new THREE.Group(), rod = (a: number, b: number, h: number, y: number, hex: string) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(a, b, h, 8), paint(hex, 0.7)); m.position.y = y; m.castShadow = true; pen.add(m); }; rod(0.1, 0.01, 0.25, 0.12, '#e5342b'); rod(0.3, 0.1, 0.5, 0.5, '#f0d3a0'); rod(0.3, 0.3, 2.6, 2.05, '#ffc61a'); rod(0.31, 0.31, 0.3, 3.5, '#c9ced6'); rod(0.28, 0.3, 0.45, 3.87, '#f56fae'); pen.visible = false; w.set.add(pen);
+  const p = new THREE.Vector3(); let last = 0;
+  return { at(k: number) { const i = Math.floor(Math.max(0, Math.min(1, k)) * SEG); geo.setDrawRange(0, i * 36); path.getPointAt(i / SEG, p); pen.visible = k > 0; pen.position.set(p.x, p.y, z + 0.4); const lean = Math.max(-0.7, Math.min(0.7, (p.x - last) * -4)); pen.rotation.z += (lean - 0.5 - pen.rotation.z) * 0.15; pen.rotation.x = 0.5; last = p.x; return p; } };
+}
+/** A bucket of paint with an appointment. */
+export function bucket(w: World, hex: string): THREE.Group {
+  const g = new THREE.Group(), tin = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.75, 1.3, 20, 1, true), new THREE.MeshStandardMaterial({ color: '#c9ced6', roughness: 0.4, side: THREE.DoubleSide })), top = disc(0.74, 0.05, '#aab1bb', 20), band = new THREE.Mesh(new THREE.CylinderGeometry(0.97, 0.93, 0.3, 20, 1, true), paint(hex, 0.5)), arm = new THREE.Mesh(new THREE.TorusGeometry(0.93, 0.05, 6, 20, Math.PI), paint('#6d7480', 0.5));
+  top.position.y = -0.62; band.position.y = 0.45; arm.position.y = 0.6; tin.castShadow = true; g.add(tin, top, band, arm); w.set.add(g); return g;
 }
 
 /** The throne room. Seat height is SEAT, the chain hangs at CHAIN. */
@@ -141,8 +161,10 @@ export function rotunda(w: World, x: number) {
   const carpet = slab(3, 0.05, 14, '#c2283a', { raw: true }); w.add(carpet, x, 0.02, 12);
   barrier(w, x - 9.4, x - 4.9, 1.9, 2); barrier(w, x + 4.9, x + 9.4, 1.9, 2);
   // two beams of light that somebody has clearly overpaid for
-  const beam = new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0.055, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-  const cones = [-1, 1].map(i => { const c = new THREE.Mesh(new THREE.ConeGeometry(2.5, 13, 28, 1, true), beam); c.geometry.translate(0, -6.5, 0); c.position.set(x + i * 5.5, 13, 2.2); c.rotation.z = -i * 0.4; c.visible = false; w.set.add(c); return c; });
+  const soft = canvasTex(128, 256, g => { for (let y = 0; y < 256; y++) { const half = 10 + (y / 256) * 50, q = g.createLinearGradient(64 - half, 0, 64 + half, 0), k = Math.min(1, y / 20) * (1 - (y / 256) ** 2) * 0.8; q.addColorStop(0, 'rgba(255,240,190,0)'); q.addColorStop(0.5, `rgba(255,240,190,${k})`); q.addColorStop(1, 'rgba(255,240,190,0)'); g.fillStyle = q; g.fillRect(0, y, 128, 1); } });
+  // they hang behind the painting, so they light the room and never wash out the work
+  const beam = new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending });
+  const cones = [-1, 1].map(i => { const c = new THREE.Mesh(new THREE.PlaneGeometry(7, 14), beam); c.geometry.translate(0, -7, 0); c.position.set(x + i * 5.5, 12.6, 0.17 + i * 0.01); c.rotation.z = -i * 0.4; c.visible = false; w.set.add(c); return c; });
   w.every((_, t) => cones.forEach((c, i) => { c.rotation.z = -(i ? 1 : -1) * 0.4 + Math.sin(t * 1.6 + i * 2) * 0.1; }));
   return { lights: (on: boolean) => { for (const c of cones) c.visible = on; } };
 }

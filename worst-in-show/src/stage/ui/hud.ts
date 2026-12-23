@@ -88,7 +88,7 @@ export class Hud {
   hush() { this.capUntil = 0; }
 
   /** Black bars and a blinking badge while something is shown again. */
-  replay(name: string | null) { this.root.querySelector('.replay')?.remove(); if (name !== null) this.root.append(h('div.replay', null, h('i'), h('i'), h('b', null, 'Replay'), h('span.show', null, name))); }
+  replay(name: string | null) { this.root.querySelector('.replay')?.remove(); if (name === null) return; this.hush(); this.root.append(h('div.replay', null, h('i'), h('i'), h('b', null, 'Replay'), h('span.show', null, name))); }
 
   // ---------------------------------------------------------------- curtain
   shut = false;

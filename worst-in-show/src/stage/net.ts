@@ -41,7 +41,6 @@ export class Net {
     this.link = new Link(() => `${wsBase()}/ws/${this.code}?role=stage&key=${this.key}`, {
       open() { /* the relay speaks first */ },
       status: up => this.ev.status(up),
-      wedged() { location.reload(); },
       refused: c => {
         if (c === CLOSE.REPLACED) { this.ev.replaced(); return; }
         // somebody else is using this code: take another

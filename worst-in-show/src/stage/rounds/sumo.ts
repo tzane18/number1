@@ -65,7 +65,7 @@ const sumo: Round = {
     'sumo.eaten': [{ w: 'R', t: 'Returned to sender: {p}.' }, { w: 'D', t: 'It spat them out! That is almost ruder!' }, { w: 'R', t: 'Too salty, apparently.' }, { w: 'D', t: 'They have seen the inside of a mouse!' }],
     'sumo.hole': [{ w: 'R', t: 'The cheese has declined {p}.' }, { w: 'D', t: 'There is a slide in there?' }, { w: 'R', t: 'In one hole, out of another.' }],
     'sumo.melt': [{ w: 'R', t: 'Kindly do not dip the contestants.' }, { w: 'D', t: 'Oh, that smells amazing.' }],
-    'sumo.two': [{ w: 'R', t: 'A duel. On dairy.' }, { w: 'D', t: 'I cannot look. I am looking.' }, { w: 'R', t: 'Silence for the cheese, please.' }],
+    'sumo.two': [{ w: 'R', t: 'A duel. On dairy.' }, { w: 'D', t: 'Somebody is going to smell of custard at breakfast.' }, { w: 'R', t: 'Silence for the cheese, please.' }],
     'sumo.fresh': [{ w: 'R', t: 'Bring out another cheese.' }, { w: 'R', t: 'We have plenty of cheese. We planned for this.' }, { w: 'D', t: 'There is more? There is more!' }],
     'sumo.feast': [{ w: 'R', t: 'We shall be needing a new champion.' }, { w: 'D', t: 'Well. They did win.' }, { w: 'R', t: 'A short reign, but a good one.' }, { w: 'D', t: 'Congratulations! Oh. Oh no.' }],
   },

@@ -22,6 +22,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 | | |
 | --- | --- |
 | The TV reacts late | Switch the TV to Game Mode. Use a cable: casting from a phone or laptop adds a delay you can feel. |
+| "This browser cannot draw the show" | Switch on graphics acceleration in the browser's settings and restart it, or use another browser or laptop. |
 | No sound | Click once on the laptop's page, then check that the laptop sends its sound to the TV. |
 | Jerky picture | Plug in the laptop's charger and close other tabs. The game also makes itself lighter after a few seconds. |
 | A phone lost the TV | Wait five seconds, or reload the page. The seat and the points are kept. |

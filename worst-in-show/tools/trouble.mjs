@@ -1,0 +1,99 @@
+// Everything that goes wrong in a living room, with real pages: phones that lock during a pause, a laptop that restarts, a host who goes home,
+// a cousin who scans the code while the TV is away, a thumb that rests on the paper, a show that is ended early.
+//   node tools/trouble.mjs [--out=/some/dir]      (about three minutes; the TV draws nothing, so it is light)
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { slot } from './slot.mjs';
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
+const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = a.out || '/tmp/trouble', port = 8000 + Math.floor(Math.random() * 900); mkdirSync(out, { recursive: true });
+let bad = 0, good = 0; const ok = (name, v, more = '') => { if (v) good++; else bad++; console.log(`${v ? '  ok  ' : ' FAIL '} ${name}${v ? '' : ' ' + (typeof more === 'string' ? more : JSON.stringify(more))}`); };
+const free = await slot({ light: true });
+const srv = spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' }), base = `http://localhost:${port}`; await new Promise(r => setTimeout(r, 600));
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+const watch = (p, who) => { p.on('pageerror', e => { bad++; console.log(`[${who} CRASH] ${String(e.stack || e).slice(0, 500)}`); }); };
+const until = async (fn, ms = 9000) => { const t = Date.now(); for (;;) { const v = await fn().catch(() => null); if (v) return v; if (Date.now() - t > ms) return null; await new Promise(r => setTimeout(r, 120)); } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+try {
+  const tvc = await browser.newContext({ viewport: { width: 960, height: 540 } }), tv = await tvc.newPage(); watch(tv, 'tv');
+  const openTv = async () => { await tv.goto(`${base}/tv?draft&blind`); await tv.waitForSelector('.gate .go'); await tv.waitForFunction(() => window.wis?.show?.joinInfo?.code); };
+  await openTv(); await tv.click('.gate .go'); const code = await tv.evaluate(() => window.wis.show.joinInfo.code);
+  const people = () => tv.evaluate(() => window.wis.show.players.map(p => ({ name: p.name, on: p.on, slot: p.slot, strokes: p.d?.s.length ?? -1, look: p.look?.s.length ?? -1, extra: p.extra ?? '', bot: !!p.bot })));
+  const one = async n => (await people()).find(p => p.name === n);
+  const ph = {}, cx = {}, KIND = ['iPhone 13', 'Pixel 7', 'iPhone SE', 'Galaxy S9+', 'iPad Mini', 'Pixel 5', 'iPhone 12'];
+  const phone = async (n, i) => { cx[n] = await browser.newContext({ ...devices[KIND[i]], deviceScaleFactor: 1 }); ph[n] = await cx[n].newPage(); watch(ph[n], n); await ph[n].goto(`${base}/${code}`); return ph[n]; };
+  const line = async (p, y = .4) => { const b = await p.locator('.sheet').boundingBox(); await p.mouse.move(b.x + b.width * .3, b.y + b.height * y); await p.mouse.down(); for (let k = 0; k <= 10; k++) await p.mouse.move(b.x + b.width * (.3 + k * .04), b.y + b.height * (y + Math.sin(k) * .05)); await p.mouse.up(); };
+  const name = async n => { await ph[n].waitForSelector('input'); await ph[n].fill('input', n); await ph[n].keyboard.press('Enter'); await ph[n].waitForSelector('.sheet canvas'); await sleep(300); };
+  const has = (n, t) => ph[n].evaluate(x => document.body.innerText.includes(x), t);
+
+  // ---- drawing yourself
+  for (const [i, n] of ['Ann', 'Ben', 'Cat', 'Dan'].entries()) { await phone(n, i); await name(n); await line(ph[n]); await line(ph[n], .6); }
+  ok('the address on a phone carries nobody', !ph.Ann.url().includes('#'), ph.Ann.url());
+  await ph.Cat.getByText('ask me something else').click(); await sleep(200); await ph.Cat.locator('.btn.go').click();
+  ok('another question keeps the drawing', await until(async () => (await one('Cat'))?.strokes === 2), await one('Cat'));
+  await sleep(4200); await ph.Dan.reload(); ok('a portrait survives a page that was thrown away', await until(() => ph.Dan.locator('.sheet canvas').first().isVisible())); await sleep(400); await ph.Dan.locator('.btn.go').click();
+  ok('and it can be finished', await until(async () => (await one('Dan'))?.strokes === 2), await one('Dan'));
+  await ph.Ben.locator('.btn.go').click(); await ph.Ben.getByText('Fiddle with it').click(); await sleep(3600); ok('Fiddle with it gives the paper back for good', await ph.Ben.locator('.sheet').isVisible()); await line(ph.Ben, .75); await ph.Ben.locator('.btn.go').click();
+  ok('with one more line', await until(async () => (await one('Ben'))?.strokes === 3), await one('Ben'));
+  await ph.Ann.locator('.btn.go').click(); await until(async () => (await one('Ann'))?.strokes === 2);
+  await sleep(3400);
+
+  // ---- phones that come back
+  // a phone that locks itself closes its connection, and so does a page that is left
+  const drop = async (n, f) => { await ph[n].goto('about:blank'); await until(async () => (await one(n))?.on === false); if (f) await f(); await ph[n].goBack().catch(() => ph[n].goto(`${base}/${code}`)); if (!ph[n].url().includes(code)) await ph[n].goto(`${base}/${code}`); await until(async () => (await one(n))?.on === true); await sleep(500); };
+  await tv.evaluate(() => { const s = window.wis.show, [a, b, ...r] = s.players; s.points({ order: [[a], r, [b]], worst: { p: b, why: 'Test' } }, false); s.points({ order: [[a], r, [b]], worst: { p: b, why: 'Test' } }, false); });
+  const before = await people(); for (let i = 0; i < 2; i++) { await drop('Ann'); await drop('Ben'); } const after = await people();
+  ok('plasters and crowns are never glued into a drawing', before.every((p, i) => p.strokes === after[i].strokes && p.look === after[i].look), { before, after });
+  await tv.evaluate(() => { const p = window.wis.show.players[2]; p.d = { s: [...p.d.s, { c: 3, w: 40, p: [100, 100, 300, 100] }, { c: 4, w: 40, p: [100, 200, 300, 200] }], e: p.d.e }; });
+  await drop('Cat'); ok('a makeover survives a phone that reconnects', (await one('Cat')).strokes === 4, await one('Cat'));
+
+  // ---- a pause, and what happens during it
+  await tv.evaluate(() => window.wis.show.pause(true)); ok('all phones say Paused', await until(async () => (await Promise.all(Object.keys(ph).map(n => has(n, 'Paused')))).every(Boolean)));
+  await tvc.setOffline(false); await openTv(); ok('a laptop that restarts during a pause sets every phone free', await until(async () => (await Promise.all(Object.keys(ph).map(n => ph[n].locator('.paused').count()))).every(c => c === 0)));
+  ok('and remembers everybody', (await people()).length === 4, await people()); await tv.click('.gate .go'); await sleep(600);
+  await tv.evaluate(() => { const { show, clock } = window.wis; show.game.pads({ k: 'draw', ask: 'Quick, a hat!', end: clock.ms + 25000 }, show.players); }); await sleep(1600);
+  ok('after a restart the phones know the new time', (await Promise.all(Object.keys(ph).map(n => ph[n].locator('.sheet').isVisible()))).every(Boolean)); await ph.Ann.screenshot({ path: join(out, 'after-restart.png') });
+
+  // ---- somebody new while the TV is away
+  await tv.goto('about:blank'); await phone('Eve', 4); await sleep(1200); ok('a cousin waits politely', await has('Eve', 'Finding the room'));
+  await openTv(); ok('and is let in when the TV returns', await until(() => ph.Eve.locator('input').isVisible())); await tv.click('.gate .go');
+  await tv.goto('about:blank'); await ph.Eve.fill('input', 'Eve'); await ph.Eve.keyboard.press('Enter'); await sleep(900); await openTv(); ok('a name typed while the TV was away arrives', await until(async () => !!(await one('Eve')))); await tv.click('.gate .go');
+  await ph.Eve.waitForSelector('.sheet canvas'); await sleep(400); await line(ph.Eve); await ph.Eve.locator('.btn.go').click(); await until(async () => (await one('Eve'))?.strokes === 1); await sleep(3300);
+
+  // ---- a locked button that opens while the phone is away
+  await tv.evaluate(() => { const g = window.wis.show.game; g.pads({ k: 'btn', mode: 'tap', label: 'RUN!', lock: true }, window.wis.show.players); }); await sleep(500);
+  ok('the button is locked', await ph.Ben.locator('.press.lock').count() === 1);
+  await ph.Ben.evaluate(() => { const W = window.WebSocket; window.WebSocket = class extends W { constructor(u) { super(u); window.last = this; } }; });
+  await tv.evaluate(() => { const s = window.wis.show, p = s.players.find(q => q.name === 'Ben'), up = { lock: false }; for (const q of s.players) if (q !== p) s.game.up(q, up); Object.assign(p.pad, up); s.greet(p); }); await sleep(500);
+  ok('a phone that missed the start hears about it', await ph.Ben.locator('.press.lock').count() === 0);
+
+  // ---- the job of the host
+  const menu = async n => { await ph[n].locator('.top .menu').click(); await sleep(250); };
+  await menu('Ann'); await ph.Ann.screenshot({ path: join(out, 'host-menu.png') }); await ph.Ann.getByText('Let somebody else be the host').click(); await sleep(250); await ph.Ann.screenshot({ path: join(out, 'host-heirs.png') }); await ph.Ann.locator('.host .btn', { hasText: 'Cat' }).click();
+  ok('the job of the host can be passed on', await until(() => ph.Cat.locator('.top .menu').isVisible()) && await ph.Ann.locator('.top .menu').count() === 0);
+  await tv.evaluate(() => window.wis.show.pause(true)); await sleep(500); await ph.Cat.close(); const t0 = Date.now();
+  ok('somebody else can carry on when the host goes home during a pause', await until(async () => { for (const n of ['Ann', 'Ben', 'Dan', 'Eve']) if (await ph[n].locator('.paused .btn').count()) { await ph[n].locator('.paused .btn').click(); return true; } return false; }, 34000)); console.log(`        after ${((Date.now() - t0) / 1000).toFixed(0)} seconds`);
+  ok('and the show goes on', await until(() => tv.evaluate(() => !window.wis.clock.paused)));
+
+  // ---- back on another phone
+  await tv.evaluate(() => { const s = window.wis.show, p = s.players.find(q => q.name === 'Cat'); p.offAt = -100; for (const q of s.players) if (q.name === 'Eve') { q.on = false; q.offAt = -100; } s.fillStage(); }); await sleep(200);
+  ok('the house keeps a seat warm', (await one('Cat')).extra === 'walk', await one('Cat')); delete ph.Cat; await phone('Cat2', 5); ok('and asks who is back', await until(() => has('Cat2', 'Are you one of these')));
+  await ph.Cat2.locator('.seat', { hasText: 'Cat' }).click(); ok('a sleepwalker wakes up on another phone', await until(async () => { const c = await one('Cat'); return c && c.on && !c.bot; }), await one('Cat')); ok('the phone knows it', await until(() => ph.Cat2.locator('.top .who', { hasText: 'Cat' }).isVisible()));
+  await tv.evaluate(() => { for (const q of window.wis.show.players) if (q.name === 'Eve') q.on = true; });
+
+  // ---- one event, somebody walks in, and the host has an opinion
+  await tv.evaluate(() => { window.wis.clock.speed = 3; window.wis.show.command('one:blow'); }); await until(() => tv.evaluate(() => window.wis.show.now === 'blow'), 20000); await sleep(1500);
+  await phone('Fay', 6); await name('Fay'); await line(ph.Fay); await ph.Fay.locator('.btn.go').click();
+  await until(() => tv.evaluate(() => window.wis.show.now === 'blow verdict'), 60000); await tv.evaluate(() => window.wis.show.command('ban')); ok('an event can be banned while the prizes are out', await tv.evaluate(() => window.wis.show.banned.includes('blow') && window.wis.show.now === 'blow verdict'));
+  ok('and the TV says so', await until(() => tv.locator('.toast').first().isVisible(), 2500)); await until(() => tv.evaluate(() => window.wis.show.phase === 'end'), 40000);
+  ok('nothing breaks when somebody arrives during an event', (await tv.evaluate(() => window.wis.show.errors)).length === 0, await tv.evaluate(() => window.wis.show.errors));
+  await tv.evaluate(() => { window.wis.show.command('lobby'); }); await until(() => tv.evaluate(() => window.wis.show.phase === 'lobby'), 15000); await sleep(400);
+  await tv.evaluate(() => { window.wis.clock.speed = 1; window.wis.show.command('start'); }); await until(() => tv.evaluate(() => window.wis.show.phase === 'show'), 15000); await sleep(4000); await tv.evaluate(() => window.wis.show.command('skip')); await sleep(250); ok('a skip is announced', await tv.locator('.toast').count() > 0);
+  await sleep(1500); await tv.evaluate(() => window.wis.show.command('end')); ok('ending the show ends the evening', await until(() => tv.evaluate(() => window.wis.show.phase === 'end' && document.body.innerText.includes('Back to the green in')), 15000)); await sleep(1200); await tv.screenshot({ path: join(out, 'ended.png') });
+  await tv.evaluate(() => { window.wis.clock.speed = 6; }); ok('and leads back to the green, not into another show', await until(() => tv.evaluate(() => window.wis.show.phase === 'lobby'), 15000), await tv.evaluate(() => window.wis.show.phase + ' ' + window.wis.show.now));
+  ok('without a single error', (await tv.evaluate(() => window.wis.show.errors)).length === 0, await tv.evaluate(() => window.wis.show.errors));
+} catch (e) { bad++; console.log('TOOL ERROR ' + String(e.stack || e).slice(0, 900)); } finally { await browser.close(); srv.kill(); free(); }
+console.log(bad ? `${bad} of ${bad + good} FAILED` : `all ${good} fine`); process.exit(bad ? 1 : 0);

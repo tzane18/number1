@@ -13,19 +13,26 @@ import { ROUNDS } from './programme';
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
 const opt: Options = { bots: num('bots', 0), auto: q.has('auto'), only: (q.get('only') ?? '').split(',').filter(Boolean), host: q.get('host') ?? '', code: q.get('code') ?? undefined, seed: q.has('seed') ? num('seed', 1) : undefined, events: num('events', 4), fill: q.has('fill'), edition: q.get('edition') ?? undefined, venue: q.has('venue') ? num('venue', 0) : undefined, traps: (q.get('traps') ?? '').split(',').filter(Boolean), played: (q.get('played') ?? '').split(',').filter(Boolean) };
 
-const clock = new Clock(), hud = new Hud(clock), sound = new Sound(), world = new World(document.getElementById('world') as HTMLCanvasElement, q.has('draft'));
+const clock = new Clock(), hud = new Hud(clock), sound = new Sound(), world = stage();
 clock.speed = num('speed', 1); world.blind = q.has('blind');
 let show: Show;
+/** No graphics, no show: say so instead of leaving an empty red screen. */
+function stage(): World {
+  try { return new World(document.getElementById('world') as HTMLCanvasElement, q.has('draft')); }
+  catch (e) { hud.root.append(h('div.gate', null, h('h1.logo', { html: 'Worst<i>IN</i>Show' }), h('div', null, 'This browser cannot draw the show.'), h('div', { style: 'font-size:calc(40*var(--u));max-width:70%' }, 'Switch on graphics acceleration in its settings and restart it, or open this page in another browser or on another computer.'))); throw e; }
+}
 
 // ------------------------------------------------------------ frame loop, with an eye on slow laptops
-let last = performance.now(), slowFrames = 0, okFrames = 0;
+let last = performance.now(), slowFrames = 0, okFrames = 0, pace = 1 / 60;
 function frame() {
   requestAnimationFrame(frame);
   const n = performance.now(), real = Math.min(0.1, (n - last) / 1000); last = n;
   const dt = clock.tick();
   show?.frame(dt);
   // before drawing, never after: changing the size wipes the picture
-  if (!q.has('auto') && !document.hidden) { if (real > 0.03) { slowFrames++; okFrames = 0; } else if (++okFrames > 90) slowFrames = 0; if (slowFrames > 45 && world.quality > 0.5) { world.setQuality(Math.max(0.5, world.quality - 0.2)); slowFrames = 0; } }
+  // the start page is an empty stage, so its pace is the pace of the screen itself: a TV with 30 pictures a second is not a slow laptop
+  if (show?.phase === 'gate') { if (!document.hidden) pace += (real - pace) * 0.1; }
+  else if (!q.has('auto') && !document.hidden) { if (real > Math.max(0.03, Math.min(pace, 0.036) * 1.2)) { slowFrames++; okFrames = 0; } else if (++okFrames > 90) slowFrames = 0; if (slowFrames > 45 && world.quality > 0.5) { world.setQuality(Math.max(0.5, world.quality - 0.2)); slowFrames = 0; } }
   world.frame(dt === 0 && clock.paused ? 0 : Math.min(dt || real, 0.1)); hud.frame();
 }
 
@@ -42,7 +49,7 @@ async function begin() {
 /** Browsers stay silent until somebody clicks, so make the click feel like opening night. */
 function gate(): Promise<void> {
   return new Promise(ok => {
-    const go = () => { removeEventListener('keydown', key); sound.unlock(); sound.play('fanfare'); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); el.remove(); ok(); };
+    const go = () => { removeEventListener('keydown', key); void sound.unlock().then(() => sound.play('fanfare')); void awake(); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); el.remove(); ok(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
     const open = h('button.go', { onclick: go }, 'Open the doors'), hint = h('div', { style: 'font-size:calc(40*var(--u));opacity:.9' }, 'Put this on the biggest screen you have and turn the sound up');
     const el = h('div.gate', null, h('h1.logo', { html: 'Worst<i>IN</i>Show' }), h('div', null, 'The most prestigious competition for terrible drawings'), open, hint, h('a', { href: '/host', target: '_blank', style: 'position:absolute;top:calc(34*var(--u));right:calc(44*var(--u));color:#ffe9b8;font-size:calc(32*var(--u))' }, 'How to host, and rosettes to print'));
@@ -69,6 +76,6 @@ addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if (document.hidden && show?.phase === 'show' && !opt.auto) show.pause(true); });
 let lock: { released: boolean } | null = null;
 async function awake() { if (document.hidden || (lock && !lock.released)) return; try { lock = await (navigator as unknown as { wakeLock: { request(t: string): Promise<{ released: boolean }> } }).wakeLock.request('screen'); } catch { /* not allowed */ } }
-document.addEventListener('visibilitychange', () => void awake()); addEventListener('click', () => void awake());
+document.addEventListener('visibilitychange', () => void awake()); addEventListener('click', () => { void awake(); if (sound.ctx && !clock.paused) void sound.unlock(); });
 void clamp;
 void begin();

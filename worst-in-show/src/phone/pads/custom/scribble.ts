@@ -1,23 +1,94 @@
-import type { Doodle } from '../../../shared/doodle';
+import { INKS, inkBox, paintInk, thin, type Doodle, type Stroke } from '../../../shared/doodle';
 import type { CustomPad } from '../../../shared/proto';
-import { h, press } from '../../dom';
+import { h, press, SVG } from '../../dom';
 import { still } from '../../mini';
-import type { Make } from '../types';
+import { frames, type Make } from '../types';
 
-/** The gallery wall on a phone: every work on offer fits on the screen at once, whatever the phone. */
-interface Wall extends CustomPad { ask: string; opts: { t: string; d: Doodle }[] }
+/** The gallery wall on a phone: every work on offer fits on the screen at once, whatever the phone. Two taps: one for the museum, one for the toilet. */
+interface Wall extends CustomPad { opts: { t: string; d: Doodle }[] }
+const GOLD = '#ffc61a', PINK = '#f56fae';
 
-const make: Make<Wall> = (pad, ctx) => {
-  const n = pad.opts.length, cols = n <= 2 ? 1 : 2; let on = -1;
+const wall: Make<Wall> = (pad, ctx) => {
+  const n = pad.opts.length, cols = n <= 2 ? 1 : 2; let mus = -1, loo = -1;
+  const ask = h('div.mid', { style: 'min-height:2.3em;display:flex;align-items:center;justify-content:center;border-radius:16px;padding:6px 12px;color:#1d1a26;font-size:clamp(22px,6.4vw,34px);line-height:1.1;text-align:center;transition:background .15s' });
   const cards = pad.opts.map((o, i) => {
     const c = still(o.d, 340); c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain';
-    const b = h<HTMLButtonElement>('button.card.opt', { style: 'min-height:0;height:100%;padding:8px 8px 7px;gap:3px;border:5px solid #e0a52e;justify-content:stretch' }, h('div', { style: 'position:relative;flex:1;min-height:0;width:100%' }, c), h('span', { style: 'flex:none;font-size:clamp(15px,4.2vw,24px);line-height:1.05;text-wrap:balance' }, o.t));
-    return press(b, () => { if (on === i) return; on = i; ctx.play('pop'); ctx.buzz(15); cards.forEach((x, k) => x.classList.toggle('on', k === i)); grid.classList.add('set'); ctx.send({ i, t: ctx.now() }); });
+    const stamp = h('b', { style: 'position:absolute;left:50%;top:50%;padding:3px 12px 5px;border-radius:10px;border:4px solid #1d1a26;color:#1d1a26;font-size:clamp(18px,5.6vw,30px);transform:translate(-50%,-50%) rotate(-9deg);display:none;white-space:nowrap' });
+    const b = h<HTMLButtonElement>('button.card.opt', { style: 'min-height:0;height:100%;padding:8px 8px 7px;gap:3px;border:5px solid #e0a52e;justify-content:stretch' }, h('div', { style: 'position:relative;flex:1;min-height:0;width:100%' }, c, stamp), h('span', { style: 'flex:none;font-size:clamp(15px,4.2vw,24px);line-height:1.05;text-wrap:balance' }, o.t));
+    press(b, () => {
+      // tap a stamped one to take the stamp off again
+      if (i === mus) mus = -1; else if (i === loo) loo = -1; else if (mus < 0) mus = i; else loo = i;
+      ctx.play('pop'); ctx.buzz(15); show(); ctx.send({ i: mus, x: loo, t: ctx.now() });
+    });
+    return { b, stamp };
   });
-  const grid = h('div.grid', { style: `flex:1;min-height:0;grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:9px` }, ...cards);
+  const show = () => {
+    ask.textContent = mus < 0 ? 'Tap the one for the MUSEUM' : loo < 0 ? 'Now one for above the TOILET' : 'Thank you. Look up!';
+    ask.style.background = mus < 0 ? GOLD : loo < 0 ? PINK : '#fffdf6';
+    cards.forEach(({ b, stamp }, k) => { const m = k === mus, l = k === loo; stamp.style.display = m || l ? '' : 'none'; stamp.textContent = m ? 'MUSEUM' : 'TOILET'; stamp.style.background = m ? GOLD : PINK; b.style.borderColor = m ? GOLD : l ? PINK : '#e0a52e'; b.classList.toggle('on', m || l); });
+  };
+  const grid = h('div.grid', { style: `flex:1;min-height:0;grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:9px` }, ...cards.map(c => c.b));
   const fit = () => { if (!el.isConnected) return; const wide = el.clientWidth > el.clientHeight * 1.15; grid.style.gridTemplateColumns = `repeat(${wide ? Math.ceil(n / (n > 3 ? 2 : 1)) : cols},minmax(0,1fr))`; };
-  const el = h('div.pad.pick', { style: 'overflow:hidden;gap:9px;justify-content:stretch' }, h('div.mid', null, pad.ask), grid);
-  requestAnimationFrame(fit); addEventListener('resize', fit);
+  const el = h('div.pad.pick', { style: 'overflow:hidden;gap:9px;justify-content:stretch' }, ask, grid);
+  show(); requestAnimationFrame(fit); addEventListener('resize', fit);
   return { el, close() { removeEventListener('resize', fit); } };
 };
+
+/** The return visits: the same pen and the same scribble, with one thing gone wrong. */
+interface Sketch extends CustomPad { rule: 'shut' | 'one' | 'turn'; ask: string; sub: string; end: number; under: Doodle }
+const PENS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const AGAIN = { shut: 'Shut them again', one: 'Another line', turn: 'Fiddle with it' }, DONE = { shut: 'So that is what you did.', one: 'That was your line!', turn: 'Is it still moving?' };
+
+const sketch: Make<Sketch> = (pad, ctx) => {
+  const rule = pad.rule, d: Doodle = { s: [], e: [] }; let ink = 0, cur: Stroke | null = null, sent = false, over = false, dirty = false, paint = true, lastSend = 0, far = 0, n = 0, px = 0, py = 0, S = 0, angle = 0, sentView: HTMLElement | null = null;
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d')!, tip = h('i', { style: 'position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:5px solid #1d1a26;background:#ffd34d;display:none;pointer-events:none' });
+  const sheet = h('div.sheet', rule === 'turn' ? { style: 'border-radius:50%;overflow:hidden' } : null, canvas, tip), bar = h('i'), barBox = h('div.bar', null, bar), ask = h('div.ask', null, h('b', null, pad.ask), h('div.small', null, pad.sub));
+  if (rule === 'turn') canvas.style.borderRadius = '50%';
+  const inks = PENS.map(i => press(h('button.ink' + (i ? '' : '.on'), { style: `background:${INKS[i]}`, 'aria-label': 'ink ' + i }), () => { ink = i; inks.forEach((b, k) => b.classList.toggle('on', k === i)); ctx.play('tick'); }));
+  const undo = rule === 'turn' ? press(h('button.act', { html: SVG.undo, 'aria-label': 'undo' }), () => { if (d.s.pop()) { dirty = paint = true; ctx.play('tick'); } }) : null;
+  const done = press(h('button.btn.go', null, 'Done!'), () => finish(true)), tools = h('div.tools', null, h('div.inks', null, ...inks), h('div.acts', null, undo, done));
+  const el = h('div.pad.draw', null, ask, barBox, sheet, tools);
+  const layout = () => {
+    const r = el.getBoundingClientRect(); if (!r.width) return; const wide = matchMedia('(orientation: landscape) and (max-height: 560px)').matches, used = wide ? 24 : ask.offsetHeight + barBox.offsetHeight + tools.offsetHeight + 52;
+    const s = Math.floor(Math.max(180, Math.min(wide ? r.width * 0.5 : r.width - 24, r.height - used, 640))); if (s === S) return; S = s; sheet.style.width = sheet.style.height = S + 'px'; canvas.width = canvas.height = Math.round(S * Math.min(2, devicePixelRatio || 1)); paint = true;
+  };
+  const repaint = () => {
+    const k = canvas.width / 1000; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.width); c.setTransform(k, 0, 0, k, 0, 0);
+    // notches round the rim, so that everybody can see it is the paper that moves and not their head
+    if (rule === 'turn') { c.strokeStyle = '#e0a52e'; c.lineWidth = 16; c.lineCap = 'round'; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; c.beginPath(); c.moveTo(500 + Math.cos(a) * 455, 500 + Math.sin(a) * 455); c.lineTo(500 + Math.cos(a) * 484, 500 + Math.sin(a) * 484); c.stroke(); } }
+    paintInk(c, pad.under); if (rule !== 'shut') paintInk(c, cur ? { s: [...d.s, cur], e: [] } : d);
+  };
+  const at = (): [number, number] => { const r = sheet.getBoundingClientRect(), x = ((px - r.left) / r.width) * 1000 - 500, y = ((py - r.top) / r.height) * 1000 - 500, a = -angle; return [500 + x * Math.cos(a) - y * Math.sin(a), 500 + x * Math.sin(a) + y * Math.cos(a)]; };
+  const push = () => { if (!cur) return; const [x, y] = at(), p = cur.p, m = p.length, nx = p[m - 2]! + (x - p[m - 2]!) * 0.62, ny = p[m - 1]! + (y - p[m - 1]!) * 0.62, q = Math.hypot(nx - p[m - 2]!, ny - p[m - 1]!); if (q > 3) { p.push(Math.max(-20, Math.min(1020, nx)), Math.max(-20, Math.min(1020, ny))); far += q; paint = true; if (rule === 'one' && far > (n + 1) * 420) ctx.send({ n: ++n }); } };
+  const point = (e: PointerEvent) => { px = e.clientX; py = e.clientY; if (rule === 'shut') { const r = sheet.getBoundingClientRect(); tip.style.display = ''; tip.style.left = px - r.left + 'px'; tip.style.top = py - r.top + 'px'; } };
+  canvas.addEventListener('pointerdown', e => { if (over || sent || cur) return; e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch { /* fine */ } point(e); far = 0; if (rule === 'one') n = 0; const [x, y] = at(); cur = { c: ink, w: 28, p: [x, y] }; paint = true; });
+  canvas.addEventListener('pointermove', e => { if (!cur) return; e.preventDefault(); const l = e.getCoalescedEvents?.(); for (const q of l && l.length ? l : [e]) { point(q); push(); } });
+  const up = () => {
+    if (!cur) return; tip.style.display = 'none'; const [x, y] = at(); cur.p.push(x, y); cur.p = thin(cur.p); const k = cur; cur = null; paint = true;
+    // a slip of the finger is not a line
+    if (rule === 'one' && far < 380 && !over) { ask.animate([{ transform: 'translateX(-9px)' }, { transform: 'translateX(9px)' }, { transform: 'none' }], { duration: 90, iterations: 3 }); return; }
+    d.s.push(k); dirty = true; if (rule === 'one') finish(true); else ctx.send({ n: d.s.length });
+  };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  function finish(byHand: boolean) {
+    if (sent || over) return; if (byHand && !d.s.length) { ctx.play('no'); return; } if (cur) { over = !byHand; up(); over = false; if (sent) return; }
+    sent = true; dirty = false; ctx.send({ d, done: 1 }); ctx.play(byHand ? 'chime' : 'thud'); ctx.buzz(30);
+    const pic = still({ s: [...pad.under.s, ...d.s], e: [[500, 500, 1]] }, 420); pic.style.cssText = 'width:min(66vw,300px);height:auto;background:var(--paper);border-radius:12px;padding:10px';
+    const again = pad.end - ctx.now() > 4500 ? press(h('button.btn.pale', null, AGAIN[rule]), () => { sent = false; sentView?.remove(); sentView = null; if (rule !== 'turn') d.s = []; n = d.s.length; paint = true; for (const q of [ask, barBox, sheet, tools]) q.style.display = ''; ctx.send({ n, w: 'again' }); }) : null;
+    sentView = h('div.sent', null, h('div.big', null, inkBox(d) ? DONE[rule] : 'Pens down!'), pic, again); for (const q of [ask, sheet, tools]) q.style.display = 'none'; el.append(sentView);
+  }
+  const span = Math.max(1000, pad.end - ctx.now());
+  frames(el, () => {
+    layout(); const left = pad.end - ctx.now(), gone = (span - left) / 1000; bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / span))})`; barBox.classList.toggle('hot', left < 6000);
+    if (left <= 0 && !over) { if (!sent) finish(false); over = true; sentView?.querySelector('button')?.remove(); } if (sent) return;
+    if (rule === 'turn') { angle = turned(gone, span / 1000); canvas.style.transform = `rotate(${angle}rad)`; push(); }
+    const t = performance.now(); if (dirty && !cur && t - lastSend > (left < 6000 ? 900 : 3000)) { lastSend = t; dirty = false; ctx.send({ d }); }
+    if (paint) { paint = false; repaint(); }
+  });
+  return { el, close() { if (!sent && !over) { if (cur) up(); ctx.send({ d, done: 1 }); } } };
+};
+/** gently one way, and then, halfway, rather less gently the other */
+const turned = (t: number, all: number) => { const h = all / 2, a = (s: number) => 0.35 * s + 0.03 * s * s; return t < h ? a(t) : a(h) - a((t - h) * 1.3); };
+
+const make: Make<Wall | Sketch> = (pad, ctx) => ('rule' in pad ? sketch(pad as Sketch, ctx) : wall(pad as Wall, ctx));
 export default make as unknown as Make;

@@ -1,6 +1,6 @@
 @font-face { font-family: 'Shantell'; src: url('/fonts/shantell.woff2') format('woff2'); font-weight: 300 800; font-display: swap; }
 @font-face { font-family: 'Abril'; src: url('/fonts/abril.woff2') format('woff2'); font-display: swap; }
-:root { --ink: #1d1a26; --paper: #fffdf6; --cream: #fff3d9; --me: #e5342b; --on: #fff; --green: #23994a; --red: #e5342b; --gold: #ffc61a; --pop: cubic-bezier(.34,1.56,.64,1); }
+:root { color-scheme: only light; --ink: #1d1a26; --paper: #fffdf6; --cream: #fff3d9; --me: #e5342b; --on: #fff; --green: #23994a; --red: #e5342b; --gold: #ffc61a; --pop: cubic-bezier(.34,1.56,.64,1); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { position: fixed; inset: 0; margin: 0; overflow: hidden; overscroll-behavior: none; }
 body { height: 100dvh; font-family: 'Shantell', 'Comic Sans MS', system-ui, sans-serif; font-weight: 700; font-variation-settings: 'BNCE' 12, 'INFM' 40; color: var(--ink); background: var(--cream); touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -118,7 +118,7 @@ a.btn { text-decoration: none; }
 .host .row { display: flex; gap: 10px; } .host .row .btn { padding: 8px 6px 10px; font-size: 20px; }
 .lost { position: absolute; left: 14px; right: 14px; top: calc(66px + env(safe-area-inset-top)); z-index: 50; padding: 12px 16px; font-size: 19px; text-align: center; animation: in .3s; }
 @media (orientation: landscape) and (max-height: 560px) {
-  .draw { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto 1fr; column-gap: 16px; justify-items: center; align-content: center; } .draw .sheet { grid-row: 1 / 4; grid-column: 1; } .draw .ask, .draw .bar, .draw .tools { grid-column: 2; } .inks { flex-wrap: wrap; } .ink { flex: 0 0 44px; }
+  .draw { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto 1fr; column-gap: 16px; justify-items: center; align-content: center; } .draw .sheet { grid-row: 1 / 4; grid-column: 1; } .draw .ask, .draw .bar, .draw .tools { grid-column: 2; } .draw .ask b { font-size: 24px; } .ink { flex: 1 1 0; min-width: 0; height: 40px; }
   .knob { width: min(60vw, 66vh); height: min(60vw, 66vh); } .press { flex-direction: row; } .top { min-height: 46px; padding-top: 4px; }
 }
 /* old phones: space between things without "gap" */

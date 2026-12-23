@@ -10,7 +10,8 @@ export const PAPER = 1000;
 /** Marker colours. Index 0 is the ink. Chosen to stay distinct on white paper for the common kinds of colour blindness. */
 export const INKS = ['#1d1a26', '#e8372c', '#ff8a1f', '#ffc91f', '#37a93c', '#1fa7c9', '#2f56d8', '#8a3fd1', '#f062a6', '#8b5a34', '#9aa3ad', '#ffffff', /* sticking plaster */ '#f3c79c', /* crown */ '#f5b52e'] as const;
 
-const MAX_STROKES = 160;
+/** somebody will draw fur, hair by hair. The points are what costs, so they are what is limited */
+const MAX_STROKES = 1200;
 const MAX_POINTS = 5200;
 
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);

@@ -111,7 +111,8 @@ export class Link {
   private async unwedge() {
     try {
       const r = await fetch('/health', { cache: 'no-store' });
-      if (r.ok && !this.up && this.hung >= 2 && document.visibilityState === 'visible') { this.hung = 0; this.ev.wedged?.(); }
+      // after a silence the network answers this first, so give the socket a moment before throwing the page away
+      if (r.ok && !this.up && this.hung >= 2) setTimeout(() => { if (!this.up && !this.stopped && this.hung >= 2 && document.visibilityState === 'visible') { this.hung = 0; this.ev.wedged?.(); } }, 8000);
     } catch { /* really offline: keep trying */ }
   }
 

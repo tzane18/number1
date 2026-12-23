@@ -16,7 +16,7 @@ export const sling: Make<SlingPad> = (pad, ctx) => {
   const el = h('div.pad.sling', null, h('div.txt', null, label, sub));
   const { c, size } = stage(el);
   const face = still(ctx.me.d, 220);
-  let a = Math.PI / 2, p = 0, dragging = false, ox = 0, oy = 0, last = 0, dirty = false, over = false, wob = 0;
+  let a = Math.PI / 2, p = 0, dragging = false, id = -1, ox = 0, oy = 0, last = 0, dirty = false, over = false, wob = 0;
   const pull = (e: PointerEvent) => {
     const r = el.getBoundingClientRect(), R = Math.min(r.width, r.height) * 0.36;
     let dx = e.clientX - ox, dy = e.clientY - oy; const m = Math.hypot(dx, dy);
@@ -24,9 +24,9 @@ export const sling: Make<SlingPad> = (pad, ctx) => {
     if (pad.back === false) { dx = -dx; dy = -dy; }
     a = Math.atan2(dy, -dx); p = Math.min(1, m / R); dirty = true;
   };
-  el.addEventListener('pointerdown', e => { e.preventDefault(); if (over) return; try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } dragging = true; ox = e.clientX; oy = e.clientY; ctx.play('tick'); });
-  el.addEventListener('pointermove', e => { if (dragging && !over) { const was = p; pull(e); if (Math.floor(was * 10) !== Math.floor(p * 10)) { ctx.play('tick'); ctx.buzz(5); } } });
-  const up = () => { if (!dragging) return; dragging = false; if (!over) { ctx.send({ a, p, t: ctx.now() }); dirty = false; ctx.play(p > 0.05 ? 'pop' : 'no'); } };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); if (over) return; try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } dragging = true; id = e.pointerId; ox = e.clientX; oy = e.clientY; ctx.play('tick'); });
+  el.addEventListener('pointermove', e => { if (dragging && !over && e.pointerId === id) { const was = p; pull(e); if (Math.floor(was * 10) !== Math.floor(p * 10)) { ctx.play('tick'); ctx.buzz(5); } } });
+  const up = (e: PointerEvent) => { if (!dragging || e.pointerId !== id) return; dragging = false; if (!over) { ctx.send({ a, p, t: ctx.now() }); dirty = false; ctx.play(p > 0.05 ? 'pop' : 'no'); } };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   frames(el, dt => {
     const [w, H] = size(), x = w / 2, y = H * 0.56, R = Math.min(w, H) * 0.3, left = pad.end - ctx.now();

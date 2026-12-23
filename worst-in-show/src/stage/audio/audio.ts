@@ -34,7 +34,7 @@ export class Sound {
   private bufs = new Map<string, Promise<AudioBuffer | null>>();
   /** the track that is on. At second `at` the band was `pos` seconds into the recording and played `was` times as fast as written */
   private cur: { name: string; src: AudioBufferSourceNode; gain: GainNode; at: number; pos: number; was: number } | null = null;
-  private wantMusic: string | null = null;
+  private wantMusic: string | null = null; private recent: string[] = [];
   private live: { at: number; name: string }[] = [];
   private rng = new Rng();
   private volume = 0.9;
@@ -51,17 +51,21 @@ export class Sound {
   /** how many people are here: a small room needs a louder audience, a big one brings its own */ room = 8;
 
   /** Must be called from a click: browsers keep pages silent until then. */
-  unlock() {
-    if (this.ctx) { void this.ctx.resume(); return; }
+  unlock(): Promise<void> {
+    if (this.ctx) return this.ctx.resume().catch(() => {});
     const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
     const g = (v: number, to: AudioNode) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
     const limit = c.createDynamicsCompressor(); limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 14; limit.attack.value = 0.003; limit.release.value = 0.16; limit.connect(c.destination);
     this.master = g(this.volume, limit); this.level = g(1, this.master); this.duck = g(1, this.level); this.musicBus = g(0.58, this.duck); this.bedBus = g(0.4, this.duck); this.aside = g(1, this.master); this.sfxBus = g(0.85, this.aside);
     // the two announcers have to be heard over thirty relatives: even them out, which also makes them about twice as loud
     const press = c.createDynamicsCompressor(); press.threshold.value = -28; press.knee.value = 12; press.ratio.value = 3; press.attack.value = 0.004; press.release.value = 0.16; press.connect(this.master); this.voiceBus = g(1, press);
-    void c.resume();
+    const up = c.resume().catch(() => {});
+    // a cable was pulled, or a speaker fell asleep: the browser stops the sound and never starts it again by itself
+    setInterval(() => { if (!this.held && c.state !== 'running' && c.state !== 'closed') void c.resume().catch(() => {}); }, 2000);
     void this.ready.then(() => { for (const n of ['pop', 'boing', 'ding', 'tick', 'go', 'join', 'whoosh', 'curtain', 'cheer', 'thud', 'splat'] as Sfx[]) for (const f of this.man.sfx[n] ?? []) void this.load('/audio/sfx/' + f); if (this.wantMusic) this.music(this.wantMusic); });
+    return up;
   }
+  /** the show is on hold, so silence is right */ private held = false;
   setVolume(v: number) { this.volume = clamp(v, 0.05, 1.4); try { localStorage.setItem('wis.vol', String(this.volume)); } catch { /* private window */ } if (this.ctx) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.05); return this.volume; }
   get vol() { return this.volume; }
 
@@ -102,7 +106,9 @@ export class Sound {
     const old = this.cur; this.cur = null;
     if (old) { old.gain.gain.setTargetAtTime(0, c.currentTime, fade / 3); old.src.stop(c.currentTime + fade * 2); }
     const t = name ? this.man.music[name] : undefined; if (!name || !t) return;
-    void this.load('/audio/music/' + t.f).then(b => {
+    // a minute of music takes twenty megabytes once it is unpacked, so only the last few stay
+    const url = '/audio/music/' + t.f; this.recent = [...this.recent.filter(u => u !== url), url]; while (this.recent.length > 4) this.bufs.delete(this.recent.shift()!);
+    void this.load(url).then(b => {
       if (!b || this.wantMusic !== name || this.cur) return;
       const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true;
       if (t.to) { s.loopStart = t.from ?? 0; s.loopEnd = t.to; }
@@ -178,7 +184,7 @@ export class Sound {
   private speech = 0;
   private quiet() { for (const s of this.talking) { try { s.stop(); } catch { /* finished */ } } this.talking = []; }
   shush() { this.speech++; this.quiet(); if (this.ctx) for (const g of [this.duck, this.aside]) { g.gain.cancelScheduledValues(this.ctx.currentTime); g.gain.setTargetAtTime(1, this.ctx.currentTime, 0.15); } }
-  pause(on: boolean) { if (!this.ctx) return; if (on) void this.ctx.suspend(); else void this.ctx.resume(); }
+  pause(on: boolean) { this.held = on; if (!this.ctx) return; if (on) void this.ctx.suspend(); else void this.ctx.resume(); }
 }
 
 /** Quick cartoon noises made from nothing, used when a recording is missing. */
