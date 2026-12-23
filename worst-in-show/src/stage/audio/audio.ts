@@ -6,7 +6,14 @@ export type Sfx =
   | 'coin' | 'fanfare' | 'win' | 'lose' | 'drum' | 'cymbal' | 'roll' | 'stamp' | 'paper' | 'pencil' | 'curtain' | 'whistle' | 'horn' | 'bell' | 'gasp' | 'cheer' | 'laugh' | 'boo' | 'aww' | 'ooh' | 'clap'
   | 'chime' | 'zap' | 'creak' | 'stretch' | 'inflate' | 'deflate' | 'snore' | 'growl' | 'munch' | 'gallop' | 'rattle' | 'wind' | 'bubble' | 'sting';
 
-interface Manifest { sfx: Record<string, string[]>; music: Record<string, { f: string; gain?: number; bpm?: number; beat0?: number; from?: number; to?: number }>; lines: Record<string, { f: string; d: number }>; names: Record<string, { f: string; d: number }> }
+type Clip = [pack: string, offset: number, bytes: number, secs: number];
+interface Track { f: string; gain?: number; bpm?: number; beat0?: number; from?: number; to?: number }
+interface Manifest {
+  sfx: Record<string, string[]>; music: Record<string, Track>; voices: string[];
+  /** where every recording is: [pack, offset, bytes, seconds] inside voice/<pack>.bin */ lines: Record<string, Clip>; names: Record<string, Clip>;
+  /** the same for effects, all in one file */ pack?: { f: string; at: Record<string, [offset: number, bytes: number]> };
+}
+type Say = { line?: string; name?: string };
 
 /**
  * All sound comes out of the TV. Music ducks under speech, effects never pile up into mush,
@@ -15,7 +22,7 @@ interface Manifest { sfx: Record<string, string[]>; music: Record<string, { f: s
 export class Sound {
   ctx: AudioContext | null = null;
   private master!: GainNode; private musicBus!: GainNode; private duck!: GainNode; private sfxBus!: GainNode; private voiceBus!: GainNode; private bedBus!: GainNode;
-  private man: Manifest = { sfx: {}, music: {}, lines: {}, names: {} };
+  private man: Manifest = { sfx: {}, music: {}, voices: [], lines: {}, names: {} };
   private bufs = new Map<string, Promise<AudioBuffer | null>>();
   private cur: { name: string; src: AudioBufferSourceNode; gain: GainNode; at: number } | null = null;
   private wantMusic: string | null = null;
@@ -26,7 +33,8 @@ export class Sound {
 
   constructor() {
     try { const v = Number(localStorage.getItem('wis.vol')); if (v > 0) this.volume = v; } catch { /* private window */ }
-    this.ready = fetch('/audio/manifest.json').then(r => (r.ok ? r.json() : null)).then(m => { if (m) this.man = { ...this.man, ...(m as Manifest) }; }).catch(() => {});
+    const get = (f: string) => fetch('/audio/' + f).then(r => (r.ok ? r.json() : null)).then(m => { if (m) Object.assign(this.man, m as Partial<Manifest>); }).catch(() => {});
+    this.ready = Promise.all([get('bank.json'), get('voice/voice.json')]).then(() => {});
   }
 
   /** Must be called from a click: browsers keep pages silent until then. */
@@ -43,7 +51,8 @@ export class Sound {
   get vol() { return this.volume; }
 
   load(url: string): Promise<AudioBuffer | null> {
-    let p = this.bufs.get(url);
+    let p = this.bufs.get(url); const inPack = !p && url.startsWith('/audio/sfx/') ? this.man.pack?.at[url.slice(11)] : undefined;
+    if (inPack) { p = this.slice('/audio/' + this.man.pack!.f, inPack[0], inPack[1]); this.bufs.set(url, p); void p.then(b => { if (!b) this.bufs.delete(url); }); }
     if (!p) { p = fetch(url).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then(b => this.ctx!.decodeAudioData(b)).catch(() => { this.bufs.delete(url); return null; }); this.bufs.set(url, p); }
     return p;
   }
@@ -103,29 +112,47 @@ export class Sound {
   private floor = 1;
 
   // ---------------------------------------------------------------- speech
-  /** How long a recorded line lasts, or null if there is no recording. */
-  lineLength(key: string) { return this.man.lines[key]?.d ?? null; }
-  hasLine(key: string) { return !!this.man.lines[key]; }
-  duration(k: { line?: string; name?: string }): number | null { return (k.line ? this.man.lines[k.line] : k.name ? this.man.names[k.name] : undefined)?.d ?? null; }
-  /** Looks up a recorded first name. */
-  nameKey(name: string): string | null { const k = name.toLowerCase().normalize('NFD').replace(/[^a-z ]/g, '').trim(); return this.man.names[k] ? k : this.man.names[k.split(' ')[0]!] ? k.split(' ')[0]! : null; }
+  /** Seconds a recording lasts, or null when there is none. */
+  duration(k: Say): number | null { return this.clip(k)?.[3] ?? null; }
+  private clip(k: Say): Clip | undefined { return k.line ? this.man.lines[k.line] : k.name ? this.man.names[k.name] : undefined; }
+  hasLine(key: string) { return Object.hasOwn(this.man.lines, key); }
+  /** Looks up a recorded first name: "Uncle Rob" if we have it, else "Rob", else nothing. */
+  nameKey(name: string): string | null {
+    const k = name.toLowerCase().normalize('NFD').replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim(), n = this.man.names; if (!k) return null;
+    const words = k.split(' '); for (const t of [k, words.slice(0, 2).join(' '), words[0]!, ...(words.length > 1 ? [words[words.length - 1]!] : [])]) if (Object.hasOwn(n, t)) return t;
+    return null;
+  }
+  private spoken = new Map<string, Promise<AudioBuffer | null>>();
+  private recording(k: Say): Promise<AudioBuffer | null> {
+    const c = this.clip(k), id = (k.line ? 'l/' : 'n/') + (k.line ?? k.name); if (!c || !this.ctx) return Promise.resolve(null);
+    let p = this.spoken.get(id);
+    if (!p) { p = this.slice(`/audio/voice/${c[0]}.bin`, c[1], c[2]); this.spoken.set(id, p); void p.then(b => { if (!b) this.spoken.delete(id); }); }
+    return p;
+  }
+  private packs = new Map<string, Promise<ArrayBuffer | null>>();
+  /** One recording out of a pack. The pack is fetched once and kept. */
+  private slice(url: string, at: number, bytes: number): Promise<AudioBuffer | null> {
+    let pack = this.packs.get(url);
+    if (!pack) { pack = fetch(url).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null); this.packs.set(url, pack); void pack.then(b => { if (!b) this.packs.delete(url); }); }
+    return pack.then(b => (b && this.ctx ? this.ctx.decodeAudioData(b.slice(at, at + bytes)) : null)).catch(() => null);
+  }
   private talking: AudioBufferSourceNode[] = [];
   /** Fetch recordings ahead of time so they start on cue. */
-  prime(keys: { line?: string; name?: string }[]) { if (!this.ctx) return; for (const k of keys) { const f = k.line ? this.man.lines[k.line] : k.name ? this.man.names[k.name] : undefined; if (f) void this.load('/audio/voice/' + f.f); } }
+  prime(keys: Say[]) { if (this.ctx) for (const k of keys) void this.recording(k); }
   /** Speak recordings back to back. Resolves with the total length in seconds, or 0 when nothing could be played. */
-  async speak(parts: { line?: string; name?: string }[]): Promise<number> {
+  async speak(parts: Say[]): Promise<number> {
     const c = this.ctx; if (!c || c.state !== 'running') return 0;
-    const files = parts.map(p => (p.line ? this.man.lines[p.line] : p.name ? this.man.names[p.name] : undefined));
-    if (files.some(f => !f)) return 0;
-    const bufs = await Promise.all(files.map(f => this.load('/audio/voice/' + f!.f)));
-    if (bufs.some(b => !b)) return 0;
-    this.shush();
+    const id = ++this.speech, bufs = await Promise.all(parts.map(p => this.recording(p)));
+    if (bufs.some(b => !b) || id !== this.speech) return 0;
+    this.quiet();
     let t = c.currentTime + 0.02; const t0 = t;
     for (const b of bufs) { const s = c.createBufferSource(); s.buffer = b; s.connect(this.voiceBus); s.start(t); this.talking.push(s); t += b!.duration - 0.03; }
     const len = t - t0; this.duck.gain.cancelScheduledValues(c.currentTime); this.duck.gain.setTargetAtTime(0.3 * this.floor, c.currentTime, 0.05); this.duck.gain.setTargetAtTime(this.floor, c.currentTime + len, 0.2);
     return len;
   }
-  shush() { for (const s of this.talking) { try { s.stop(); } catch { /* finished */ } } this.talking = []; if (this.ctx) { this.duck.gain.cancelScheduledValues(this.ctx.currentTime); this.duck.gain.setTargetAtTime(this.floor, this.ctx.currentTime, 0.15); } }
+  private speech = 0;
+  private quiet() { for (const s of this.talking) { try { s.stop(); } catch { /* finished */ } } this.talking = []; }
+  shush() { this.speech++; this.quiet(); if (this.ctx) { this.duck.gain.cancelScheduledValues(this.ctx.currentTime); this.duck.gain.setTargetAtTime(this.floor, this.ctx.currentTime, 0.15); } }
   pause(on: boolean) { if (!this.ctx) return; if (on) void this.ctx.suspend(); else void this.ctx.resume(); }
 }
 

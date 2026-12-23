@@ -64,7 +64,7 @@ const topBar = h('div.top'), body = h('div', { style: 'flex:1;min-height:0;displ
 function chrome() {
   if (!me) return;
   app.style.setProperty('--me', me.c); app.style.setProperty('--on', inkOn(me.c));
-  topBar.replaceChildren(h('div.face', null, still(me.d, 88)), h('div.who', null, me.name), me.score ? h('div.pts', null, me.score.toLocaleString()) : h('span'), h('i.dot'), ...(me.host ? [press(h('button.menu', { 'aria-label': 'host controls' }, '⚙'), openHost)] : []));
+  topBar.replaceChildren(press(h('button.face' + (free ? '.free' : ''), { 'aria-label': 'my contestant' }, still(me.d, 88)), openMe), h('div.who', null, me.name), me.score ? h('div.pts', null, me.score.toLocaleString()) : h('span'), h('i.dot'), ...(me.host ? [press(h('button.menu', { 'aria-label': 'host controls' }, '⚙'), openHost)] : []));
 }
 function show(el: HTMLElement, mode: 'plain' | 'mine' | 'dark') {
   app.className = mode === 'plain' ? '' : 'mine' + (mode === 'dark' ? ' dark' : '') + (link && !link.up ? ' off' : '');
@@ -102,14 +102,26 @@ function fx(f: Fx) {
 }
 
 // ---------------------------------------------------------------- host controls
-let hostCan: string[] = [], hostNote = '';
-const HOST: Record<string, [string, string]> = { start: ['Start the show!', 'go'], again: ['Another show!', 'go'], pause: ['Pause', 'pale'], resume: ['Carry on', 'go'], skip: ['Skip this event', 'pale'], bots: ['Add a house player', 'pale'], nobots: ['Remove house players', 'pale'], end: ['End the show here', 'warn'] };
+let hostCan: string[] = [], hostNote = '', hostList: [string, string][] = [], free = false;
+const HOST: Record<string, [string, string]> = { start: ['Start the show!', 'go'], short: ['Shorter show, 8 minutes', 'pale'], long: ['Longer show, 15 minutes', 'pale'], one: ['Play just one event…', 'pale'], lobby: ['Back to the green', 'pale'], again: ['Again!', 'go'], pause: ['Pause', 'pale'], resume: ['Carry on', 'go'], skip: ['Skip this event', 'pale'], bots: ['Add a house player', 'pale'], nobots: ['Remove house players', 'pale'], end: ['End the show here', 'warn'] };
 function openHost() {
   const close = () => veil.remove();
   const veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.mid', null, 'You are the host'), hostNote ? h('div.small', null, hostNote) : null,
-    ...hostCan.map(k => { const [t, c] = HOST[k] ?? [k, 'pale']; return press(h('button.btn.' + c, null, t), () => { tell({ t: 'host', do: k }); if (k !== 'bots') close(); }); }),
+    ...hostCan.map(k => { const [t, c] = HOST[k] ?? [k, 'pale']; return press(h('button.btn.' + c, null, t), () => { if (k === 'one') { close(); openList(); return; } tell({ t: 'host', do: k }); if (k !== 'bots') close(); }); }),
     h('div.row', null, press(h('button.btn.pale', null, 'Quieter'), () => tell({ t: 'host', do: 'vol-' })), press(h('button.btn.pale', null, 'Louder'), () => tell({ t: 'host', do: 'vol+' }))),
     press(h('button.btn', null, 'Close'), close)));
+  app.append(veil);
+}
+
+/** One event on its own: "again, again!" */
+function openList() {
+  const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host.scroll', null, h('div.mid', null, 'Which one?'), ...hostList.map(([id, n]) => press(h('button.btn.pale', null, n), () => { tell({ t: 'host', do: 'one:' + id }); close(); })), press(h('button.btn', null, 'Close'), close)));
+  app.append(veil);
+}
+/** Between shows anybody may have a change of heart about their face. */
+function openMe() {
+  if (!free || selfie) { ctx.boop(); play('squeak'); return; }
+  const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.mid', null, me?.name ?? ''), press(h('button.btn.go', null, 'Draw a new contestant'), () => { close(); doodle = null; askDoodle(); }), press(h('button.btn.pale', null, 'Change my name'), () => { close(); askName(); }), press(h('button.btn', null, 'Close'), close)));
   app.append(veil);
 }
 
@@ -125,7 +137,7 @@ function askCode(err = '') {
   setTimeout(() => box.focus(), 60);
 }
 
-const SILLY = ['Sir Wobbles', 'Big Mavis', 'Turbo Nan', 'Captain Gravy', 'Biscuit', 'Lord Socks', 'Pickle', 'Disco Ken', 'Aunty Chaos', 'Spud', 'Dr. Noodle', 'Princess Bus'];
+const SILLY = ['Sir Wobbles', 'Big Mavis', 'Turbo Nan', 'Captain Gravy', 'Biscuit', 'Lord Socks', 'Pickle', 'Disco Ken', 'Aunty Chaos', 'Spud', 'Doctor Noodle', 'Princess Bus'];
 function askName() {
   const box = h<HTMLInputElement>('input.field', { type: 'text', maxLength: 14, value: name, autocomplete: 'off', autocapitalize: 'words', spellcheck: false, placeholder: 'Your name', enterKeyHint: 'go', 'aria-label': 'your name' });
   const go = () => { const n = cleanName(box.value); if (!n) { play('no'); box.focus(); return; } name = n; store.set('name', n); box.blur(); scrollTo(0, 0); joined = true; hello(); play('chime'); setTimeout(askDoodle, 180); };
@@ -181,7 +193,7 @@ function connect() {
       else if (m.t === 'pad') mount(m.id, m.pad);
       else if (m.t === 'up') { if (m.id === padId) widget?.update?.(m.up); }
       else if (m.t === 'fx') fx(m.fx);
-      else if (m.t === 'host') { hostCan = m.can; hostNote = m.note ?? ''; }
+      else if (m.t === 'host') { hostCan = m.can; hostNote = m.note ?? ''; hostList = m.list ?? []; if (free !== !!m.free) { free = !!m.free; chrome(); } }
       else if (m.t === 'ask') { if (!joined) { if (m.who.length) askWho(m.who); else askName(); } }
       else if (m.t === 'hold') hold(m.on, m.b);
       else if (m.t === 'gone') { joined = false; me = null; askName(); }

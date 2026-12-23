@@ -4,8 +4,10 @@ import { CODE_RE, type Role } from '../shared/wire';
 /**
  * Cloudflare entry point. Static files are served by the assets binding and never reach this code.
  * Each room is one Durable Object. Sockets use the hibernation API, so an idle room costs nothing.
+ * Two ways to run it: one Worker with everything in it (wrangler.jsonc), or a Pages site in front (front.ts)
+ * with this Worker behind it as a relay, which is how the live game gets its short address.
  */
-interface Env { ROOMS: DurableObjectNamespace; ASSETS: { fetch(r: Request): Promise<Response> } }
+interface Env { ROOMS: DurableObjectNamespace; ASSETS?: { fetch(r: Request): Promise<Response> } }
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -19,7 +21,7 @@ export default {
       return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
     }
     if (url.pathname === '/health') return new Response('ok', { headers: { 'cache-control': 'no-store' } });
-    return env.ASSETS.fetch(req);
+    return env.ASSETS ? env.ASSETS.fetch(req) : new Response('This is only the relay.', { status: 404 });
   },
 };
 

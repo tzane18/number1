@@ -105,7 +105,7 @@ export class Hud {
     const was = [...all].sort((a, b) => old.get(b)! - old.get(a)! || a.slot - b.slot);
     const many = list.length > 12, shown = many ? list.slice(0, 10) : list, cols = shown.length > 6 ? 2 : 1, per = Math.ceil(shown.length / cols);
     const H = Math.min(116, Math.floor(720 / per) - 12), box = h('div.rows', { style: `grid-template-rows:repeat(${per}, ${this.px(H)});--h:${this.px(H)};--w:${this.px(cols === 2 ? 830 : 1040)};--f:${this.px(Math.min(58, H * 0.6))}` });
-    const row = (p: Player) => { const el = h('div.card.row', null, h('span.r', null, ''), h('span.pic', null, pic(p.d, 140)), h('i.blob', { style: `--c:${p.c}` }), h('span.n', null, p.name), h('span.g', null, p.gain > 0 ? '+' + p.gain.toLocaleString() : ''), h('span.s', null, old.get(p)!.toLocaleString())); return el; };
+    const row = (p: Player) => { const el = h('div.card.row', null, h('span.r', null, ''), h('span.pic', null, pic(p.d, 140)), h('i.blob', { style: `--c:${p.c}` }), h('span.n', null, p.name, ...Array.from({ length: Math.min(4, p.medals.best) }, () => h('i.medal')), ...Array.from({ length: Math.min(4, p.medals.worst) }, () => h('i.medal.w'))), h('span.g', null, p.gain > 0 ? '+' + p.gain.toLocaleString() : ''), h('span.s', null, old.get(p)!.toLocaleString())); return el; };
     const rows = new Map(shown.map(p => [p, row(p)]));
     const place = (order: Player[], rank: Player[]) => { order.forEach(p => box.append(rows.get(p)!)); for (const p of order) { const el = rows.get(p)!, r = rank.indexOf(p) + 1; el.firstElementChild!.textContent = String(r); el.classList.toggle('first', r === 1); } };
     place(shown.slice().sort((a, b) => was.indexOf(a) - was.indexOf(b)), was);

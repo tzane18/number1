@@ -4,6 +4,9 @@ import { Sound } from './audio/audio';
 import { Show, type Options } from './show';
 import { h, Hud } from './ui/hud';
 import { World } from './world/world';
+import { choose } from './acts/choose';
+import { trial } from './acts/objection';
+import { ROUNDS } from './programme';
 
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
 const opt: Options = { bots: num('bots', 0), auto: q.has('auto'), only: (q.get('only') ?? '').split(',').filter(Boolean), host: q.get('host') ?? '', code: q.get('code') ?? undefined, seed: q.has('seed') ? num('seed', 1) : undefined, events: num('events', 4) };
@@ -19,14 +22,15 @@ function frame() {
   const n = performance.now(), real = Math.min(0.1, (n - last) / 1000); last = n;
   const dt = clock.tick();
   show?.frame(dt);
-  world.frame(dt === 0 && clock.paused ? 0 : Math.min(dt || real, 0.1)); hud.frame();
+  // before drawing, never after: changing the size wipes the picture
   if (!q.has('auto') && !document.hidden) { if (real > 0.03) { slowFrames++; okFrames = 0; } else if (++okFrames > 90) slowFrames = 0; if (slowFrames > 45 && world.quality > 0.5) { world.setQuality(Math.max(0.5, world.quality - 0.2)); slowFrames = 0; } }
+  world.frame(dt === 0 && clock.paused ? 0 : Math.min(dt || real, 0.1)); hud.frame();
 }
 
 async function begin() {
   await Promise.all([document.fonts.load('400 40px Abril'), document.fonts.load('800 40px Shantell')]).catch(() => {});
   show = new Show(clock, world, hud, sound, opt);
-  Object.assign(window, { wis: { show, clock, world, sound, hud } });
+  Object.assign(window, { wis: { show, clock, world, sound, hud, acts: { choose, trial }, ROUNDS } });
   hud.shut = true; const curtain = document.querySelector('.curtain')!; curtain.classList.add('shut', 'moving');
   requestAnimationFrame(frame);
   if (!opt.auto) await gate();

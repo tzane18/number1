@@ -46,7 +46,14 @@ if (want('web')) {
   const js = { phone: find('src/phone/main.ts', '.js'), stage: find('src/stage/main.ts', '.js') };
   const css = {};
   for (const [p, o] of files) if (o.entryPoint && o.cssBundle) css[o.entryPoint.includes('/phone/') ? 'phone' : 'stage'] = '/a/' + o.cssBundle.split('/').at(-1);
-  if (existsSync(join(root, 'public'))) await cp(join(root, 'public'), web, { recursive: true });
+  if (existsSync(join(root, 'public'))) await cp(join(root, 'public'), web, { recursive: true, filter: f => !f.endsWith('/audio/sfx') });
+  // all the little sound effects travel as one file
+  const fx = join(root, 'public/audio/sfx'), bank = join(web, 'audio/bank.json');
+  if (existsSync(fx) && existsSync(bank)) {
+    const at = {}, parts = []; let n = 0; for (const f of (await readdir(fx)).sort()) { const b = await readFile(join(fx, f)); at[f] = [n, b.length]; parts.push(b); n += b.length; }
+    const all = Buffer.concat(parts), f = `sfx-${createHash('sha1').update(all).digest('hex').slice(0, 8)}.bin`; await writeFile(join(web, 'audio', f), all);
+    await writeFile(bank, JSON.stringify({ ...JSON.parse(await readFile(bank, 'utf8')), pack: { f, at } }));
+  }
   for (const [page, file] of [['phone', 'index.html'], ['stage', 'tv.html']]) {
     let html = await readFile(join(root, 'src', page, 'index.html'), 'utf8');
     html = html.replace('<!--css-->', css[page] ? `<link rel="stylesheet" href="${css[page]}">` : '').replace('<!--js-->', `<script type="module" src="${js[page]}"></script>`);
@@ -56,7 +63,7 @@ if (want('web')) {
   if (!dev) for (const [p, o] of files) if (o.bytes > 60000) console.log(p.split('/').at(-1), Math.round(o.bytes / 1024) + ' KB');
 }
 if (want('server')) await build({ entryPoints: [join(root, 'src/server/node.ts')], bundle: true, platform: 'node', format: 'esm', target: 'node20', outfile: join(out, 'server.mjs'), logLevel: 'warning', banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } });
-if (want('worker')) await build({ entryPoints: [join(root, 'src/server/worker.ts')], bundle: true, format: 'esm', target: 'es2022', outfile: join(out, 'worker.js'), minify: true, logLevel: 'warning', external: ['cloudflare:*'] });
+if (want('worker')) await build({ entryPoints: { worker: join(root, 'src/server/worker.ts'), front: join(root, 'src/server/front.ts') }, bundle: true, format: 'esm', target: 'es2022', outdir: out, minify: true, logLevel: 'warning', external: ['cloudflare:*'] });
 
 async function size(d) { let n = 0; for (const f of await readdir(d)) { const s = await stat(join(d, f)); n += s.isDirectory() ? await size(join(d, f)) : s.size; } return n; }
 console.log('built', only || 'all', Math.round(await size(out) / 1024) + ' KB total', createHash('sha1').update(String(Date.now())).digest('hex').slice(0, 6));

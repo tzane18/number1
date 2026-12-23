@@ -92,7 +92,7 @@ export type ToPhone =
   | { t: 'up'; id: number; up: Record<string, unknown> }
   | { t: 'fx'; fx: Fx }
   | { t: 'ask'; /** the TV has no idea who this is */ who: { slot: number; name: string; c: string; d: Doodle | null }[] }
-  | { t: 'host'; /** controls shown on the host's phone */ can: string[]; note?: string }
+  | { t: 'host'; /** controls shown on the host's phone */ can: string[]; note?: string; /** events the host may start on their own */ list?: [id: string, name: string][]; /** nothing is running, so anybody may redraw their contestant */ free?: boolean }
   | { t: 'clk'; a: number; b: number }
   /** the host paused the show at TV time b, or it carries on from b */
   | { t: 'hold'; on: boolean; b: number }

@@ -31,7 +31,9 @@ export interface Player {
   asleep: boolean;
   /** joined after this round began */
   late: boolean;
-  /** prizes collected tonight */
+  /** whole shows won tonight, and whole shows finished as the grandest disaster */
+  medals: { best: number; worst: number };
+  /** prizes collected in this show */
   prizes: { title: string; why: string }[];
   /** everything they have drawn tonight */
   art: { d: Doodle; what: string }[];
@@ -70,7 +72,7 @@ export interface Bot { skill: number; nerve: number; speed: number; mood: number
 
 export function blankPlayer(slot: number, pid: string): Player {
   return {
-    slot, pid, name: '', c: '#e5342b', cn: 'Red', d: null, wear: { plasters: 0, crown: false }, look: null, body: bodyOf(null), on: true, offAt: 0, bot: null, score: 0, gain: 0, spot: 0, asleep: false, late: false, prizes: [], art: [], voice: null, noise: slot,
+    slot, pid, name: '', c: '#e5342b', cn: 'Red', d: null, wear: { plasters: 0, crown: false }, look: null, body: bodyOf(null), on: true, offAt: 0, bot: null, score: 0, gain: 0, spot: 0, asleep: false, late: false, medals: { best: 0, worst: 0 }, prizes: [], art: [], voice: null, noise: slot,
     pad: null, padId: -1, held: false, heldAt: 0, fainted: false, taps: 0, aim: { a: Math.PI / 2, p: 0 }, choice: -1, choices: [], slide: 0.5, draft: null, words: '', done: false, touched: false, last: null,
   };
 }

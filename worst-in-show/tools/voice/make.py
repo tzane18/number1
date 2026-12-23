@@ -49,6 +49,6 @@ if mode == 'names':
     for n in open(src).read().split('\n'):
         key = re.sub(r'[^a-z ]', '', n.lower()).strip()
         if key: jobs.append((key.replace(' ', '_'), 'r', SAY.get(key, n) + '!'))
-else: jobs = [tuple(j) for j in json.load(open(src))]
+else: jobs = [tuple(j[:3]) for j in json.load(open(src))]
 with ThreadPoolExecutor(workers) as ex: list(ex.map(one, jobs))
 print('finished', done, 'new of', len(jobs), round(time.time() - t0), 's')
