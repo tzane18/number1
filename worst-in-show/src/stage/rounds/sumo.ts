@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, plural, smooth } from '../../shared/rng';
+import type { SlingPad } from '../../shared/proto';
 import type { Game, Round } from '../game';
 import { isHouse, type Player } from '../players';
 import { makeCutout, type Cutout } from '../world/cutout';
@@ -62,6 +63,7 @@ const sumo: Round = {
     'sumo.many': [{ w: 'R', t: 'Good heavens. That is half the field.' }, { w: 'R', t: 'It is raining contestants.' }, { w: 'D', t: 'Is there a lifeguard for custard?' }, { w: 'D', t: 'I am going to need a bigger spoon.' }],
     'sumo.self': [{ w: 'R', t: '{p} left without any help at all.' }, { w: 'R', t: 'Nobody touched {p}. Nobody.' }, { w: 'D', t: 'Bold. Wrong, but bold.' }],
     'sumo.mouse': [{ w: 'D', t: 'Reginald, that is not a contestant.' }, { w: 'R', t: 'Remain calm. It is only here for the cheese.' }, { w: 'R', t: 'The caretaker assured me there were no mice.' }],
+    'sumo.cabbage': [{ w: 'D', t: 'Splash! If you fell in, throw cabbages at the others!' }],
     'sumo.eaten': [{ w: 'R', t: 'Returned to sender: {p}.' }, { w: 'D', t: 'It spat them out! That is almost ruder!' }, { w: 'R', t: 'Too salty, apparently.' }, { w: 'D', t: 'They have seen the inside of a mouse!' }],
     'sumo.hole': [{ w: 'R', t: 'The cheese has declined {p}.' }, { w: 'D', t: 'There is a slide in there?' }, { w: 'R', t: 'In one hole, out of another.' }],
     'sumo.melt': [{ w: 'R', t: 'Kindly do not dip the contestants.' }, { w: 'D', t: 'Oh, that smells amazing.' }],
@@ -111,9 +113,11 @@ const sumo: Round = {
     const deal = () => { fs.forEach((f, i) => { const inner = n > 14 && i % 3 === 0, a = (i / n) * Math.PI * 2 + Math.PI / 2 + round * 0.7, q = R * (inner ? 0.44 : n > 14 ? 0.8 : 0.74); f.x = Math.cos(a) * q; f.z = Math.sin(a) * q; }); const to = spread(fs); return to.map(q => ({ x: q.x, z: q.z })); };
     const face = (f: Fighter) => { f.u.face = f.x > 0 ? -1 : 1; };
     deal().forEach((q, i) => { const f = fs[i]!; f.x = q.x; f.z = q.z; f.y = TOP + 4 + g.rng.range(0, 5); f.vy = -4; f.u.place(q.x, f.y, q.z); face(f); });
+    /** a label with news on it is left alone until it has been read, and only then the name comes back */
+    const news = new Map<Fighter, number>(), plain = (f: Fighter, my: number) => { if (my !== phase || f.eaten) return; const wait = (news.get(f) ?? 0) - g.now; if (wait > 0.05) g.later(wait, () => plain(f, my)); else w.tag(f.u, f.p.name, { c: f.p.c, size: f.out ? 0.8 : 1 }); };
     /** Up to twelve names stay up. A bigger crowd takes turns, so that every name is big enough to read and none covers another. */
     const names = () => {
-      const a = on(), my = ++phase, few = n <= 12 || a.length <= 12; for (const f of fs) if (n <= 12) w.tag(f.u, f.p.name, { c: f.p.c, size: f.out ? 0.8 : 1 }); else if (!f.out && few) w.tag(f.u, f.p.name, { c: f.p.c, size: 0.95 });
+      const a = on(), my = ++phase, few = n <= 12 || a.length <= 12; for (const f of fs) if (n <= 12) plain(f, my); else if (!f.out && few) w.tag(f.u, f.p.name, { c: f.p.c, size: 0.95 });
       if (n <= 12) return; const rest = (few ? fs.filter(f => f.out) : [...a, ...fs.filter(f => f.out)]).sort((p, q) => p.x - q.x), waves = clamp(Math.ceil(rest.length / 8), 1, 4), show = (k: number) => { if (my !== phase) return; rest.forEach((f, i) => { if (i % waves === k % waves && !f.eaten) w.tag(f.u, f.p.name, { c: f.p.c, secs: 2.1, size: 0.9 }); }); if (k < 7) g.later(2.15, () => show(k + 1)); }; show(0);
     };
     names();
@@ -290,16 +294,19 @@ const sumo: Round = {
       }
     };
 
+    /** true once an evening: a real person is in the custard for the first time and there is still somebody to throw at */
+    const teach = (l: Fighter[]) => { if (seen.has('cabbage') || on().length < 2 || !l.some(f => f.out && real(f))) return false; seen.add('cabbage'); return true; };
     /** one cheese, from the first launch until one contestant is left on it */
     const bout = async (): Promise<Fighter> => {
       const turns = best3 ? 4 : n > 14 ? 5 : 6; inBout = true;
       for (let turn = 1; turn <= turns; turn++) {
         for (const f of fs) f.stuck = f.stuck && !f.out; const alive = on(), late = g.now - began > (best3 ? 42 : n > 14 ? 33 : 36), last = turn === turns || late, secs = turn === 1 ? (round ? 7 : 11) : turn === 2 ? 7 : 6;
         for (const f of fs) { f.by = null; f.cause = 'self'; } urgent = 0; names();
+        if (teach(fs)) void g.say('sumo.cabbage', { queue: true }).catch(() => {}); // or here, if it was the mouse that put them there
         // from the second launch on, the red part is about to be eaten
         if (last && alive.length > 2) mouse.aim(mouse.mx, -mouse.size, mouse.mz, 6); else if (turn > 1 || round) { choose(turn > 3 || (best3 && turn > 2) || (n > 14 && turn > 1) ? 2 : 1, best3 ? 0.5 : 0.44 + turn * 0.02); const fresh = !mouse.u.visible; if (zones[0] && !melts) lurk(zones[0]); if (fresh && !melts) { g.play('sting'); if (!round || turn > 1) { met = true; void g.say('sumo.mouse').catch(() => {}); } } g.play(melts ? 'bubble' : 'growl', { vol: 0.4, rate: 1.4 }); }
         w.look(frame(1.02), 1); // no closer, or the swimmers in front leave the picture
-        g.pads(p => { const f = of(p)!, red = !f.out && zones.some(z => S.cheese.inBite(z, f.x, f.z)); return { k: 'sling', label: f.out ? 'Fire a cabbage!' : red ? 'You are on the menu!' : 'Pull back!', sub: f.out ? 'Knock them off' : red ? 'Get off the red bit' : turn === 1 && !round ? (n > 12 && !f.p.bot ? `Look for the ${f.p.cn} shoes` : 'Everyone launches together') : 'Stay on the cheese', end: g.ms + secs * 1000 }; });
+        g.pads(p => { const f = of(p)!, red = !f.out && zones.some(z => S.cheese.inBite(z, f.x, f.z)), pad: SlingPad = { k: 'sling', veg: !!f.out, label: f.out ? 'Fire a cabbage!' : red ? 'You are on the menu!' : 'Pull back!', sub: f.out ? 'Knock them off' : red ? 'Get off the red bit' : turn === 1 && !round ? (n > 12 && !f.p.bot ? `Look for the ${f.p.cn} shoes` : 'Everyone launches together') : 'Stay on the cheese', end: g.ms + secs * 1000 }; return pad; });
         g.hud.prompt(last ? 'Last launch!' : turn === 1 ? (round ? 'Pull back!' : 'Pull back and aim!') : alive.length === 2 ? 'Final two!' : `${plural(alive.length, 'contestant')} left`, turn === 1 && !round ? 'Everybody launches together' : last && alive.length > 2 ? 'Nearest the middle is safe' : zones.length && !told ? (melts ? 'The red bit is melting' : 'The mouse eats the red bit') : undefined, true); if (zones.length) told = true; // said once: a tall card covers the back row
         const showdown = alive.length === 2 && n > 2, mine = phase; if (n > 6) g.later(3.4, () => { if (mine === phase && inBout) g.hud.prompt(null); }); if (showdown && !duel && !met) { duel = true; void g.say('sumo.two').catch(() => {}); } met = false;
         // done means aimed, and happy with it: not still dragging
@@ -331,10 +338,12 @@ const sumo: Round = {
         });
         savour = null; w.slow = 1; g.sound.dip(1, 0.4);
         const now = [...fell], self = who(now.filter(f => f.cause === 'self')), holed = who(now.filter(f => f.cause === 'hole'));
-        if (now.length >= 3) void g.say('sumo.many').catch(() => {}); else if (holed) void g.say('sumo.hole', { p: holed.p }).catch(() => {}); else if (self) void g.say('sumo.self', { p: self.p }).catch(() => {}); else if (now.length) void g.say('sumo.one', { p: who(now).p }).catch(() => {});
+        // the first time somebody lands in the custard their job changes, so Dot says so before anybody makes a remark
+        if (teach(now)) void g.say('sumo.cabbage', { queue: true }).catch(() => {}); else if (now.length >= 3) void g.say('sumo.many').catch(() => {}); else if (holed) void g.say('sumo.hole', { p: holed.p }).catch(() => {}); else if (self) void g.say('sumo.self', { p: self.p }).catch(() => {}); else if (now.length) void g.say('sumo.one', { p: who(now).p }).catch(() => {});
         const crowd = now.length > 6; if (crowd) { // a landslide: small names in the custard, and one big label for whoever did most of it
           const tally = new Map<Fighter, number>(); for (const f of now) if (f.cause === 'shove' || f.cause === 'cabbage') { const b = of(f.by); if (b && b !== f) tally.set(b, (tally.get(b) ?? 0) + 1); } const [b, k] = [...tally].sort((p, q) => q[1] - p[1])[0] ?? []; for (const f of now) if (f !== b) w.tag(f.u, f.p.name, { c: f.p.c, secs: 1.8, size: 0.8 }); if (b && k! > 1) g.spot(b.p, `${b.p.name} got ${k}!`, 2.2); }
-        if (!crowd) for (const f of now) { const by = of(f.by)?.p.name, me = f.p.name; g.spot(f.p, f.cause === 'bounce' && by ? `${me} bounced off ${by}` : f.cause === 'hole' ? `${me} found a hole` : f.cause === 'shove' && by ? `${by} got ${me}!` : f.cause === 'cabbage' && by ? `Cabbage from ${by}!` : f.cause === 'jelly' ? `${me} ${THINGS[S.middle.kind].met}` : `${me}. Unassisted.`, 1.8); }
+        // one after the other, so that each of them can be read
+        if (!crowd) now.forEach((f, i) => { const by = of(f.by)?.p.name, me = f.p.name, text = f.cause === 'bounce' && by ? `${me} bounced off ${by}` : f.cause === 'hole' ? `${me} found a hole` : f.cause === 'shove' && by ? `${by} got ${me}!` : f.cause === 'cabbage' && by ? `Cabbage from ${by}!` : f.cause === 'jelly' ? `${me} ${THINGS[S.middle.kind].met}` : `${me}. Unassisted.`, tell = () => g.spot(f.p, text, 1.8); news.set(f, g.now + i * 0.25 + 1.8); if (i) g.later(i * 0.25, tell); else tell(); });
         if (now.length) { for (const j of judges) { j.mood = 'cheer'; j.punch(0.3); } g.play(now.length > 2 ? 'laugh' : 'ooh', { vol: 0.6 }); await g.wait(0.9); for (const j of judges) j.mood = 'sit'; }
         fell.length = 0; if (on().length <= 1) break;
 
@@ -410,7 +419,9 @@ const sumo: Round = {
     }
     // house players may win, but the prizes are read out for somebody who is really in the room
     const order = g.rank(p => of(p)!.score + of(p)!.kos * 0.01), star = order.flat().map(p => of(p)!).find(real) ?? champ;
-    const bad = fs.filter(f => f !== champ && f !== star && f.shame.v > 0).sort((a, b) => Number(real(b)) - Number(real(a)) || b.shame.v - a.shame.v)[0], swim = `Knocked ${star.kos} relatives into custard`;
+    // Worst is for somebody in the lower half, and never for one of the last two standing: whoever nearly won has not earned that
+    const last2 = [...fs].sort((a, b) => (b.out || 1e3) - (a.out || 1e3)).slice(0, 2), line = order.flat().map(p => of(p)!), folk = line.filter(real), field = folk.length > 2 ? folk : line, may = (f: Fighter) => f !== champ && f !== star && !last2.includes(f) && f.shame.v > 0, low = field.slice(Math.ceil(field.length / 2)).filter(may);
+    const bad = (low.length ? low : field.filter(may).slice(-1)).sort((a, b) => Number(real(b)) - Number(real(a)) || b.shame.v - a.shame.v)[0], swim = `Knocked ${star.kos} relatives into custard`;
     const best = star !== champ ? (star.kos > 1 ? swim : 'Last human on the cheese') : !safe ? g.rng.pick(['Last one into the custard. It counts', 'Fell in slightly later than everybody else']) : gag === 'feast' ? g.rng.pick(['Won. Was eaten. Still counts.', 'Champion for almost four seconds', 'Won the cheese, became the cheese course']) : gag === 'rug' ? g.rng.pick(['Won the cheese. There is no cheese', 'Last one standing, on nothing']) : gag === 'pelt' && swimmers.length > 1 ? g.rng.pick([`Won, and received ${swimmers.length} cabbages`, 'A popular winner. Mostly with cabbages']) : round > 1 && champ.wins > 1 ? `Won ${champ.wins} of ${round} cheeses` : champ.kos > 1 ? swim : n > 2 ? `Outlasted ${n - 1} relatives and a ${S.middle.kind}` : 'Last one on the cheese';
     g.finish({ order, best, worst: bad ? { p: bad.p, why: bad.shame.why } : undefined, marks: fs.some(f => real(f) && f.kos) ? { of: new Map(g.people.map(p => [p, of(p)!.kos])), say: k => `${plural(k, 'relative')} dunked` } : undefined });
   },

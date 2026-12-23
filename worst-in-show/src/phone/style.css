@@ -13,8 +13,8 @@ button { border: 0; background: none; padding: 0; touch-action: manipulation; }
 .top { position: relative; z-index: 3; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 6px calc(14px + env(safe-area-inset-left)); color: var(--on); min-height: 58px; }
 .top .face { width: 44px; height: 44px; background: var(--paper); border-radius: 50%; display: grid; place-items: center; overflow: hidden; box-shadow: 0 2px 0 rgba(0,0,0,.25); flex: none; }
 .top .face canvas { max-width: 40px; max-height: 40px; } .top .face { padding: 0; position: relative; } .top .face.free { overflow: visible; } .top .face.free::after { content: '✎'; position: absolute; right: -7px; bottom: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 13px; line-height: 22px; text-align: center; }
-.top .who { flex: 1; min-width: 0; font-size: 21px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.top .pts { font-size: 21px; font-variant-numeric: tabular-nums; }
+.top .id { flex: 1; min-width: 0; } .top .who { height: 27px; font-size: 21px; line-height: 27px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top .pts { font-size: 17px; line-height: 17px; padding-bottom: 2px; opacity: .85; font-variant-numeric: tabular-nums; }
 .top .menu { width: 48px; height: 44px; border-radius: 14px; background: rgba(0,0,0,.18); font-size: 22px; color: inherit; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: #7dff9a; flex: none; transition: background .3s; }
 .off .dot { background: #ffd23e; animation: blink .6s infinite alternate; }

@@ -51,11 +51,11 @@ export const CALM = 1100;
 export interface PuffPad { k: 'puff'; label: string; rest: string; /** seconds of running in a full chest */ drain: number; /** seconds to refill */ fill: number; /** seconds lying on the floor when it hits zero */ faint: number; lock?: boolean }
 
 /** Pull back, aim, let go. Can be changed until `end`, then everybody launches together. */
-export interface SlingPad { k: 'sling'; label: string; sub?: string; end: number; /** arrow points away from the pull, default true */ back?: boolean }
+export interface SlingPad { k: 'sling'; label: string; sub?: string; end: number; /** arrow points away from the pull, default true */ back?: boolean; /** what flies is a cabbage and not the owner of the phone */ veg?: boolean }
 
 export interface Choice { t?: string; d?: Doodle; c?: string; e?: string; off?: boolean }
 /** Choose one (or `max` of them). */
-export interface PickPad { k: 'pick'; ask: string; opts: Choice[]; cols?: number; max?: number; /** may change their mind until the pad goes away */ change?: boolean; end?: number; /** as for a button */ calm?: boolean }
+export interface PickPad { k: 'pick'; ask: string; opts: Choice[]; cols?: number; max?: number; /** the drawings appear at this time. Their room is kept free from the start, so that nothing moves under a thumb */ pics?: number; /** may change their mind until the pad goes away */ change?: boolean; end?: number; /** as for a button */ calm?: boolean }
 
 /** Flick things at the TV. */
 export interface ThrowPad { k: 'throw'; ask: string; things: ('rose' | 'tomato' | 'cheer' | 'boo')[]; note?: string; /** tell the TV at most once in so many milliseconds. The phone itself always shows the throw */ gap?: number }

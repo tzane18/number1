@@ -57,7 +57,7 @@ class Phone {
       if (q.kind === 'cake') { if (!p.done) { const an = r.range(0, 3), o = r.range(-150, 150); send(p, { c: [500 + o - Math.cos(an) * 700, 500 + o - Math.sin(an) * 700, 500 + o + Math.cos(an) * 700, 500 + o + Math.sin(an) * 700].map(Math.round), t, done: 1 }); } else send(p, { w: 'fling', t }); }
       else if (q.kind === 'parcel') { const to = q.to?.length ? r.pick(q.to) : null; if (q.box && to != null) send(p, { to: typeof to === 'object' ? to.s ?? to.slot : to, b: q.box.id, t }); else send(p, { g: q.from?.s ?? -1, t }); }
       else if (q.kind === 'tug') send(p, { n: 1, t });
-      else if (q.kind === 'scribble') { if (!p.touched) send(p, { i: r.int(0, q.opts.length - 1), t }); }
+      else if (q.kind === 'scribble') { if (q.step && !p.loo) { p.loo = true; send(p, { x: r.int(0, q.opts.length - 1), t }); } else if (!q.step && !p.touched) { p.loo = false; send(p, { i: r.int(0, q.opts.length - 1), t }); } }
       else if (q.kind !== 'keepsake') send(p, { v: 1, n: 1, t });
       return; }
     botThink(p, dt, this.now(), this.r, send, () => this.doodle);

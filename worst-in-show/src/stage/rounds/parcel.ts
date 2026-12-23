@@ -18,12 +18,12 @@ interface Guy {
   pocket: number; lost: number; worstLoss: number; booms: number; steals: number; gets: number;
   state: 'home' | 'dive' | 'flat' | 'back' | 'sky' | 'fall'; t: number; fx: number; fy: number; fz: number; tx: number; ty: number; tz: number; aim: Box | null;
   cool: number; hole: THREE.Group | null; soot: number; tag: Name; pad: string; padAt: number; to: Guy[]; toFor: number; sent: Set<number>; lastLoss: number; from: Guy | null;
-  hop: number; sock: THREE.Mesh | null; sockFor: number; rays: THREE.Mesh | null; last: Box | null; bare: number; bt: number; bplan: number; bwant: number;
+  hop: number; sock: THREE.Mesh | null; sockFor: number; rays: THREE.Mesh | null; last: Box | null; bare: number; bt: number; bplan: number; bwant: number; /** seconds with nothing to press but a hop, and whether an offer is standing */ bored: number; had: boolean;
 }
 interface Box {
   id: number; o: THREE.Group; w: Wrapped; inside: Inside; layer: number; swerve: boolean; pitch: number; lieAt: number; lie: number; beats: number; skin: THREE.MeshStandardMaterial; label: Label; mult: number; size: number;
   state: 'fly' | 'hold' | 'doomed'; at: Guy | null; by: Guy | null; age: number; fuse: number; fib: number; since: number; graces: number;
-  k: number; T: number; x0: number; y0: number; z0: number; dest: Guy; arc: number; spin: number; beat: number; kick: number; doom: number; grabs: { g: Guy; t: number }[]; grabAt: number; shown: number;
+  k: number; T: number; x0: number; y0: number; z0: number; dest: Guy; arc: number; spin: number; beat: number; kick: number; doom: number; /** whoever has it took it from somebody */ nicked: boolean; grabs: { g: Guy; t: number }[]; grabAt: number; shown: number;
 }
 
 /** What is in it when the ticking stops. Nearly always a bang. */
@@ -119,17 +119,17 @@ const parcel: Round = {
 
   async play(g) {
     const bird: { on: Guy | null; t: number } = { on: null, t: 0 };
-    const w = g.world, n = g.players.length, crowd = n > 14, ALL = g.edition === 'everybody', WRONG = g.edition === 'wrong', SONG = g.edition === 'singing', look: Look = WRONG ? 'wings' : SONG ? 'mouth' : 'plain', hug = crowd || (ALL && n > 4);
-    /** how many go round at once: one for every three, and in a crowd rather fewer, so that everybody can see who has got one */
-    const K = ALL ? n : crowd ? 4 + Math.round((n - 14) / 8) : Math.max(1, Math.floor(n / 3)), size0 = hug ? (crowd ? 1.05 : 0.92 * S) : S;
+    const w = g.world, n = g.players.length, crowd = n > 14, ALL = g.edition === 'everybody', WRONG = g.edition === 'wrong', SONG = g.edition === 'singing', look: Look = WRONG ? 'wings' : SONG ? 'mouth' : 'plain', hug = n > 6 || (ALL && n > 4); // with two rows a parcel above a head would hide everybody behind it
+    /** how many go round at once: from seven people up about one for every two, so that nobody stands about, and in a crowd rather fewer, so that everybody can see who has got one */
+    const K = ALL ? n : crowd ? 7 + Math.round((n - 14) / 8) : n > 6 ? Math.round(n / 2.1) : Math.max(1, Math.floor(n / 3)), size0 = hug ? (crowd ? 1.05 : 0.92 * S) : S;
     const STACK = (SONG ? 1.6 : 1.1) * S; // how far apart two parcels sit on one head
     const surprises = drawer<Inside>(g, ['socks', 'bird', 'doll']); let nextSurprise = g.rng.int(2, 3), opened = 0;
     const guys: Guy[] = g.players.map((p, i) => {
       const h = homes[i]!, u = g.puppet(p), tag = new Name(p.name, p.c, tagSize, n <= 12, tagRoom); w.set.add(tag.s); tag.write(0, false);
-      return { p, u, x: h.x, y: h.y, z: h.z, boxes: [], pocket: 0, lost: 0, worstLoss: 0, booms: 0, steals: 0, gets: 0, state: 'home', t: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0, aim: null, cool: 0, hole: null, soot: 0, tag, pad: '', padAt: 0, to: [], toFor: -1, sent: new Set(), lastLoss: 0, from: null, hop: 0, sock: null, sockFor: 0, rays: null, last: null, bare: 0, bt: 0, bplan: -1, bwant: 1 };
+      return { p, u, x: h.x, y: h.y, z: h.z, boxes: [], pocket: 0, lost: 0, worstLoss: 0, booms: 0, steals: 0, gets: 0, state: 'home', t: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0, aim: null, cool: 0, hole: null, soot: 0, tag, pad: '', padAt: 0, to: [], toFor: -1, sent: new Set(), lastLoss: 0, from: null, hop: 0, sock: null, sockFor: 0, rays: null, last: null, bare: 0, bt: 0, bplan: -1, bwant: 1, bored: 0, had: false };
     });
     const of = new Map(guys.map(q => [q.p, q])), bySlot = new Map(guys.map(q => [q.p.slot, q]));
-    let boxes: Box[] = [], ids = 0, pending = 0, open = false, finale = false, over = false, stage = 0, lastSay = -9, bangs = 0, leader: Guy | null = null, victim: Guy | null = null, huge = null as unknown as Box, tickAt = 0, thinkAt = 0, longest = 0, calm = g.now + 10, shouts = 0, booms1 = true;
+    let boxes: Box[] = [], ids = 0, pending = 0, open = false, finale = false, over = false, stage = 0, lastSay = -9, bangs = 0, leader: Guy | null = null, victim: Guy | null = null, huge = null as unknown as Box, tickAt = 0, thinkAt = 0, longest = 0, calm = g.now + 10, booms1 = true;
     const speak = (k: string, o: { p?: Player; q?: Player } = {}, gap = 5) => { if (g.now - lastSay < gap) return; lastSay = g.now; void g.say(k, o).catch(() => {}); };
     /** how near it looks to going off. The singing ones never swell: with those you have to listen */
     const real = (b: Box) => clamp(b.age / (b.fuse * b.fib)), swell = (b: Box) => (SONG ? b.pitch * 0.6 : real(b)), room = (q: Guy) => q.state === 'home' || q.state === 'back';
@@ -137,22 +137,22 @@ const parcel: Round = {
     const shuffleFree = (l: Guy[]) => g.rng.pick(l.filter(q => !isHouse(q.p)).length && g.rng.chance(0.75) ? l.filter(q => !isHouse(q.p)) : l);
 
     /** who sent whom through the roof, in big letters up among the rafters where nothing else happens */
-    let shoutAt = -9; const shout = (text: string, colour: string, x: number) => {
-      if (g.now - shoutAt < (ALL && crowd ? 1.3 : 0.65)) return; shoutAt = g.now; // never two on top of each other
+    let shoutAt = -9, board: THREE.Sprite | null = null; const shout = (text: string, colour: string, x: number, boom = false) => {
+      if (g.now - shoutAt < (boom ? 1.35 : 2)) return; shoutAt = g.now; if (board) board.visible = false; // one at a time, and long enough to be read. Only a bang may take the place of an older one
       const c = document.createElement('canvas'), q = c.getContext('2d')!, F = `800 64px ${FONT.hand}`; q.font = F; const W = Math.ceil(q.measureText(text).width) + 60, a = W / 100; c.width = W; c.height = 100;
       q.font = F; q.fillStyle = '#fffdf6'; q.strokeStyle = colour; q.lineWidth = 9; q.beginPath(); q.roundRect(6, 6, W - 12, 88, 28); q.fill(); q.stroke(); q.fillStyle = TINT.ink; q.textBaseline = 'middle'; q.fillText(text, 30, 53);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false })); s.renderOrder = 45; s.scale.setScalar(0.001); w.set.add(s);
-      const h = H * 0.078, lim = Math.max(0, half * 0.8 - (h * a) / 2), row = shouts++ % (crowd ? 3 : 2); if (finale) { const o = huge.at ?? huge.dest; s.position.set(o.x > 0 ? -lim : lim, lerp(shot.ly, o.y + 2, n <= 4 ? 0 : 0.28) + H * 0.35, 1); } else s.position.set(clamp(x, -lim, lim), H * (0.82 - row * 0.085), 1); // never on top of the last parcel
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false })); s.renderOrder = 45; s.scale.setScalar(0.001); w.set.add(s); board = s;
+      const h = H * 0.078, lim = Math.max(0, half * 0.8 - (h * a) / 2); if (finale) { const o = huge.at ?? huge.dest; s.position.set(o.x > 0 ? -lim : lim, lerp(shot.ly, o.y + 2, n <= 4 ? 0 : 0.28) + H * 0.35, 1); } else s.position.set(clamp(x, -lim, lim), H * 0.82, 1); // never on top of the last parcel
       g.during((_, t2) => { const k = Math.min(1, t2 * 6), o = clamp((1.9 - t2) * 6), z = h * k * (1 + Math.sin(k * Math.PI) * 0.35) * o; s.scale.set(Math.max(0.001, z * a), Math.max(0.001, z), 1); if (t2 > 1.95) { s.removeFromParent(); t.dispose(); return true; } });
     };
     // ------------------------------------------------------------ parcels
     const make = (mult: number, size: number, fuse: number): Box => {
       const box = new Wrapped(mult > 1, ids, look), o = box.o; o.scale.setScalar(0.01); w.set.add(o); w.film(o);
-      const b: Box = { id: ++ids, o, w: box, skin: box.skin, label: box.label, inside: 'bang', layer: 0, swerve: false, pitch: 0, lieAt: g.rng.range(0.3, 0.7), lie: g.rng.pick([-0.45, -0.3, 0.4]), beats: 0, mult, size, state: 'fly', at: null, by: null, age: 0, fuse, fib: g.rng.range(0.86, 1.22), since: 0, graces: 0, k: 0, T: 1, x0: 0, y0: 0, z0: 0, dest: guys[0]!, arc: 2, spin: 0, beat: 0, kick: 0, doom: 0, grabs: [], grabAt: 0, shown: -1 };
+      const b: Box = { id: ++ids, o, w: box, skin: box.skin, label: box.label, inside: 'bang', layer: 0, swerve: false, pitch: 0, lieAt: g.rng.range(0.3, 0.7), lie: g.rng.pick([-0.45, -0.3, 0.4]), beats: 0, mult, size, state: 'fly', at: null, by: null, age: 0, fuse, fib: g.rng.range(0.86, 1.22), since: 0, graces: 0, k: 0, T: 1, x0: 0, y0: 0, z0: 0, dest: guys[0]!, arc: 2, spin: 0, beat: 0, kick: 0, doom: 0, nicked: false, grabs: [], grabAt: 0, shown: -1 };
       boxes.push(b); return b;
     };
     const lob = (b: Box, dest: Guy, x: number, y: number, z: number, from: string) => {
-      const far = Math.hypot(dest.x - x, dest.y - y); Object.assign(b, { swerve: false, state: 'fly', at: null, dest, k: 0, T: clamp(0.62 + far * 0.035, 0.7, 1.05) * (b === huge ? 1.25 : 1), x0: x, y0: y, z0: z, spin: (dest.x > x ? -1 : 1) * Math.PI * 2, grabs: [], grabAt: 0 });
+      const far = Math.hypot(dest.x - x, dest.y - y); Object.assign(b, { swerve: false, nicked: false, state: 'fly', at: null, dest, k: 0, T: clamp(0.62 + far * 0.035, 0.7, 1.05) * (b === huge ? 1.25 : 1), x0: x, y0: y, z0: z, spin: (dest.x > x ? -1 : 1) * Math.PI * 2, grabs: [], grabAt: 0 });
       b.arc = Math.max(0.6, roofY0 + (n <= 4 ? -0.4 : 0.7) - (y + dest.y + 2.4) / 2 - b.size * 0.6); b.label.write('To ' + dest.p.name, from); g.play('whoosh', { vol: crowd ? 0.35 : 0.6, pan: clamp(x / half, -1, 1) * 0.6 });
     };
     const spare = (not: Guy[] = [], calm = false): Guy => {
@@ -222,7 +222,7 @@ const parcel: Round = {
       w.bits.burst('coin', u.x, y, z, clamp(Math.round(loss / 14), 3, crowd ? 8 : 20), { colours: [GOLD, '#ffe28a', '#e09a10'], speed: 6, up: 8, size: 0.36, floor: 0.05, life: 2.4 });
       g.play('bang', { vol: crowd ? 0.75 : 1, pan: clamp(u.x / half, -1, 1) * 0.5 }); w.shake(big ? 0.9 : crowd ? 0.22 : 0.42); w.hitstop(big ? 0.14 : 0.06); if (!crowd || bangs % 3 === 1) w.punch(0.7);
       const who = b.by; if (!big) { launch(q); g.moment(q.p, 1 + loss / 1000 + (isHouse(q.p) ? -1 : 0)); if (bangs === 1) { w.slow = 0.3; g.later(0.5, () => { w.slow = 1; }); g.play('gasp', { delay: 0.35 }); } }
-      q.p.spot++; if (!big) shout(who && who !== q ? `${q.p.name}, thanks to ${who.p.name}` : `Goodbye, ${q.p.name}`, q.p.c, u.x);
+      q.p.spot++; if (!big) shout(b.nicked ? `${q.p.name} stole a bomb!` : who && who !== q ? `${who.p.name} blew up ${q.p.name}!` : `Goodbye, ${q.p.name}!`, q.p.c, u.x, true);
       DOTTY.mood = 'flail'; DOTTY.punch(0.3); g.later(0.7, () => { if (!over) DOTTY.mood = 'idle'; });
       g.fx(q.p, { m: 'BOOM!', sub: loss ? `You lost ${loss} coins` : 'Nothing to lose, luckily', f: '#ff7f1f', v: [200, 60, 120], s: 'hurt', ms: 1100 }); if (who && who !== q) g.fx(who.p, { m: 'Delivered!', sub: q.p.name + ' says thank you', v: [30], ms: 900 });
       // the neighbours get a fright
@@ -233,8 +233,9 @@ const parcel: Round = {
     const choicesIfStale = (o: Guy, gone: Guy) => { if (guys.length > 5 && o.to.includes(gone)) { const i = o.to.indexOf(gone), alt = spare([o, ...o.to]); if (!o.to.includes(alt) && alt !== o) o.to[i] = alt; } };
 
     // ------------------------------------------------------------ phones
-    const loose = (b: Box) => b.state === 'hold' && !!b.at && b.at.state === 'home' && (g.ms - b.since) / 1000 > (finale ? 1.5 : g.now < calm ? 4 : 2.4) * b.at.p.body.grip;
-    const target = (q: Guy) => { let best: Box | null = null, bd = 1e9; for (const b of boxes) if (loose(b) && b.at !== q) { const d = Math.hypot(b.at!.x - q.x, (b.at!.y - q.y) * 1.3); if (d < bd) { bd = d; best = b; } } return best; };
+    /** may this one snatch that parcel yet? Whoever has had nothing to do for a while may do it sooner */
+    const loose = (b: Box, q: Guy) => b.state === 'hold' && !!b.at && b.at.state === 'home' && (g.ms - b.since) / 1000 > Math.max(0.5, (finale ? 1.5 : g.now < calm ? 4 : 2.4) * (n > 6 ? 1 - clamp((q.bored - (finale ? 1 : 2.5)) / 3) : 1)) * b.at.p.body.grip;
+    const target = (q: Guy) => { let best: Box | null = null, bd = 1e9; for (const b of boxes) if (loose(b, q) && b.at !== q) { const d = Math.hypot(b.at!.x - q.x, (b.at!.y - q.y) * 1.3); if (d < bd) { bd = d; best = b; } } return best; };
     const sync = (q: Guy, now = false) => {
       const b = q.boxes[0], sky = q.state === 'sky' || q.state === 'fall', mode = b ? 'hold' : sky ? 'sky' : 'grab', t = mode === 'grab' ? target(q) : null; q.aim = q.state === 'dive' ? q.aim : t;
       const key = b ? `h${b.id}:${b.layer}:${q.boxes.length}:${b.graces}:${q.to.map(o => o.p.slot).join()}` : mode + (sky ? '' : `${t?.at?.p.slot ?? ''}:${Math.round(q.cool)}`) + ':' + q.pocket;
@@ -293,11 +294,11 @@ const parcel: Round = {
         // a robbery: the earliest thumb wins, everybody else meets the floor
         if (b.grabAt && g.now >= b.grabAt) {
           const l = b.grabs.filter(e => e.g.state === 'dive').sort((x, y) => x.t - y.t), win = l[0]?.g; b.grabAt = 0; b.grabs = [];
-          if (win) { const from = q.p.name; b.state = 'hold'; b.w.move(0, 0); bank(b); b.by = q; q.u.jolt(win.x < q.x ? 0.5 : -0.5); q.u.mood = 'idle'; win.steals++; win.cool = g.ms + 6000; win.from = q; take(b, win); g.fx(q.p, { m: 'Robbed!', sub: 'by ' + win.p.name, s: 'no', v: [40, 30, 40], ms: 800 }); g.fx(win.p, { m: 'YOINK!', sub: 'from ' + from, ms: 600 }); sync(q, true); if (crowd) w.bits.burst('star', win.x, win.y + 2, 1, 8, { colours: [win.p.c, '#ffffff'], speed: 5, size: 0.4, life: 0.7 }); else shout(`${win.p.name} robs ${from}!`, win.p.c, win.x); g.play('zap', { vol: 0.35 }); if (win.steals === 1 || !crowd) speak('parcel.steal', { p: win.p }, 9); }
+          if (win) { const from = q.p.name; b.state = 'hold'; b.w.move(0, 0); bank(b); b.by = q; q.u.jolt(win.x < q.x ? 0.5 : -0.5); q.u.mood = 'idle'; win.steals++; win.cool = g.ms + 6000; win.from = q; take(b, win); b.nicked = true; g.fx(q.p, { m: 'Robbed!', sub: 'by ' + win.p.name, s: 'no', v: [40, 30, 40], ms: 800 }); g.fx(win.p, { m: 'YOINK!', sub: 'from ' + from, ms: 600 }); sync(q, true); if (crowd) w.bits.burst('star', win.x, win.y + 2, 1, 8, { colours: [win.p.c, '#ffffff'], speed: 5, size: 0.4, life: 0.7 }); else shout(`${win.p.name} robs ${from}!`, win.p.c, win.x); g.play('zap', { vol: 0.35 }); if (win.steals === 1 || !crowd) speak('parcel.steal', { p: win.p }, 9); }
         }
       }
       for (const q of guys) {
-        const u = q.u; q.t += dt; q.soot = Math.max(over ? q.soot : 0, q.soot - dt * 0.16); u.flash = clamp(q.soot * 1.15, 0, 0.9);
+        const u = q.u; q.t += dt; if (q.state !== 'home' || q.boxes.length) q.bored = 0; else if (q.aim) q.had = true; else if (q.had) { q.had = false; q.bored = 0; } else q.bored += dt; q.soot = Math.max(over ? q.soot : 0, q.soot - dt * 0.16); u.flash = clamp(q.soot * 1.15, 0, 0.9);
         if (q.soot > 0.3 && Math.random() < dt * 3 * q.soot) w.bits.burst('puff', u.x, u.y + u.tall, u.z, 1, { colours: ['#6d6575'], speed: 0.4, up: 1, size: 0.4 });
         if (q.state === 'home') {
           u.x = damp(u.x, q.x, 14, dt); q.hop -= dt; u.y = q.y + (q.hop > 0 ? Math.sin((q.hop / 0.32) * Math.PI) * 0.55 : 0); u.z = q.z; u.vx = u.vz = 0; u.spin = damp(u.spin, 0, 10, dt);
@@ -339,9 +340,9 @@ const parcel: Round = {
       const q = of.get(p), m = p.bot!; if (!q || over) return true; q.bt -= dt; const b = q.boxes[0];
       if (b) {
         if (q.bplan !== b.id) { q.bplan = b.id; q.bt = g.rng.range(0.5, 1) + (1 - m.speed) * 0.7; q.bwant = lerp(0.42, 1.02, m.nerve) + g.rng.bell() * 0.3 * (1.2 - m.skill); }
-        const held = (g.ms - b.since) / 1000; if (q.bt <= 0 && b.state === 'hold' && ((SONG ? b.pitch : swell(b)) > q.bwant || held > (finale && isHouse(p) ? 1.2 : lerp(2.4, 7, m.nerve)))) { const to = leader && q.to.includes(leader) && g.rng.chance(0.3 + m.skill * 0.3) ? leader : g.rng.pick(q.to); q.bt = 0.4; send({ to: to.p.slot, b: b.id, t: g.ms }); }
+        const held = (g.ms - b.since) / 1000; if (q.bt <= 0 && b.state === 'hold' && ((SONG ? b.pitch : swell(b)) > q.bwant || held > (finale && isHouse(p) ? (n > 6 ? 1.9 : 1.2) : lerp(2.4, 7, m.nerve)))) { const to = leader && q.to.includes(leader) && g.rng.chance(0.3 + m.skill * 0.3) ? leader : g.rng.pick(q.to); q.bt = 0.4; send({ to: to.p.slot, b: b.id, t: g.ms }); }
       } else if (q.state === 'home' && g.ms > q.cool) {
-        const a = q.aim; if (a?.at && loose(a) && swell(a) < 0.3 + m.nerve * 0.5) { if (g.rng.chance(dt * (finale ? 0.35 : 0.5) * (isHouse(p) ? 0.5 : 1) * (0.4 + m.speed) / Math.max(1, n / K / 3))) send({ g: a.at.p.slot, t: g.ms }); } else if (g.rng.chance(dt * 0.12)) send({ g: -1, t: g.ms });
+        const a = q.aim; if (a?.at && loose(a, q) && swell(a) < 0.3 + m.nerve * 0.5) { if (g.rng.chance(dt * (finale ? 0.35 : 0.5) * (isHouse(p) ? 0.5 : 1) * (0.4 + m.speed) / Math.max(1, n / K / 3))) send({ g: a.at.p.slot, t: g.ms }); } else if (g.rng.chance(dt * 0.12)) send({ g: -1, t: g.ms });
       } else if (q.state === 'sky' && g.rng.chance(dt * 5)) send({ f: 1, t: g.ms });
       return true;
     };

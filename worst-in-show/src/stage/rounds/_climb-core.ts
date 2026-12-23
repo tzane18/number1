@@ -1,7 +1,9 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { damp } from '../../shared/rng';
 import type { Game } from '../game';
 import type { Player } from '../players';
 import type { Puppet } from '../world/puppet';
+import type { World } from '../world/world';
 
 /** What The Climb, its drawer of blocks and the ghosts of tonight all need to know about each other. */
 export type Trick = 'swing' | 'lift' | 'door' | 'puff' | 'hic' | 'saw' | 'slick' | 'bed' | 'crack' | 'bounce';
@@ -36,4 +38,22 @@ export interface Ctx {
   /** throw somebody straight up. 1 is an ordinary jump, 1.32 reaches two ledges, 1.5 three */ launch(f: Climber, power: number, word?: string, sub?: string): void;
   ride(f: Climber, r: Omit<Ride, 't'>): void;
   goose(o: { by?: Player; hunt?: boolean; label?: string }): void;
+}
+
+/** A sign that is not a name: plain paper without anybody's colour, a little smaller than the names and always behind them. */
+export function card(w: World, u: Puppet, text: string, secs?: number) {
+  w.tag(u, text, { c: '#efe6cf', secs, size: 0.92 }); const s = w.scene.children[w.scene.children.length - 1];
+  if (s instanceof THREE.Sprite) { s.renderOrder = 48; s.userData.card = true; }
+}
+const eye = new THREE.Vector3();
+/** Names that would cover each other step up above one another. Only the hook of the picture moves, so whoever hangs them up need not know. */
+export function stack(w: World, dt: number) {
+  const l: { s: THREE.Sprite; x: number; y: number; hw: number; h: number; up: number }[] = [];
+  for (const o of w.scene.children) { const s = o as THREE.Sprite; if (!s.isSprite || !s.visible || !s.userData.a || s.userData.card || s.scale.y <= 0) continue; eye.copy(s.position).applyMatrix4(w.cam.matrixWorldInverse); if (eye.z > -0.5) continue; l.push({ s, x: eye.x / -eye.z, y: eye.y / -eye.z, hw: s.scale.x / 2, h: s.scale.y, up: 0.5 - s.center.y }); }
+  // the lower ones stay where they are. Counting from where they hang now keeps two of them from swapping all the time
+  l.sort((a, b) => a.y + a.up * a.h - b.y - b.up * b.h);
+  l.forEach((q, i) => {
+    let y = q.y; for (let k = 0; k < i; k++) { const o = l[k]!, oy = o.y + o.up * o.h, need = (o.h + q.h) * 0.47; if (Math.abs(o.x - q.x) < (o.hw + q.hw) * 0.94 && Math.abs(oy - y) < need) y = oy + need; }
+    q.up = Math.min(5, (y - q.y) / q.h); q.s.center.y = damp(q.s.center.y, 0.5 - q.up, 9, dt);
+  });
 }

@@ -30,7 +30,7 @@ interface Runner {
 let street: Street, course: Course, favs: Player[] = [];
 
 const derby: Round = {
-  id: 'derby', name: 'The Derby', how: 'Hold to run. Let go to breathe.', mood: 'nerve', thumb: 'puff', min: 2, max: 40, secs: 65, music: 'race', light: 'day',
+  id: 'derby', name: 'The Derby', how: 'Place your bet. Then run, and remember to breathe!', mood: 'nerve', thumb: 'puff', min: 2, max: 40, secs: 65, music: 'race', light: 'day',
   editions: [
     { id: 'fog', name: 'The Foggy Derby', note: 'Thick fog. Look for your own little circle' },
     { id: 'legs', name: 'The Three Legged Derby', note: 'Tied to a neighbour. Faint and get dragged' },
@@ -38,6 +38,7 @@ const derby: Round = {
   ],
   lines: {
     'derby.title': [{ w: 'R', t: 'Four hundred years of history. All of it regrettable.' }, { w: 'D', t: 'Every single one of them forgot to train.' }, { w: 'R', t: 'The sport of kings. Performed by this lot.' }],
+    'derby.rule': [{ w: 'D', t: 'Hold to run. Let go to breathe.' }],
     'derby.off': [{ w: 'R', t: 'And they are off! Some of them forwards!' }, { w: 'D', t: 'Look at all those tiny shoes!' }, { w: 'R', t: 'They are running! I use the word loosely.' }, { w: 'D', t: 'Remember to breathe, everybody!' }],
     'derby.faint': [{ w: 'R', t: '{p} has forgotten to breathe.' }, { w: 'R', t: 'A short lie down for {p}.' }, { w: 'D', t: 'Is it nap time already?' }, { w: 'R', t: '{p} is inspecting the road.' }, { w: 'D', t: 'Lungs! We talked about lungs!' }],
     'derby.cake': [{ w: 'R', t: 'That was a wedding cake.' }, { w: 'D', t: 'That cake took them four days!' }, { w: 'R', t: 'The wedding is off. Thank you, {p}.' }, { w: 'R', t: 'Three tiers. Mostly mine.' }],
@@ -84,12 +85,13 @@ async function race(g: Game) {
   const name = (r: Runner, secs = 1.8, size = 1) => { if (!tagAlways) w.tag(r.u, r.p.name, { c: r.p.c, secs, size }); };
 
   // ------------------------------------------------------------ the betting
-  w.tagAll(g.players, 12); g.hud.prompt('Who will win?', 'Back somebody. Nobody will know.', true);
-  const bets = await g.choose({ ask: favs.length === g.people.length ? 'Back a winner!' : 'Who will go furthest?', secs: 8, cols: 2, who: g.people, opts: favs.map(p => ({ t: p.name, d: p.look ?? p.d ?? undefined, c: p.c })) });
+  const all = favs.length === g.people.length, which = all ? 'Who will win?' : 'Which of these goes furthest?'; // with more runners than places on the board the winner may not be on it
+  w.tagAll(g.players, 12); g.hud.prompt(which, 'Back somebody. Nobody will know.', true);
+  const bets = await g.choose({ ask: all ? 'Back a winner!' : which, secs: 8, cols: 2, who: g.people, opts: favs.map(p => ({ t: p.name, d: p.look ?? p.d ?? undefined, c: p.c })) });
   const count = favs.map((_, i) => [...bets.values()].filter(v => v === i).length); S.board(count); g.play('stamp'); w.shake(0.12); g.hud.prompt(null);
   g.pads({ k: 'puff', label: 'RUN!', rest: 'let go to breathe', drain: DRAIN, fill: FILL, faint: FAINT, lock: true });
-  await g.wait(1.1);
-  g.hud.prompt('Hold to run. Let go to breathe!', 'Hold too long and you faint', true);
+  await g.wait(1.6); // long enough to read the board before a card covers the top of it
+  g.hud.prompt('Hold to run. Let go to breathe!', 'Hold too long and you faint', true); if (!g.edition) void g.say('derby.rule').catch(() => {}); // the rule is spoken when it is needed
   const wide = n <= 6 ? 17.5 : n <= 12 ? 19.5 : 23, shot = (cx: number, width = wide) => { const d = width / 0.887; return { x: cx + 1.5, y: 1.6 + d * 0.21, z: d, lx: cx, ly: 1.9 + width * 0.03, lz: 0, fov: 28 }; };
   w.look(shot(-3), 1.5); const fog = ed === 'fog' ? new Fog(g) : null; if (fog) { fog.want = 0.55; g.during(dt => fog.draw(dt, rs.map(r => r.u), S.snail, S.goose, S.cheese)); g.play('horn', { rate: 0.5, vol: 0.6 }); } for (const r of rs) r.u.mood = 'brace';
   await g.wait(0.8); await g.countdown('RUN!'); g.hud.prompt(null); if (fog) fog.want = 1;
@@ -110,7 +112,7 @@ async function race(g: Game) {
   const tellPlaces = (dt: number) => { tellT -= dt; if (tellT > 0 || !going || home1) return; tellT = 1.4; [...rs].sort((a, b) => b.x - a.x).forEach((r, i) => { if (told.get(r) === i || r.p.bot) return; told.set(r, i); g.up(r.p, { sub: `You are ${ordinal(i + 1)}` }); }); };
   const callNames = (dt: number) => { nameT -= dt; if (tagAlways || nameT > 0 || home1) return; nameT = 1.1; const l = rs.filter(r => !r.done && Math.abs(r.x - w.shot.lx) < wide * 0.45).sort((a, b) => (called.get(a) ?? 0) - (called.get(b) ?? 0)), out: Runner[] = []; for (const r of l) if (out.length < 4 && out.every(q => Math.abs(q.x - r.x) > 2.6 || Math.abs(q.z - r.z) > 2.6)) out.push(r); for (const r of out) { called.set(r, g.now); name(r, 2.1, 0.9); } };
 
-  const headline = (text: string, c: string, secs: number) => { g.hud.layer.querySelector('.derbynews')?.remove(); const e = h('div.card.toast.derbynews', { style: `--c:${c};position:absolute;left:${px(40)};top:${px(158)};font-size:${px(56)}` }, text); g.hud.layer.append(e); g.later(secs, () => e.remove()); };
+  const headline = (text: string, c: string, secs: number, top = 158) => { g.hud.layer.querySelector('.derbynews')?.remove(); const e = h('div.card.toast.derbynews', { style: `--c:${c};position:absolute;left:${px(40)};top:${px(top)};font-size:${px(56)}` }, text); g.hud.layer.append(e); g.later(secs, () => e.remove()); };
 
   // ------------------------------------------------------------ thumbs
   g.onInput = (p, i) => {
@@ -330,7 +332,7 @@ async function race(g: Game) {
   g.hud.layer.append(...heroes); cap.style.visibility = foot.style.visibility = 'visible'; g.sound.dip(1, 0.3); g.play('stamp'); g.play('win', { delay: 0.08 }); g.play('cheer', { delay: 0.15 }); w.shake(0.5);
   for (const r of winners) g.fx(r.p, { m: 'FIRST!', sub: `Your ${part} did that`, f: '#f5b52e', s: 'win', v: [60, 40, 160], ms: 1600 });
   const paid = (ok: (i: number) => boolean) => { const l = [...bets].filter(([, v]) => v >= 0 && ok(v)).map(([p]) => p); for (const p of l) g.bonus(p, 150, 'Your bet came in!'); return l; };
-  const lucky = favs.length === g.people.length ? paid(i => winners.some(r => r.p === favs[i])) : [];
+  const lucky = paid(i => winners.some(r => r.p === favs[i]));
   await g.loop((_, t) => { heroes.forEach((e, i) => { const k = clamp((t - i * 0.12) / 0.3), pop = k < 1 ? 1.25 * Math.sin((k * Math.PI) / 1.6) : 1; e.style.transform = `translateY(${px(-Math.abs(Math.sin(t * 7 + i)) * 34)}) scale(${pop}) rotate(${Math.sin(t * 7 + i) * 5}deg)`; }); return t > 1.75; });
 
   // ------------------------------------------------------------ and now, the snail
@@ -342,7 +344,7 @@ async function race(g: Game) {
   winners.forEach((r, i) => { r.x = F + 2.6 * sc + i * 1.7 * sc; r.z = 3.4 - (i % 2) * 0.6; r.y = 0; r.spin = r.roll = 0; r.u.place(r.x, 0, r.z); r.u.spin = 0; r.u.vx = 0; r.u.mood = 'cheer'; r.u.flash = 0; w.tag(r.u, r.p.name, { c: r.p.c, size: 1.3, secs: 3.4 }); }); for (const t of S.ties) t.visible = false;
   for (const r of rest) { r.u.place(r.x, 0, r.z); r.u.spin = 0; r.u.vx = 0; r.u.mood = 'idle'; }
   if (S.cheese) S.cheese.visible = false; dress(); w.slow = 1; const hx = first.x + ((winners.length - 1) * 1.7 * sc) / 2, hy = first.u.tall * 0.5; w.look({ x: hx - 1, y: hy + 1.2, z: 3.4 + 8.4 * sc ** 0.5 + winners.length, lx: hx, ly: hy + 0.55, lz: 3, fov: 27 }, 0); for (const e of [dark, card, flash, ...heroes]) e.remove();
-  if (lucky.length) g.hud.toast(`${lucky.length > 3 ? plural(lucky.length, 'person', 'people') : lucky.map(p => p.name).join(', ')} backed the winner. Plus 150!`, '#23994a', 2.1); // now, while there is room for it: later it would cover the snail
+  if (lucky.length) headline(`${lucky.length > 3 ? plural(lucky.length, 'person', 'people') : lucky.map(p => p.name).join(', ')} backed the winner. Plus 150!`, '#23994a', 2.1, 128); // now, before the snail, and above the winner's head
   g.hit({ x: hx, y: 0.3, z: 1.6, tall: 1 }, 3, first.p.c); w.bits.confetti(hx, 6.5, 3, 11, 190); g.play('fanfare', { vol: 0.8 }); await g.loop((_, t) => { dress(); return t > 1.5; });
   w.look(shot(F - 4.6, n > 12 ? 23 : 20), 0.7); going = true; home1 = true;
   const home = (r: Runner) => { g.pad(r.p, { k: 'btn', mode: 'tap', label: 'GO SNAIL!', sub: `You came ${ordinal(r.place + 1)}. Cheer for the snail!`, tone: '#37a93c' }); };
@@ -369,16 +371,17 @@ async function race(g: Game) {
   if (goat && slug) {
     // glory, one centimetre per second
     for (const r of lost) { r.u.mood = 'sad'; r.u.vx = 0; g.fx(r.p, { m: 'SNAILED!', sub: 'By an actual snail', f: '#37a93c', v: [160, 60, 160], s: 'hurt', ms: 1700 }); }
-    goat.u.mood = 'flail'; goat.u.flash = 0; g.moment(goat.p, 4); w.look({ ...shot((F + goat.x) / 2, clamp(F - goat.x + 9, 13, 24)) }, 0.7); g.hit({ x: F, y: 0.5, z: 5.5, tall: 1.5 }, 2, '#37a93c'); w.bits.confetti(F, 8, 2, 14, 150); g.play('win'); g.play('cheer'); g.play('laugh', { delay: 0.5 }); S.snail.mood = 'cheer'; w.tag(S.snail, 'The Snail wins!', { c: '#37a93c', size: 1.3 }); w.tag(goat.u, goat.p.name, { c: goat.p.c, size: 1.3 }); goat.p.spot++;
+    goat.u.mood = 'flail'; goat.u.flash = 0; g.moment(goat.p, 4); const W = clamp(F - goat.x + 10, 14.5, 24), S1 = shot((F + goat.x) / 2, W); w.look({ ...S1, ly: S1.ly - W * 0.1 }, 0.7); /* lower than usual: the snail is close to us, and the captions want the bottom of the picture */ g.hit({ x: F, y: 0.5, z: 5.5, tall: 1.5 }, 2, '#37a93c'); w.bits.confetti(F, 8, 2, 14, 150); g.play('win'); g.play('cheer'); g.play('laugh', { delay: 0.5 }); S.snail.mood = 'cheer'; w.tag(S.snail, 'The Snail wins!', { c: '#37a93c', size: 1.3 }); w.tag(goat.u, goat.p.name, { c: goat.p.c, size: 1.3 }); goat.p.spot++;
     said = 0; say('derby.beaten', { p: goat.p });
     g.during((dt, t) => { goat.u.spin = damp(goat.u.spin, -Math.PI / 2, 5, dt * (t > 0.5 ? 1 : 0)); const k = clamp(Math.abs(goat.u.spin) / (Math.PI / 2)); goat.u.y = -(goat.u.legLen * 0.86 + goat.u.h * 0.42 - goat.u.w * 0.42) * goat.u.scale * k; if (t > 0.9) goat.u.mood = 'dizzy'; S.snail.x += dt * 0.7; });
   } else { g.play('win'); g.play('cheer'); w.bits.confetti(F, 8, 2, 16, 120); S.snail.mood = 'sad'; w.look({ ...shot(F + 3, wide * 0.85) }, 0.9); g.hud.toast(g.rng.pick(['Everybody beat the snail. The snail is fine.', 'The snail would like a rematch.', 'The snail blames the shell.']), '#37a93c', 2.4); }
   g.rest('Look at the TV!');
-  if (favs.length < g.people.length) { // the best of the six favourites pays out
+  let read = 2.7; if (!all && !winners.some(r => favs.includes(r.p))) { // the winner was not on the board, so the best of those who were pays out
     const rank = (p: Player) => { const r = of.get(p)!, i = order.indexOf(r); return i >= 0 ? (winners.includes(r) ? 0 : i) : 1000 - nose(r); }, top = Math.min(...favs.map(rank)), l = paid(i => rank(favs[i]!) === top), f = favs.filter(p => rank(p) === top).map(p => p.name).join(' and ');
-    if (l.length) g.hud.toast(`${f} was the best bet. ${plural(l.length, 'person', 'people')} knew.`, '#23994a', 2.6);
+    // the snail and whoever lost to it come first, and the note goes above them, not in front of them
+    if (l.length) { await g.wait(1.5); read = 2.4; headline(`Of those six, ${f} went furthest. ${plural(l.length, 'person', 'people')} knew.`, '#23994a', 9, 128); }
   }
-  await g.wait(2.7);
+  await g.wait(read); g.hud.layer.querySelector('.derbynews')?.remove();
 
   // ------------------------------------------------------------ prizes
   const places: Player[][] = [winners.map(r => r.p)]; let since = -1;

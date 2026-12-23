@@ -21,6 +21,10 @@ Each one answers: do you want another show right now (0 to 10), how much fun was
 
 > Opening night is tomorrow. These relatives watched the record of an evening and wrote down what they felt. Merge what is the same. Check every claim yourself against the pictures, the diary and the code, and throw out what was only a robot thumb or a slow test machine. Then write the list of repairs in the order in which a real family would feel them: at most fifteen, each as small as possible, each with the file, the line and the exact change. No new features. List where the chairs contradict each other, and what must stay as it is.
 
+## A second time
+
+Run it again after the repairs, with another evening: other events, more people, and more than one show in a row, because boredom and repetition only show after the first. Fewer chairs are enough (we used the six year old, the teenager, the cousin, the great grandmother and the veteran). Give the producer the chairs' notes and the code, and let them throw out whatever came from robot thumbs. What survives both times is worth more than any single opinion.
+
 ## How to read the result
 
 What three chairs with different tastes agree on is true. What only the loudest one says is a matter of taste. A repair that nobody can describe in two sentences is a new feature in disguise.

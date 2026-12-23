@@ -58,7 +58,7 @@ export const CORE: Lines = {
     { w: 'R', t: 'It could only be {p}!' }, { w: 'R', t: 'I wept. Best in Show, {p}!' }, { w: 'R', t: 'Remember this moment. {p}!' }, { w: 'R', t: 'Somebody hold my monocle. {p}!' },
   ],
   'best.many': [
-    { w: 'R', t: 'A tie! The paperwork will be dreadful.' }, { w: 'D', t: 'Everybody wins! Well, some of you win!' }, { w: 'R', t: 'We have run out of gold. Share it.' }, { w: 'D', t: 'So many winners! I need more ribbon!' },
+    { w: 'D', t: 'Everybody wins! Well, some of you win!' }, { w: 'R', t: 'We have run out of gold. Share it.' }, { w: 'D', t: 'So many winners! I need more ribbon!' },
   ],
   'worst': [
     { w: 'R', t: 'And Worst in Show, the great {p}!' }, { w: 'R', t: 'The purple rosette goes to {p}!' }, { w: 'R', t: 'And a glorious disaster from {p}!' }, { w: 'R', t: 'Worst in Show. Take a bow, {p}!' },
@@ -97,6 +97,8 @@ export const CORE: Lines = {
   'objection.yes': [
     { w: 'R', t: 'Good grief. We were holding the results upside down.' }, { w: 'D', t: 'It worked! I cannot believe that worked!' },
   ],
+  // half a minute between two shows, and one question on every phone
+  'again.vote': [{ w: 'D', t: 'One of these is coming back! You decide! Tap your favourite!' }, { w: 'D', t: 'Which one do you want again? Quick, on your phones!' }],
   // an event comes back with a twist
   edition: [{ w: 'R', t: 'You know this one. We have made it worse.' }, { w: 'D', t: 'Same game, brand new problem!' }, { w: 'R', t: 'We read your complaints. We ignored them.' }, { w: 'D', t: 'It is back! And something is wrong with it!' }, { w: 'R', t: 'An old favourite. Freshly ruined.' }],
   record: [{ w: 'D', t: 'Stop everything! That is a new record!' }, { w: 'R', t: 'A new record. {p} will be unbearable.' }, { w: 'R', t: 'Somebody wake the historians. {p} did it.' }],

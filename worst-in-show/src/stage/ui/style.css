@@ -99,11 +99,11 @@ body.idle { cursor: none; }
 /* roses and tomatoes from the sofa */
 .prize { position: relative; } .toss { position: absolute; width: calc(120*var(--u)); height: calc(120*var(--u)); margin: calc(-60*var(--u)) 0 0 calc(-60*var(--u)); z-index: 6; pointer-events: none; animation: toss .43s cubic-bezier(.3,.7,.5,1) both; } .toss svg { width: 100%; height: 100%; display: block; }
 @keyframes toss { from { transform: translate(var(--x), 70vh) rotate(calc(var(--r) - 400deg)) scale(2.6); } 60% { opacity: 1; } to { transform: rotate(var(--r)) scale(1); } }
-.toss.hit { animation: slide 2.1s .35s ease-in both; } @keyframes slide { from { transform: rotate(var(--r)); } 70% { opacity: 1; } to { transform: translateY(calc(260*var(--u))) rotate(var(--r)); opacity: 0; } }
+.toss.hit { animation: drip 2.1s .35s ease-in both; } @keyframes drip { from { transform: rotate(var(--r)); } 70% { opacity: 1; } to { transform: translateY(calc(110*var(--u))) rotate(var(--r)); opacity: 0; } }
 .prize.fired { transition: transform .3s cubic-bezier(.6,-.3,.9,.5), opacity .3s; transform: translateX(120vw) rotate(40deg); }
 
 /* the underdog chooses */
-.board.choose { justify-content: flex-start; padding-top: calc(64*var(--u)); gap: calc(40*var(--u)); } .board.choose h3 { text-align: center; }
+.board.choose { justify-content: flex-start; padding-top: calc(56*var(--u)); gap: calc(76*var(--u)); } .board.choose h3 { text-align: center; }
 .posters { display: flex; gap: calc(46*var(--u)); }
 .poster { width: calc(540*var(--u)); height: calc(690*var(--u)); display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; padding: calc(34*var(--u)) calc(26*var(--u)) calc(30*var(--u)); background: var(--c); color: #fff; border: calc(14*var(--u)) solid var(--paper); animation: deal .5s calc(var(--i)*.12s + .1s) var(--pop) backwards; transition: transform .45s var(--pop), opacity .35s; rotate: calc((var(--i) - 1)*2.2deg); } @keyframes deal { from { transform: translateY(120%) rotate(18deg); } }
 .poster b { font-size: calc(84*var(--u)); line-height: .9; font-weight: 400; text-wrap: balance; } .poster.long b { font-size: calc(66*var(--u)); } .poster .pic { height: calc(270*var(--u)); width: calc(400*var(--u)); display: grid; place-items: center; background: rgba(255,255,255,.9); border-radius: 50%; } .poster .pic canvas { max-width: 86%; max-height: calc(250*var(--u)); }

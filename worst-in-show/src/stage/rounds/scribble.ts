@@ -55,8 +55,10 @@ const scribble: Round = {
       { w: 'R', t: 'Uncle, Approaching. Forty pounds. Final offer.' }, { w: 'R', t: 'Portrait of a Sneeze. Seven million pounds.' }, { w: 'R', t: 'Damp Ambition. Eleven pounds.' }, { w: 'R', t: 'Grief, but Bouncy. Three million pounds.' },
       { w: 'R', t: 'What the Goose Knew. Nine million pounds.' }, { w: 'R', t: 'Love, after Lunch. Eight million pounds.' }, { w: 'R', t: 'Mother, at Speed. Five million pounds.' }, { w: 'R', t: 'I Heard a Noise. Twelve pounds.' },
     ],
-    'scribble.museum': [{ w: 'R', t: 'The museum will take one. Choose wisely.' }, { w: 'D', t: 'Pick the one that made you feel something!' }, { w: 'R', t: 'Vote with your heart. Not your eyes.' }],
-    'scribble.loo': [{ w: 'R', t: 'And one for the smallest room.' }, { w: 'D', t: 'You will see that one every single day!' }, { w: 'R', t: 'The most visited gallery in any house.' }],
+    'scribble.museum': [{ w: 'R', t: 'The museum will take one. Choose wisely.' }],
+    'scribble.pick': [{ w: 'D', t: 'Pick the one that made you feel something!' }, { w: 'R', t: 'Vote with your heart. Not your eyes.' }],
+    'scribble.loo': [{ w: 'R', t: 'And one for the smallest room.' }],
+    'scribble.daily': [{ w: 'D', t: 'You will see that one every single day!' }, { w: 'R', t: 'The most visited gallery in any house.' }],
     'scribble.names': [{ w: 'R', t: 'And now, the guilty parties.' }, { w: 'D', t: 'Oh! It was you! I knew it! I did not know it!' }, { w: 'R', t: 'Artists. Kindly own up.' }],
     'scribble.flush': [{ w: 'R', t: 'A moving tribute to {p}.' }, { w: 'D', t: 'That is what I call a splash!' }, { w: 'R', t: 'Do come back up, {p}.' }],
   },
@@ -143,9 +145,9 @@ const scribble: Round = {
           if (who) smack(who, '#e5342b'); else stains.add(x, y, art ? 0.4 : 0.03, art ? r.range(0.35, 0.6) : r.range(0.6, 0.95), '#e2382c', r.range(0, 6), art ? 0.75 : 5); if (art) art.vr += r.range(0.6, 1.3) * (r.chance(0.5) ? 1 : -1);
         });
       } else if (k === 'throw' && i.w === 'cheer') { u.punch(0.4); w.bits.burst('heart', u.x, u.y + 2 * u.scale, u.z + 0.3, 3, { up: 4, speed: 1.5, colours: [p.c, '#f56fae'] }); g.play('cheer', { vol: 0.12 });
-      } else if (k === 'custom' && phase === 'vote' && seenBy.has(p)) { const m = seenBy.get(p)!.length, ok = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < m ? (v as number) : -1); ballot.set(p, [ok(i.i), ok(i.x)]); f.base = 'cheer'; u.punch(0.35); g.play('pop', { vol: 0.35 }); g.later(0.9, () => { if (f.base === 'cheer') f.base = 'idle'; }); }
+      } else if (k === 'custom' && phase === 'vote' && seenBy.has(p)) { const m = seenBy.get(p)!.length, ok = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < m ? (v as number) : -1), was = ballot.get(p) ?? [-1, -1]; ballot.set(p, [i.i === undefined ? was[0] : ok(i.i), i.x === undefined ? was[1] : ok(i.x)]); f.base = 'cheer'; u.punch(0.35); g.play('pop', { vol: 0.35 }); g.later(0.9, () => { if (f.base === 'cheer') f.base = 'idle'; }); }
     };
-    let taste = new Map<Player, number>(); const seenBy = new Map<Player, Entry[]>(), ballot = new Map<Player, [museum: number, loo: number]>(), voted = (p: Player) => { const b = ballot.get(p); return !!b && b[0] >= 0 && b[1] >= 0; };
+    let taste = new Map<Player, number>(); const seenBy = new Map<Player, Entry[]>(), ballot = new Map<Player, [museum: number, loo: number]>(); let step: 0 | 1 = 0; /** the museum is 0, the toilet is 1 */ const voted = (p: Player) => (ballot.get(p)?.[step] ?? -1) >= 0;
     let deck: number[] = []; g.robotArt = p => { if (!deck.length) deck = r.shuffle(Array.from({ length: IDEAS }, (_, i) => i)); const d = continueIt(start, r, p.bot?.skill ?? 0.5, deck.pop()!); return rule ? spoil(d, rule, r) : d; };
     const strokes = new Map<Player, { n: number; t: number }>();
     g.botPlay = (p, dt, send) => {
@@ -156,8 +158,8 @@ const scribble: Round = {
         if (b.t <= 0 || g.ms > (pad.end as number) - 500) send({ d: g.robotArt!(p), done: 1 }); return true;
       }
       if (pad.k === 'custom') {
-if (b.plan !== p.padId) { b.plan = p.padId; b.t = r.range(3, 6) + (1 - b.speed) * 4; } b.t -= dt; if (b.t > 0 || ballot.has(p)) return true;
-        const v = (seenBy.get(p) ?? []).map((e, i) => ({ i, a: (taste.get(e.p) ?? 0) + r.range(0, 1.6), b: (taste.get(e.p) ?? 0) * -0.5 + r.range(0, 1.6) })), top = v.sort((x, y) => y.a - x.a)[0]!, low = v.filter(x => x !== top).sort((x, y) => y.b - x.b)[0] ?? top; send({ i: top.i, x: low.i }); return true;
+if (b.plan !== p.padId + step / 2) { b.plan = p.padId + step / 2; b.t = r.range(2, 4) + (1 - b.speed) * 2.5; } b.t -= dt; if (b.t > 0 || voted(p)) return true;
+        const v = (seenBy.get(p) ?? []).map((e, i) => ({ i, a: (taste.get(e.p) ?? 0) + r.range(0, 1.6), b: (taste.get(e.p) ?? 0) * -0.5 + r.range(0, 1.6) })), top = v.sort((x, y) => y.a - x.a)[0]!, low = v.filter(x => x !== top).sort((x, y) => y.b - x.b)[0] ?? top; if (step) { const mine = ballot.get(p)?.[0]; send({ x: (low.i === mine ? (v.find(x => x.i !== mine) ?? low) : low).i }); } else send({ i: top.i }); return true;
       }
       return false;
     };
@@ -260,12 +262,17 @@ const ASK = 'Turn this scribble into something!', SECS = n > 20 ? 24 : 26;
     // everybody looks the same distance round the ring, so each work is seen exactly as often as any other
     ring.forEach((e, i) => seenBy.set(e.p, off.map(o => ring[(i + o) % m]!)));
     const opts = (p: Player) => seenBy.get(p)!.map(e => ({ d: thinned.get(e), t: e.title }));
-    let trip = 0; const tour = () => { if (bays < 2) return; const me = ++trip; let b = 0; const go = () => { if (phase !== 'vote' || me !== trip) return; b = (b + 1) % bays; shot(b, 1.1); gather(b); g.later(3, go); }; g.later(1.2, go); };
-const asking = (async () => { g.hud.prompt('Museum or toilet?', undefined, true); g.pads(p => ({ k: 'custom', kind: 'scribble', opts: opts(p) }), jury); const house = g.players.filter(p => !jury.includes(p)); if (house.length) g.pads({ k: 'throw', ask: 'Throw something at the art!', things: ['rose', 'tomato'] }, house); await g.gather({ secs: 13, who: jury, done: voted, grace: 0.3 }); })();
-    // a glimpse of the vacancy
-    g.play('sting'); reg.place(LOO - 4.9, 0, 3); dot.place(LOO + 6.9, 0, 3); reg.scale = dot.scale = 1.4; const hook = new Work(null, null, 3.3, GOLDS[3]!, 9).hang(w, LOO, 7.7); hook.redraw(null, fresh('vacant', VACANT, r)[0]!); works.push(hook); hook.vr = 1.5;
-    w.look({ x: LOO, y: 5.8, z: 21.5, lx: LOO, ly: 5.2, lz: 0, fov: 30 }, 0); say('scribble.loo', { now: true }); g.later(2.3, () => { if (phase === 'vote') { shot(0, 0); gather(0); tour(); g.later(1.2, () => { if (phase === 'vote') say('scribble.museum'); }); } });
-    await asking; for (const p of jury) { const [a, b] = ballot.get(p) ?? [-1, -1], l = seenBy.get(p)!; if (l[a]) l[a]!.museum++; if (l[b]) l[b]!.loo++; }
+    let trip = 0; const tour = () => { if (bays < 2) return; const me = ++trip; let b = 0; const go = () => { if (phase !== 'vote' || me !== trip || step) return; b = (b + 1) % bays; shot(b, 1.1); gather(b); g.later(3, go); }; g.later(1.2, go); };
+    // one question at a time, the same one everywhere: what is said, what is on the TV and what the phones ask
+    const nudge = (key: string, at: 0 | 1) => g.later(3.6, () => { if (phase === 'vote' && step === at && jury.filter(p => !voted(p)).length > jury.length / 3) say(key); });
+    g.hud.prompt('Which one for the museum?', undefined, true); g.pads(p => ({ k: 'custom', kind: 'scribble', opts: opts(p), step: 0 }), jury); const house = g.players.filter(p => !jury.includes(p)); if (house.length) g.pads({ k: 'throw', ask: 'Throw something at the art!', things: ['rose', 'tomato'] }, house);
+    if (bays > 1) { shot(0, 0.7); gather(0); tour(); } say('scribble.museum', { now: true }); nudge('scribble.pick', 0);
+    const from = g.now; await g.gather({ secs: 10, who: jury, done: p => voted(p) && g.now - from > 2.7, grace: 0.3 });
+    // the vacancy above the toilet
+    step = 1; g.ups({ step }, jury); g.hud.prompt('Now one for the toilet!', undefined, true); g.play('sting'); reg.place(LOO - 4.9, 0, 3); dot.place(LOO + 6.9, 0, 3); reg.scale = dot.scale = 1.4; const hook = new Work(null, null, 3.3, GOLDS[3]!, 9).hang(w, LOO, 7.7); hook.redraw(null, fresh('vacant', VACANT, r)[0]!); works.push(hook); hook.vr = 1.5;
+    w.look({ x: LOO, y: 5.8, z: 21.5, lx: LOO, ly: 5.2, lz: 0, fov: 30 }, 0); say('scribble.loo', { now: true }); nudge('scribble.daily', 1);
+    const then = g.now; await g.gather({ secs: 7, who: jury, done: p => voted(p) && g.now - then > 2.3, grace: 0.3 });
+    for (const p of jury) { const [a, b] = ballot.get(p) ?? [-1, -1], l = seenBy.get(p)!; if (l[a]) l[a]!.museum++; if (l[b]) l[b]!.loo++; }
     phase = 'end'; g.hud.prompt(null);
     const throwing = (who: Player[]) => g.pads({ k: 'throw', ask: 'Votes are in. Keep throwing!', things: ['rose', 'tomato'], note: 'Reginald is a valid target' }, who); throwing(g.players);
 
@@ -274,7 +281,8 @@ const asking = (async () => { g.hud.prompt('Museum or toilet?', undefined, true)
     for (let b = 0; b < bays; b++) {
       const mine = entries.filter(e => e.bay === b); gather(b); shot(b, b ? 0.4 : 0); await g.wait(b ? 0.35 : 0.25);
       for (const [i, e] of mine.entries()) { e.w.label(e.p.name, e.p.c); e.w.vr += 0.35; g.sound.ladder(i); await g.wait(Math.min(0.12, 0.5 / mine.length)); }
-      await g.wait(bays === 1 ? 1.2 : 0.75);
+      // time to find a name, point at somebody and shout. The phones go on throwing meanwhile
+      await g.wait(mine.length <= 6 ? 2 : bays > 2 ? 2.3 : 3);
     }
 
     // ------------------------------------------------------------ 6. above the toilet

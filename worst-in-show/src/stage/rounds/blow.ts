@@ -298,11 +298,15 @@ const blow: Round = {
     }
     function crown(a: Act) { w.tag(a.u, `1st: ${a.p.name}`, { c: a.p.c, size: 0.95 }); }
     function label(a: Act, text: string) { const nm = a.p.name; if (!few) { if (shown.length > 2 && g.now - shown[shown.length - 3]! < 1.1 && a !== leader && a !== star) return; shown.push(g.now); } w.tag(a.u, few ? `${nm}: ${text}` : `${nm} ${text}`, { c: a.p.c, secs: few ? 2.5 : 1.2, size: few ? (n > 6 ? 0.92 : 1.05) : 0.85 }); a.tagAt = g.now + (few ? 2.45 : 1.25); }
+    /** whoever is still in the air counts with what they had before, so that phones side by side always agree */
+    const down = (a: Act) => a.total - (a.phase === 'fly' ? a.goes[a.goes.length - 1]! : 0), place = (a: Act) => `${TH(1 + acts.filter(q => down(q) > a.total).length)} so far, ${Math.round(a.total)} metres`;
+    /** somebody has landed: tell everybody at rest whose place that has changed, and nobody else */
+    const places = () => { for (const a of acts) { if (a.p.bot || !a.total || a.phase !== 'rest' || a.p.pad?.k !== 'btn') continue; const note = place(a); if (a.p.pad.note !== note) g.up(a.p, { note }); } };
     function landed(a: Act) {
       const m = Math.round(a.goes[a.goes.length - 1]!); a.phase = 'rest'; a.since = 0; a.path = null; a.y = 0; a.x = a.to.x; a.z = a.to.z; a.b.full = 0; a.b.pink = 0; a.u.mood = 'dizzy'; a.u.punch(-0.5);
       const best = a.total > record, was = leader; if (best) { record = a.total; leader = a; if (was && was !== a && !few) w.untag(was.u); }
       w.bits.burst('puff', a.x, wy(0.2), a.z, 5, { colours: ['#e3a95f', '#f6d594'] }); w.shake(0.07 + a.size * 0.1); g.play('land', { vol: 0.6 * vol, pan: pan(a) }); label(a, m + ' m');
-      const rank = 1 + acts.filter(q => q.total > a.total).length; g.up(a.p, { label: m + ' metres!', sub: few ? 'Hold to put others off' : 'Press to find yourself', note: `${TH(rank)} so far, ${Math.round(a.total)} metres` }); g.fx(a.p, { v: [70], s: 'thud' });
+      g.up(a.p, { label: m + ' metres!', sub: few ? 'Hold to put others off' : 'Press to find yourself', note: place(a) }); places(); g.fx(a.p, { v: [70], s: 'thud' });
       if (best) { flagX = Math.min(M.end, record * M.u); const f = stage.flag; if (!f.o.visible) { f.o.visible = true; f.o.position.x = flagX; } f.cloth.material = [paint(a.p.c), corrugated()]; g.play('ding', { vol: 0.7, rate: 1 + go * 0.12 }); if (a.size > 0.55) say('blow.far', a.p, 5); }
       else if (a.size < 0.3) say('blow.small', a.p, 5);
     }
@@ -354,7 +358,7 @@ const blow: Round = {
         return !acts.some(live) || t > 19;
       });
       // others have landed since: a phone must not go on saying first when somebody has flown past
-      for (const a of acts) if (!a.p.bot && a.total && a.phase === 'rest') g.up(a.p, { note: `${TH(1 + acts.filter(q => q.total > a.total).length)} so far, ${Math.round(a.total)} metres` });
+      places();
       sneezeAt = 0; g.hud.prompt(null); if (go < 2) await g.wait(n < 7 ? 2.6 : 2.1);
     }
 

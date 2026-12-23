@@ -48,6 +48,8 @@ export interface Finish {
   order: Player[][];
   /** why the winner won, eight words or fewer, no full stop */
   best?: string;
+  /** a side that won together goes on the prize card under its own name, such as The Turnips */
+  team?: string;
   /** the most glorious disaster, honoured as much as the winner */
   worst?: { p: Player; why: string };
   /** points for the winner, default 1000 */

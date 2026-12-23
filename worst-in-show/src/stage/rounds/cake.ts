@@ -60,7 +60,9 @@ const cake: Round = {
   lines: {
     'cake.title': [{ w: 'R', t: 'Cut the Cake. Wars have started over less.' }, { w: 'D', t: 'Two hungry dogs, one cake. What could go wrong?' }, { w: 'R', t: 'A steady hand and a fair mind. We have neither.' }, { w: 'R', t: 'The dogs have been told there will be justice.' }],
     'cake.odd': [{ w: 'R', t: 'I dare you to find the middle of that.' }, { w: 'D', t: 'I do not even know which way up it goes!' }, { w: 'R', t: 'The chef has been asked to leave.' }, { w: 'D', t: 'Somebody was paid to bake that!' }],
-    'cake.last': [{ w: 'D', t: 'That cake is moving. Nobody panic.' }, { w: 'R', t: 'I was promised a cake that stands still.' }, { w: 'R', t: 'It knows about the knife.' }],
+    'cake.rule': [{ w: 'D', t: 'New rule! The small dog gets the small piece this time!' }],
+    'cake.fifth': [{ w: 'D', t: 'New rule! Only one fifth for the small dog this time!' }],
+    'cake.tenth': [{ w: 'D', t: 'New rule! Only one tenth for the small dog this time!' }],
     'cake.eaten': [{ w: 'R', t: 'The dog has eaten {p}.' }, { w: 'R', t: 'That was not fair. Goodbye, {p}.' }, { w: 'D', t: 'He wanted cake. He got a contestant.' }, { w: 'D', t: 'Chew nicely! That one has shoes on!' }],
     'cake.other': [{ w: 'D', t: 'That is not the dog that ate them!' }, { w: 'R', t: 'The dogs appear to be connected.' }, { w: 'R', t: 'I shall not be asking how.' }],
     'cake.miss': [{ w: 'R', t: '{p} has missed an entire cake.' }, { w: 'D', t: 'That was the tablecloth, honey.' }, { w: 'R', t: 'The cake is unharmed. Well done, {p}.' }],
@@ -215,9 +217,12 @@ const cake: Round = {
       const c = q.cut!, nx = -(c[3]! - c[1]!); if (Math.abs(nx) < 1e-3) return ['big', 'small'];
       return nx < 0 ? ['big', 'small'] : ['small', 'big'];
     };
+    const grumbled = new Set<string>();
     const eat = async (q: Guest, d: Dog) => {
       const how = draw(g, 'exit', ['spit', 'other', 'sky']), out = how === 'other' ? (d === big ? small : big) : d;
-      g.hud.prompt(q.extra > q.err - q.extra ? (ed === 'birthday' ? 'You cut the candles!' : 'You split them up!') : d === big ? 'The big dog wanted more!' : 'The small dog wanted more!', undefined, true); d.mood = 'brace'; d.busy = true; d.mouth = false; g.play('growl', { rate: d === small ? 1.2 : 0.85, pan: d.side * 0.5 }); q.u.mood = 'brace'; w.look({ x: d.side * 1.4, y: 4.6, z: 14.4, lx: d.side * 2.1, ly: 2.15, lz: 0.5, fov: 30 }, 0.4);
+      // a dog complains once an event. After that the name and the number stay up instead
+      const moan = q.extra > q.err - q.extra ? (ed === 'birthday' ? 'You cut the candles!' : 'You split them up!') : d === big ? 'The big dog wanted more!' : 'The small dog wanted more!'; if (!grumbled.has(moan)) { grumbled.add(moan); g.hud.prompt(moan, undefined, true); }
+      d.mood = 'brace'; d.busy = true; d.mouth = false; g.play('growl', { rate: d === small ? 1.2 : 0.85, pan: d.side * 0.5 }); q.u.mood = 'brace'; w.look({ x: d.side * 1.4, y: 4.6, z: 14.4, lx: d.side * 2.1, ly: 2.15, lz: 0.5, fov: 30 }, 0.4);
       const x0 = d.x, z0 = d.z, y0 = d.y; await g.loop((_, t) => { d.x = x0 + Math.sin(t * 60) * 0.08; return t > 0.42; });
       q.u.mood = 'flail'; d.mouth = true; g.play('whoosh', { rate: 0.7 }); d.mood = 'idle';
       // it comes right across the table, and everybody on that side goes up in the air
@@ -302,7 +307,6 @@ const cake: Round = {
     ];
     const menu: Order[] = asks.map((a, i) => { const id = bake(g, i), p = outline(id); return { ...a, id, secs: [7.5, 7.5, 7][i]!, jig: { ...wob, ...(i === 2 ? draw<Jig>(g, ed === 'jelly' ? 'jig2' : 'jig', ed === 'jelly' ? [{ hop: 1 }, { puff: 1 }] : [{ hop: 1 }, { swing: 1 }, { puff: 1 }]) : {}) }, tops: ed === 'birthday' ? dress('candles', p, a.want, g.rng, 3 + i) : ed === 'wedding' ? dress('couple', p, a.want, g.rng) : [], jelly: ed === 'jelly' }; });
     const gags: Record<string, () => void> = { gulp, sneeze, hiccups, waddle }, gag = () => draw(g, 'gag', Object.keys(gags));
-    let missed = false;
     for (let round = 0; round < menu.length; round++) {
       order = menu[round]!; poly = outline(order.id); star = null;
       small.goal = Math.max(small.goal, [2, 3.1, 4.4][round]!); if (round === 1) g.sound.hurry(1.08); if (round === 2) { g.sound.hurry(1); g.sound.music('tension', 0.5); }
@@ -314,8 +318,9 @@ const cake: Round = {
       for (const q of gs) { q.cut = null; q.at = 0; q.err = LOST; q.extra = 0; q.share = 0; }
       phase = 'cut'; const end = g.ms + order.secs * 1000;
       g.pads({ k: 'custom', kind: 'cake', id: order.id, ask: order.ask, sub: order.sub, want: order.want, end, jig: order.jig, tops: order.tops, jelly: order.jelly });
-      g.hud.prompt(order.ask, ed === 'birthday' ? 'Every candle you cut costs 5' : ed === 'wedding' ? 'Keep the couple on the same piece' : round ? CAKES[order.id]!.what : 'Swipe across your phone. Half for each dog!', true); if (steps > 1) rollCall();
-      if (round) { void g.say(round === 1 ? 'cake.odd' : 'cake.last').catch(() => {}); const at = g.rng.range(2.4, 3.4), k = gag(), now = round; g.later(at, () => { if (phase === 'cut' && order === menu[now]) gags[k]!(); }); }
+      // no longer a half: the TV and Dot both say who gets how much, whatever else is going on
+      const uneven = order.want < 0.5; g.hud.prompt(order.ask, uneven ? order.sub : ed === 'birthday' ? 'Every candle you cut costs 5' : ed === 'wedding' ? 'Keep the couple on the same piece' : round ? CAKES[order.id]!.what : 'Swipe across your phone. Half for each dog!', true); if (steps > 1) rollCall();
+      if (round) { void g.say(order.want === 0.2 ? 'cake.fifth' : order.want === 0.1 ? 'cake.tenth' : uneven ? 'cake.rule' : 'cake.odd', { now: uneven }).catch(() => {}); const at = g.rng.range(2.4, 3.4), k = gag(), now = round; g.later(at, () => { if (phase === 'cut' && order === menu[now]) gags[k]!(); }); }
       await g.gather({ secs: order.secs, done: p => p.done && g.ms - of.get(p)!.at > 1000 });
       await g.wait(0.42); phase = 'over'; g.hud.prompt(null);
 
@@ -342,17 +347,16 @@ const cake: Round = {
       cutters.forEach((q, i) => { const c = q.cut!, dx = wx(c[2]!) - wx(c[0]!), dy = wy(c[3]!) - wy(c[1]!), m = Math.hypot(dx, dy), k = -((wx(c[0]!) * dx + wy(c[1]!) * dy) / m), b = new THREE.Mesh(bar, paint(q.p.c)); b.position.set(wx(c[0]!) + (dx / m) * k, CY + wy(c[1]!) + (dy / m) * k, DEEP + 0.2 + i * 0.006); b.rotation.z = Math.atan2(dy, dx); b.scale.x = 0.01; lines.add(b); });
       g.during((_, t) => { lines.children.forEach((b, i) => { b.scale.x = clamp(t * 5 - (i / cutters.length) * 1.4, 0.01, 1); }); return t > 0.7; });
       phase = 'judge';
-      for (const q of gs) { const e = q.err, place = table.findIndex(k => k.total >= q.total - 1e-6) + 1; g.up(q.p, { r: { c: q.cut, a: q.share, err: e, word: !q.cut ? 'You never cut it!' : e >= LOST ? 'You missed the cake!' : e < 1 ? 'Perfect!' : e < 3 ? 'Superb!' : e < 7 ? 'Quite fair' : e < 14 ? 'A bit greedy' : e < 25 ? 'Outrageous!' : 'Criminal!', note: `${e >= LOST ? 'Very far' : e.toFixed(1)} out${q.extra ? (ed === 'birthday' ? ', candles included' : ', divorce included') : ''}. You are ${ordinal(place)}.` } }); }
+      for (const q of gs) { const e = q.err, place = table.findIndex(k => k.total >= q.total - 1e-6) + 1; g.up(q.p, { r: { c: q.cut, a: q.share, err: e, word: !q.cut ? 'You never cut it!' : e >= LOST ? 'You missed the cake!' : e < 1 ? 'Perfect!' : e < 3 ? 'Superb!' : e < 7 ? 'Quite fair' : e < 14 ? 'A bit greedy' : e < 25 ? 'Outrageous!' : 'Criminal!', note: `${e >= LOST ? 'Very far' : e.toFixed(1)} out${q.extra ? (ed === 'birthday' ? ', candles included' : ', divorce included') : ''}. You are ${ordinal(place)} ${round === ROUNDS - 1 ? 'over all three' : 'so far'}.` } }); }
       await g.wait(0.7);
       for (const b of [...lines.children]) b.removeFromParent(); bar.dispose();
 
-      // ---- the worst of them, or nearly the worst if we have seen a lot of them already
+      // ---- the worst of them. Only between cuts that are nearly equally bad does it count who has been dinner already
       // real people first: nobody in the room will cheer for a house contestant
       const real = cutters.filter(q => !isHouse(q.p)), field = real.length ? real : cutters, best = field.filter(q => q.err < field[0]!.err + 0.05).sort((a, b) => a.p.spot - b.p.spot)[0]!;
-      // missing the whole cake is funny once. After that, somebody who hit it comes first, and nobody is dinner twice while others have not been
-      const wide2 = field.some(q => q !== best && q.err >= 5) ? field : cutters, hits = wide2.filter(q => q.err < LOST), pool = missed && hits.some(q => q !== best && q.err >= 5) ? hits : wide2, far = pool[pool.length - 1]!.err;
-      const bads = pool.filter(q => q !== best && q.err >= 5 && (q.err >= far * 0.5 || !q.eaten)), key = (q: Guest) => q.eaten * 100 + q.p.spot, m = Math.min(...bads.map(key)), shame = bads.filter(q => key(q) === m).sort((a, b) => b.err - a.err)[0];
-      if (shame) { if (shame.err >= LOST) missed = true; await reveal(shame, false); const again = serve(); again.scale.setScalar(0.01); g.play('pop'); g.during((_, t) => { again.scale.setScalar(clamp(t * 5, 0.01, 1)); return t > 0.3; }); }
+      const pool = field.some(q => q !== best && q.err >= 5) ? field : cutters, far = pool[pool.length - 1]!.err;
+      const bads = pool.filter(q => q !== best && q.err >= 5 && q.err >= far * 0.9), key = (q: Guest) => q.eaten * 100 + q.p.spot, m = Math.min(...bads.map(key)), shame = bads.filter(q => key(q) === m).sort((a, b) => b.err - a.err)[0];
+      if (shame) { await reveal(shame, false); const again = serve(); again.scale.setScalar(0.01); g.play('pop'); g.during((_, t) => { again.scale.setScalar(clamp(t * 5, 0.01, 1)); return t > 0.3; }); }
       await reveal(best, true);
 
       // ---- seconds: the dogs have some left over, and they know who to thank
@@ -389,8 +393,9 @@ const cake: Round = {
       d.shut.punch(-0.25); w.tag(win.u, win.p.name, { c: win.p.c, size: 1.5 }); g.fx(win.p, { m: 'FAIREST!', sub: 'You live on the dog now', f: '#ffc61a', v: [80, 40, 80, 40, 200], s: 'win', ms: 1800 }); g.hud.prompt(`Only ${win.total.toFixed(1)} out`, 'All three cakes together', true); g.hit(win.u, 3, win.p.c); w.bits.confetti(d.hx, 9, 1, 12, 130); g.play('win'); g.play('cheer'); for (const q of gs) if (q !== win && q.state === 'home') toss(q, 0, g.rng.range(3, 5));
       await g.wait(1.8);
     } else await g.wait(0.6);
-    const flops = row.filter(q => !tops.has(q.p) && q.low).sort((a, b) => (b.eaten ? 100 : 0) + b.low!.err - ((a.eaten ? 100 : 0) + a.low!.err)), flop = flops[0], marks = new Map(row.filter(q => q.total < LOST * ROUNDS).map(q => [q.p, q.total] as const));
-    g.finish({ order: order2, best: win.total < LOST * ROUNDS ? `Three cakes, only ${win.total.toFixed(1)} out` : 'Nobody touched a single cake', marks: marks.size ? { of: marks, less: true, say: v => `${v.toFixed(1)} percent out` } : undefined, worst: flop ? { p: flop.p, why: flop.eaten > 1 ? `Eaten ${['', '', 'twice', 'three times'][flop.eaten]} by hungry dogs` : flop.low!.why + (flop.eaten && flop.low!.err >= LOST ? ', then got eaten' : '') } : undefined });
+    // the largest total is the worst, just as the phones have been saying. Somebody who never cut at all was in the kitchen
+    const flops = row.filter(q => !tops.has(q.p) && q.low).sort((a, b) => b.total - a.total || b.low!.err - a.low!.err), flop = flops[0], marks = new Map(row.filter(q => q.total < LOST * ROUNDS).map(q => [q.p, q.total] as const));
+    g.finish({ order: order2, best: win.total < LOST * ROUNDS ? `Three cakes, only ${win.total.toFixed(1)} out` : 'Nobody touched a single cake', marks: marks.size ? { of: marks, less: true, say: v => `${v.toFixed(1)} percent out` } : undefined, worst: flop ? { p: flop.p, why: flop.eaten > 1 ? `Eaten ${['', '', 'twice', 'three times'][flop.eaten]} by hungry dogs` : flop.low!.why + (flop.eaten && flop.low!.err >= LOST ? ' and got eaten' : '') } : undefined });
   },
 };
 export default cake;

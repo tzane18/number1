@@ -14,6 +14,8 @@ export interface SayOpts {
 /** The commentary box. Picks a fresh variant, shows the subtitle, plays the recording. */
 export class Talk {
   private bags = new Map<string, Bag<Line>>();
+  /** what has already been said about whom: the same words for the same person twice in an evening sound like a machine */
+  private told = new WeakMap<Player, Set<string>>();
   private until = 0;
   /** who was named last, and when */
   private named: Player | null = null; private namedAt = -99;
@@ -56,6 +58,9 @@ export class Talk {
     const ok = all.filter(l => (!l.t.includes('{p}') || o.p) && (!l.t.includes('{q}') || o.q)); if (!ok.length) return null;
     const bk = key + (o.p ? 'p' : '') + (o.q ? 'q' : '');
     let bag = this.bags.get(bk); if (!bag) this.bags.set(bk, (bag = new Bag(ok, this.rng)));
-    return bag.next();
+    let l = bag.next(); if (!o.p) return l;
+    const old = this.told.get(o.p) ?? new Set<string>(); this.told.set(o.p, old);
+    for (let i = 1; i < ok.length && old.has(l.t); i++) l = bag.next();
+    old.add(l.t); return l;
   }
 }

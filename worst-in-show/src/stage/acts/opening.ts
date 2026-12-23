@@ -96,7 +96,7 @@ function build(g: Game, v: Venue, champ: Player | undefined) {
   const land = (q: Rider) => { q.st = 2; q.u.punch(-0.3); q.u.mood = r.pick(['dizzy', 'flail', 'dizzy', 'sad'] as const); w.bits.burst('puff', q.u.x, q.to.y + 0.3, q.u.z + 0.3, busy ? 3 : 6, { colours: street.dust, speed: 3 }); g.play(r.chance(0.3) ? 'boing' : 'thud', { vol: busy ? 0.4 : 0.7, rate: r.range(0.8, 1.3), pan: q.u.x / 14 }); w.shake(busy ? 0.03 : 0.08); };
   const throwOut = () => {
     for (const q of riders) { q.st = 1; q.t = 0; q.wait = q.to.row * 0.2 + r.range(0, 0.22); q.dur = r.range(0.68, 0.95) * (moon ? 1.25 : 1); q.arc = r.range(1.6, 3.4) * (moon ? 1.5 : 1); }
-    g.play('gasp'); g.fx(riders.map(q => q.p), { m: 'OUT!', v: [70, 40, 110], ms: 800, s: 'hurt' }); for (const q of riders.slice(0, 6)) if (q.p.voice) { g.sound.noise(q.p.voice, { vol: 0.5 }); break; }
+    g.play('gasp'); g.fx(riders.map(q => q.p), { m: 'WHEE!', v: [70, 40, 110], ms: 800, s: 'hurt' }); for (const q of riders.slice(0, 6)) if (q.p.voice) { g.sound.noise(q.p.voice, { vol: 0.5 }); break; }
   };
 
   const step = (dt: number) => {
@@ -157,7 +157,7 @@ function build(g: Game, v: Venue, champ: Player | undefined) {
     const lines = r.chance(0.5); g.later(0.8, () => { if (lines) void g.say('op.goose').catch(() => {}); }); g.later(0.95, () => { if (M.leave !== 'stay') { g.play('horn', { rate: 1.3, vol: 0.6 }); g.play(engine, { vol: 0.7 }); } });
     await g.loop((_, k) => k > 3 || riders.every(q => q.st >= 2)); await g.wait(0.1);
     // ---- the sign, and the head it was made for
-    g.play('whoosh', { rate: 0.7 }); by = top + 11; bv = -9; cs = 0; sign = 1;
+    /* the card with the code would cover the last letter */ g.hud.showJoin(false); g.play('whoosh', { rate: 0.7 }); by = top + 11; bv = -9; cs = 0; sign = 1;
     if (twice) { await g.loop((_, k) => k > 2 || by <= top + 0.55 * S || hits > 0); if (!hits) { sign = 2; g.play('creak'); await g.wait(0.55); sign = 1; } }
     await g.loop((_, k) => k > 2 || hits > 0); await g.wait(0.35); void g.say('op.sign', { p: victim, now: true }).catch(() => {}); g.play('laugh', { vol: 0.8 });
     if (cu && star) await parade(star, cu); else { await g.wait(1.45); void g.say('op.' + v.i, { queue: true }).catch(() => {}); await g.wait(0.8); }

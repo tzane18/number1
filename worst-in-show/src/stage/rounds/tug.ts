@@ -382,7 +382,7 @@ const tug: Round = {
     if (vt.p) g.spot(vt.p, vt.p.name, 3); g.later(0.45, () => g.play('clap')); await g.wait(1.5); w.bits.confetti(cx, 9, 2, 10); g.play('cheer', { vol: 0.7 }); await g.wait(1.3);
     const of = new Map<Player, number>(); for (const p of g.people) { const s = stat.get(p)!; if (s.offs >= 6 && s.off / s.offs < 330) of.set(p, Math.round(s.off / s.offs) / 1000); }
     if (ED === 'trousers') Y.line.fresh(Math.min(pull, 2)); // the replay shows people pulling, so they need something to pull
-    g.finish({ order, best: asCap ? `${ED === 'whisper' ? 'Never made a sound' : 'Shouted'}, and relatives actually obeyed` : ss.hit ? `In time with the team ${ss.hit} times out of ${ss.chance}` : 'Leaned on a rope, magnificently', worst: clown ? { p: clown, why: sad } : undefined, marks: of.size ? { of, less: true, say: n => `${n.toFixed(3)} seconds out` } : undefined });
+    g.finish({ order, team: !house && order[0]!.length > 1 ? `The ${champs.name}` : undefined, best: asCap ? `${ED === 'whisper' ? 'Never made a sound' : 'Shouted'}, and relatives actually obeyed` : ss.hit ? `In time with the team ${ss.hit} times out of ${ss.chance}` : 'Leaned on a rope, magnificently', worst: clown ? { p: clown, why: sad } : undefined, marks: of.size ? { of, less: true, say: n => `${n.toFixed(3)} seconds out` } : undefined });
   },
 };
 /** how far back the camera has to stand to see both ends of the rope */

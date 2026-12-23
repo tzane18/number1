@@ -208,7 +208,7 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
     const edge = q.find(z => z.oops === 'edge');
     g.play('crack', { vol: 0.5, rate: 1.5 }); g.play('ding', { vol: 0.35, rate: 1.6 }); w.punch(1); R.flash(k * 3); R.flash(k * 3 + 2); R.flash(k * 3 + 5); for (const z of q) { g.fx(z.p, { f: '#ffffff', m: 'CLICK!', v: [90], ms: 700 }); z.p.spot++; }
     strikeModels(); frame = cover(q); const f0 = frame; g.later(0.08, () => { for (const z of q) if (z.state === 'pose' && z.p.extra !== 'walk') z.u.mood = 'freeze'; });
-    await g.wait(k === G - 1 ? 0.95 : 0.8);
+    await g.wait(G > 6 ? 0.95 : 1.4);
     f0.animate([{}, { transform: 'translateY(-115%) rotate(-9deg)' }], { duration: 230 / g.clock.speed, fill: 'forwards', easing: 'ease-in' }); g.later(0.3, () => f0.remove()); g.play('paper', { vol: 0.5 }); g.play(k % 2 ? 'clap' : 'cheer', { vol: 0.5 });
     for (const z of q) { const v = z.u; z.state = 'dance'; v.spin = 0; v.y = RUN.y; v.mood = 'dance'; v.punch(-0.25); g.up(z.p, { ...roses, sub: 'you were wonderful' }); }
     if (edge) { quiet(plunge(g, edge, R)); quiet(g.say('mk.oops', { now: true })); }

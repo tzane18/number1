@@ -43,6 +43,18 @@ Later eight simulated relatives watched the record of a whole evening, each from
 * **Found:** Names were hard to tell apart in a crowd. **Now:** Every name tag has the colour of its owner.
 * **Found:** Sixteen seconds between two shows, and no way to stop the clock. **Now:** Half a minute, and pause works.
 
+Then five of them watched a second evening: ten people, two whole shows and the beginning of a third without a break. They gave it 7.6 out of 10 for fun and 7.2 for "another show right now". A producer checked every complaint against the code and threw out what came from the robots. What was left, and what became of it:
+
+* **Found:** The final promises one more leap, and whoever fell in at the wrong moment did not get it. **Now:** The custard hands everybody back until they have had a leap of their own.
+* **Found:** The dogs ate somebody who had cut quite well, because the show was sharing out the attention. **Now:** Only the really bad cuts are eaten, and attention only decides between those.
+* **Found:** The TV asked for the toilet while the phones asked for the museum. **Now:** One question at a time, the same one everywhere, with a picture for those who cannot read.
+* **Found:** Ten people and three parcels is a lot of standing about. **Now:** Five parcels, and whoever has waited longest may snatch first.
+* **Found:** A guessing game with only names on its buttons shuts out everybody who cannot read. **Now:** The drawings appear when a good part of the points has gone.
+* **Found:** The same certificate and the same announcement for the same person twice in one evening. **Now:** Both remember.
+* **Found:** Whoever came last was never called to the stage. **Now:** They always are.
+* **Found:** A team that won was called a tie. **Now:** The Turnips win as the Turnips.
+* **Found:** When an old event came back with a new rule, only the title card said so. **Now:** Dot says it too.
+
 
 ## Phone as controller comedy games
 

@@ -53,18 +53,18 @@ async function outcome(g: Game, p: Player, u: Puppet, won: boolean, tally: strin
 /** The host may skip the celebration, but the judgement stands. */
 const decided = (e: unknown) => { if (!(e instanceof Skip)) throw e; };
 
-/** Ten seconds to plead out loud while the room votes. Resolves true when the result must be turned upside down. */
-export async function trial(g: Game, p: Player): Promise<boolean> {
+/** Ten seconds to plead out loud while the room votes. `what` says what happened. Resolves true when the result must be turned upside down. */
+export async function trial(g: Game, p: Player, what: string): Promise<boolean> {
   const w = g.world, jury = g.all.filter(q => q !== p && !q.bot?.npc && (q.bot || q.on) && !q.late), [u] = await court(g, [p]) as [Puppet];
-  g.pads({ k: 'pick', ask: `Did it count? Listen to ${p.name}`, cols: 1, opts: [{ t: 'It counted', c: '#23994a' }, { t: 'It did NOT count', c: '#d8392f' }], change: true, end: g.ms + 13500 }, jury);
+  g.pads({ k: 'pick', ask: `Did it count? Listen to ${p.name}`, cols: 1, opts: [{ t: 'It counted', c: '#23994a', e: '👍' }, { t: 'It did NOT count', c: '#d8392f', e: '👎' }], change: true, end: g.ms + 13500 }, jury);
   g.rest('SPEAK!', [p], 'Out loud. Convince the room!'); g.fx(p, { m: 'SPEAK!', sub: 'Convince the room!', v: [200, 60, 200], ms: 1500 });
-  g.hud.prompt('Did it count?', `${p.name} has ten seconds to convince you`);
+  g.hud.prompt('Did it count?', `${what}. ${p.name} says no!`);
   let k = 0; g.during((dt, t) => { k -= dt; if (k < 0) { k = g.rng.range(0.35, 0.9); u.punch(0.22); u.jolt(g.rng.range(-0.3, 0.3)); u.mood = g.rng.pick(['flail', 'brace', 'cheer', 'sad'] as const); u.face = g.rng.chance(0.3) ? -1 : 1; g.play('squeak', { vol: 0.35, rate: g.rng.range(0.7, 1.4) }); } u.x = -4.4 + Math.sin(t * 3.1) * 0.5; });
   void g.say('objection.plead', { now: true }).catch(() => {});
   await Promise.all([g.gather({ secs: 13, who: jury, done: q => q.choice >= 0 }), g.wait(8)]);
   await g.wait(0.35); const no = jury.filter(q => q.choice === 1).length, yes = jury.filter(q => q.choice === 0).length, won = no > yes;
   g.rest('The judge has decided', g.all); g.hud.prompt(null); w.look({ x: 2.4, y: 4.4, z: 12.5, lx: 2.6, ly: 4, lz: 0 }, 1.4); await g.hush(1.7);
-  await outcome(g, p, u, won, won ? `${no} to ${yes}: it did not count` : `${yes} to ${no}: it counted`).catch(decided); return won;
+  await outcome(g, p, u, won, won ? `${no} to ${yes}! Last is first and first is last` : `${yes} to ${no}: it counted`).catch(decided); return won;
 }
 
 const FIVE = 5000;

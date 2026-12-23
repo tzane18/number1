@@ -14,7 +14,7 @@ const { all, pieces, voiceKey } = await load(`
   import { LINES, pieces, voiceKey } from ${JSON.stringify(join(root, 'src/content/lines/index.ts'))};
   ${rounds.map((f, i) => `import r${i} from ${JSON.stringify(join(root, 'src/stage/rounds', f))};`).join('\n')}
   ${acts.map((f, i) => `import * as a${i} from ${JSON.stringify(join(root, 'src/stage/acts', f))};`).join('\n')}
-  export const all = [['show', LINES], ${acts.map((_, i) => `...Object.entries(a${i}).filter(([k]) => /Lines$/.test(k)).map(([, v]) => ['show', v])`).join(', ')}, ${rounds.map((f, i) => `[r${i}.id, { ...(r${i}.lines ?? {}), [r${i}.id + '.how']: [{ w: 'D', t: r${i}.how }] }]`).join(', ')}];
+  export const all = [['show', LINES], ${acts.map((_, i) => `...Object.entries(a${i}).filter(([k]) => /Lines$/.test(k)).map(([, v]) => ['show', v])`).join(', ')}, ${rounds.map((f, i) => `[r${i}.id, { ...(r${i}.lines ?? {}), [r${i}.id + '.how']: [{ w: 'D', t: r${i}.how }], ...Object.fromEntries((r${i}.editions ?? []).map(e => [r${i}.id + '.ed.' + e.id, [{ w: 'D', t: e.note }]])) }]`).join(', ')}];
   export { pieces, voiceKey };`);
 
 const seen = new Map(), bad = []; let lines = 0, words = 0;

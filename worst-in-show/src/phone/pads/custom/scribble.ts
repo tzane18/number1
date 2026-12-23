@@ -4,34 +4,40 @@ import { h, press, SVG } from '../../dom';
 import { still } from '../../mini';
 import { frames, type Make } from '../types';
 
-/** The gallery wall on a phone: every work on offer fits on the screen at once, whatever the phone. Two taps: one for the museum, one for the toilet. */
-interface Wall extends CustomPad { opts: { t: string; d: Doodle }[] }
+/** The gallery wall on a phone: every work on offer fits on the screen at once, whatever the phone. One tap for the museum, and when the TV says so one for the toilet. */
+interface Wall extends CustomPad { opts: { t: string; d: Doodle }[]; /** 0 the museum, 1 the toilet */ step: 0 | 1 }
 const GOLD = '#ffc61a', PINK = '#f56fae';
+/** for people who cannot read yet: a gold frame and a toilet */
+const svg = (s: string) => `<svg viewBox="0 0 48 48" width="100%" height="100%" fill="none" stroke="#1d1a26" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${s}</svg>`;
+const FRAME = svg('<rect x="4" y="6" width="40" height="36" rx="3" fill="#e0a52e"/><rect x="11" y="13" width="26" height="22" fill="#fffdf6"/><path d="M12 33l8-10 6 7 4-4 6 7" fill="#4f8a4c"/><circle cx="30" cy="19" r="2.5" fill="#e5342b"/>');
+const TOILET = svg('<rect x="8" y="4" width="13" height="20" rx="3" fill="#fffdf6"/><path d="M12 9h4"/><path d="M15 32l-2 12h18l-2-9" fill="#fffdf6"/><path d="M9 24h33c0 8-7 13-15 13S11 33 9 24z" fill="#fffdf6"/><path d="M19 24h22" stroke="#4aa8d8" stroke-width="4"/>');
 
 const wall: Make<Wall> = (pad, ctx) => {
-  const n = pad.opts.length, cols = n <= 2 ? 1 : 2; let mus = -1, loo = -1;
-  const ask = h('div.mid', { style: 'min-height:2.3em;display:flex;align-items:center;justify-content:center;border-radius:16px;padding:6px 12px;color:#1d1a26;font-size:clamp(22px,6.4vw,34px);line-height:1.1;text-align:center;transition:background .15s' });
+  const n = pad.opts.length, cols = n <= 2 ? 1 : 2; let mus = -1, loo = -1, step = pad.step ?? 0, turned = 0;
+  const ask = h('div.mid', { style: 'min-height:2.3em;display:flex;align-items:center;justify-content:center;gap:10px;border-radius:16px;padding:6px 12px;color:#1d1a26;font-size:clamp(22px,6.4vw,34px);line-height:1.1;text-align:center;transition:background .15s' }), icon = h('i', { style: 'flex:none;width:1.75em;height:1.75em' }), words = h('span'); ask.append(icon, words);
   const cards = pad.opts.map((o, i) => {
     const c = still(o.d, 340); c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain';
     const stamp = h('b', { style: 'position:absolute;left:50%;top:50%;padding:3px 12px 5px;border-radius:10px;border:4px solid #1d1a26;color:#1d1a26;font-size:clamp(18px,5.6vw,30px);transform:translate(-50%,-50%) rotate(-9deg);display:none;white-space:nowrap' });
     const b = h<HTMLButtonElement>('button.card.opt', { style: 'min-height:0;height:100%;padding:8px 8px 7px;gap:3px;border:5px solid #e0a52e;justify-content:stretch' }, h('div', { style: 'position:relative;flex:1;min-height:0;width:100%' }, c, stamp), h('span', { style: 'flex:none;font-size:clamp(15px,4.2vw,24px);line-height:1.05;text-wrap:balance' }, o.t));
     press(b, () => {
-      // tap a stamped one to take the stamp off again
-      if (i === mus) mus = -1; else if (i === loo) loo = -1; else if (mus < 0) mus = i; else loo = i;
-      ctx.play('pop'); ctx.buzz(15); show(); ctx.send({ i: mus, x: loo, t: ctx.now() });
+      // the question has only just changed: that finger was still answering the last one
+      if (performance.now() - turned < 400) return; if (step && i === mus) { ctx.play('no'); return; }
+      // tap a stamped one to take the stamp off again, or another one to move it
+      if (step) loo = i === loo ? -1 : i; else mus = i === mus ? -1 : i;
+      ctx.play('pop'); ctx.buzz(15); show(); ctx.send(step ? { x: loo, t: ctx.now() } : { i: mus, t: ctx.now() });
     });
     return { b, stamp };
   });
   const show = () => {
-    ask.textContent = mus < 0 ? 'Tap the one for the MUSEUM' : loo < 0 ? 'Now one for above the TOILET' : 'Thank you. Look up!';
-    ask.style.background = mus < 0 ? GOLD : loo < 0 ? PINK : '#fffdf6';
+    words.textContent = step ? (loo < 0 ? 'Now one for above the TOILET' : 'Thank you. Look up!') : mus < 0 ? 'Tap the one for the MUSEUM' : 'Museum: chosen!';
+    icon.innerHTML = step ? TOILET : FRAME; ask.style.background = step ? PINK : GOLD;
     cards.forEach(({ b, stamp }, k) => { const m = k === mus, l = k === loo; stamp.style.display = m || l ? '' : 'none'; stamp.textContent = m ? 'MUSEUM' : 'TOILET'; stamp.style.background = m ? GOLD : PINK; b.style.borderColor = m ? GOLD : l ? PINK : '#e0a52e'; b.classList.toggle('on', m || l); });
   };
   const grid = h('div.grid', { style: `flex:1;min-height:0;grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:9px` }, ...cards.map(c => c.b));
   const fit = () => { if (!el.isConnected) return; const wide = el.clientWidth > el.clientHeight * 1.15; grid.style.gridTemplateColumns = `repeat(${wide ? Math.ceil(n / (n > 3 ? 2 : 1)) : cols},minmax(0,1fr))`; };
   const el = h('div.pad.pick', { style: 'overflow:hidden;gap:9px;justify-content:stretch' }, ask, grid);
   show(); requestAnimationFrame(fit); addEventListener('resize', fit);
-  return { el, close() { removeEventListener('resize', fit); } };
+  return { el, update(u) { if (u.step === 1 && !step) { step = 1; turned = performance.now(); ctx.play('chime'); ctx.buzz([40, 40, 40]); show(); } }, close() { removeEventListener('resize', fit); } };
 };
 
 /** The return visits: the same pen and the same scribble, with one thing gone wrong. */

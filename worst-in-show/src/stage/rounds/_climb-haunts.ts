@@ -4,7 +4,7 @@ import { clamp, damp, lerp, smooth, type Rng } from '../../shared/rng';
 import { cutShape, disc, paint, rope, slab } from '../world/kit';
 import type { World } from '../world/world';
 import { bake } from './_climb-set';
-import { D, levelY, top, type Climber, type Ctx, type Plat } from './_climb-core';
+import { card, D, levelY, top, type Climber, type Ctx, type Plat } from './_climb-core';
 
 /**
  * Tonight comes back to haunt them. Every event that was played this evening has left one thing on the tower,
@@ -35,7 +35,7 @@ export function haunt(c: Ctx, w: World, r: Rng, played: string[], slots: { on: P
     // ---- she is only resting her eyes
     grandma: () => { const s = slot(); if (!s) return null; const u = w.extra(GRANNY, '#f56fae'), slip = w.prop(SLIPPER, 0.9, 0, -30, 1.7, { still: true }); u.scale = 1.35; u.place(s.x, s.on.y, -0.75); u.mood = 'sit'; u.flashColour.set('#5a4a8a'); let noise = 0, awake = 0, seen = new Map<Climber, string>(), fly: { t: number; f: Climber } | null = null, zed = 0;
       return { id: 'grandma', tick: dt => { u.visible = !drowned(s.on); if (!u.visible) { slip.mesh.visible = false; return; } noise = Math.max(0, noise - dt * 0.7); awake -= dt; u.y = s.on.y; u.flash = awake > 0 ? 0 : 0.35; u.mood = awake > 0 ? 'flail' : 'sit'; u.spin = awake > 0 ? 0 : Math.sin(g.now * 1.6) * 0.07; zed -= dt; if (zed < 0 && awake <= 0) { zed = 0.9; w.bits.burst('zed', s.x + 0.6, s.on.y + 3, -0.3, 1, { up: 1.6, speed: 0.4, gravity: -0.4, size: 0.5, colours: ['#6a5cb8'] }); }
-        for (const f of c.fs) { const was = seen.get(f); seen.set(f, f.st); if (!c.on() || awake > 0 || was === f.st || Math.abs(f.y - s.on.y) > D.STEP * 1.6 || Math.abs(f.x - s.x) > 6.5) continue; if (f.st === 'air') { noise++; if (noise > 3.2) { awake = 2; noise = 0; fly = { t: 0, f }; g.play('growl', { vol: 0.8 }); g.play('gasp', { vol: 0.4 }); w.tag(u, 'WHO IS JUMPING?', { c: '#f56fae', secs: 1.6, size: 1.2 }); } } }
+        for (const f of c.fs) { const was = seen.get(f); seen.set(f, f.st); if (!c.on() || awake > 0 || was === f.st || Math.abs(f.y - s.on.y) > D.STEP * 1.6 || Math.abs(f.x - s.x) > 6.5) continue; if (f.st === 'air') { noise++; if (noise > 3.2) { awake = 2; noise = 0; fly = { t: 0, f }; g.play('growl', { vol: 0.8 }); g.play('gasp', { vol: 0.4 }); card(w, u, 'WHO IS JUMPING?', 1.6); } } }
         slip.mesh.visible = !!fly; if (fly) { fly.t += dt / 0.7; const k = clamp(fly.t), f = fly.f; slip.mesh.position.set(lerp(s.x, f.x, k), lerp(s.on.y + 2, f.y + 0.8, k) + Math.sin(k * Math.PI) * 1.5, 1.7); slip.mesh.rotation.z += dt * 16; if (k >= 1) { fly = null; f.safe = Math.min(f.safe, c.clock()); if (c.knock(f, { vx: Math.sign(f.x - s.x || 1) * 5, vy: 8, drop: 0, how: 2.9, why: 'Woke Grandma. Got the slipper', word: 'SLAP!', sub: 'You woke Grandma' })) { g.play('splat', { rate: 1.4 }); g.play('laugh', { vol: 0.4 }); } } } } }; },
     // ---- a chair, at last. First come, first served
     chairs: () => { const s = slot(); if (!s) return null; const o = new THREE.Group(); for (const [a, b, d, x, y, z, k] of [[1.5, 0.24, 1.2, 0, 1, 0, '#f5b52e'], [1.5, 1.6, 0.2, 0, 1.2, -0.6, '#d9931f'], [0.18, 1, 0.18, -0.6, 0, 0.45, '#8a5a34'], [0.18, 1, 0.18, 0.6, 0, 0.45, '#8a5a34']] as const) { const m = slab(a, b, d, k, { raw: true }); m.position.set(x, y, z); o.add(m); } put(bake(o)); ring(o, s.on, s.x, 0, -0.4); let who: Climber | null = null, t = 0;

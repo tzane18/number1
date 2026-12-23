@@ -103,11 +103,11 @@ export class Hud {
     // with a third line underneath there is no room for a name in two lines
     const big = this.curtain.querySelector<HTMLElement>('.titlecard h2'); if (big && o.twist) for (let s = name.length > 14 ? 165 : 230; s > 90 && big.offsetHeight > parseFloat(getComputedStyle(big).fontSize) * 1.3; s -= 9) big.style.fontSize = `calc(${s}*var(--u))`;
   }
-  /** A rose or a tomato from the sofa, onto one of the cards in this box. `x` from -1 to 1 aims at the left or the right. Tomatoes land beside the face, never on it. */
+  /** A rose or a tomato from the sofa, onto one of the cards in this box. `x` from -1 to 1 aims at the left or the right. Tomatoes land beside the face, never on it, and nothing covers the name or the reason underneath. */
   toss(box: HTMLElement, what: 'rose' | 'tomato', x: number, hit: () => void) {
     const l = [...box.children].filter((c): c is HTMLElement => c instanceof HTMLElement && !c.classList.contains('fired')); if (!l.length || box.querySelectorAll('.toss').length > 14) return;
     const c = l[l.length > 1 ? (Math.abs(x) < 0.2 ? Math.floor(Math.random() * l.length) : x < 0 ? 0 : l.length - 1) : 0]!, red = what === 'tomato', turn = (Math.random() - 0.5) * 70;
-    const el = h('div.toss', { html: red ? TOMATO : ROSE, style: `left:${red ? (Math.random() < 0.5 ? 8 : 78) + Math.random() * 14 : 10 + Math.random() * 78}%;top:${(red ? 8 : 16) + Math.random() * 46}%;--x:${((Math.random() - 0.5) * 46).toFixed(0)}vw;--r:${turn.toFixed(0)}deg` }); c.append(el);
+    const el = h('div.toss', { html: red ? TOMATO : ROSE, style: `left:${(Math.random() < 0.5 ? 5 : 81) + Math.random() * 14}%;top:${(red ? 8 : 14) + Math.random() * 30}%;--x:${((Math.random() - 0.5) * 46).toFixed(0)}vw;--r:${turn.toFixed(0)}deg` }); c.append(el);
     setTimeout(() => { if (!el.isConnected) return; hit(); el.classList.add('hit'); if (red) el.innerHTML = SPLAT; c.animate([{ transform: 'none' }, { transform: `rotate(${(Math.random() - 0.5) * 3}deg) translateY(1%)` }, { transform: 'none' }], { duration: 160 }); setTimeout(() => el.remove(), 2600); }, 430);
   }
   untitle() { this.curtain.querySelector('.titlecard')?.remove(); }
@@ -119,13 +119,15 @@ export class Hud {
     const was = [...all].sort((a, b) => old.get(b)! - old.get(a)! || a.slot - b.slot);
     const many = list.length > 12, shown = many ? list.slice(0, 10) : list, cols = shown.length > 6 ? 2 : 1, per = Math.ceil(shown.length / cols);
     const H = Math.min(116, Math.floor(720 / per) - 12), box = h('div.rows', { style: `grid-template-rows:repeat(${per}, ${this.px(H)});--h:${this.px(H)};--w:${this.px(cols === 2 ? 905 : 1040)};--f:${this.px(Math.min(58, H * 0.6))}` });
-    const row = (p: Player) => { const el = h('div.card.row', { style: `--c:${p.c}` }, h('span.r', null, ''), h('span.pic', null, pic(p.look ?? p.d, 140)), h('span.n', p.name.length > 10 ? { style: `font-size:${Math.max(0.72, 10.5 / p.name.length)}em` } : null, p.name, ...Array.from({ length: Math.min(4, p.medals.best) }, () => h('i.medal')), ...Array.from({ length: Math.min(4, p.medals.worst) }, () => h('i.medal.w'))), h('span.g', null, p.gain > 0 ? '+' + p.gain.toLocaleString() : ''), h('span.s', null, old.get(p)!.toLocaleString())); return el; };
+    const row = (p: Player) => { const el = h('div.card.row', { style: `--c:${p.c}` }, h('span.r', null, ''), h('span.pic', null, pic(p.look ?? p.d, 140)), h('span.n', null, p.name, ...Array.from({ length: Math.min(4, p.medals.best) }, () => h('i.medal')), ...Array.from({ length: Math.min(4, p.medals.worst) }, () => h('i.medal.w'))), h('span.g', null, p.gain > 0 ? '+' + p.gain.toLocaleString() : ''), h('span.s', null, old.get(p)!.toLocaleString())); return el; };
     const rows = new Map(shown.map(p => [p, row(p)]));
     const place = (order: Player[], rank: Player[]) => { order.forEach(p => box.append(rows.get(p)!)); for (const p of order) { const el = rows.get(p)!, r = rank.indexOf(p) + 1; el.firstElementChild!.textContent = String(r); el.classList.toggle('first', r === 1); } };
     place(shown.slice().sort((a, b) => was.indexOf(a) - was.indexOf(b)), was);
     const wrap = h('div.board', null, h('h3.show', null, o.title ?? 'The Standings', o.sub ? h('small', null, o.sub) : null), box);
     if (many) { const up = [...all].sort((a, b) => (was.indexOf(b) - list.indexOf(b)) - (was.indexOf(a) - list.indexOf(a)))[0]!, n = was.indexOf(up) - list.indexOf(up); wrap.append(h('div.card.toast', { style: `--c:${up.c};animation:none` }, n > 0 ? `Biggest climber: ${up.name}, up ${n} to ${list.indexOf(up) + 1}` : 'Your own place is on your phone')); }
     this.root.append(wrap);
+    // the end of a name is often what tells two people apart, so a long one gets smaller instead of losing its tail
+    for (const el of rows.values()) { const n = el.children[2] as HTMLElement; for (let k = 0.95; n.scrollWidth > n.clientWidth && k > 0.55; k -= 0.05) n.style.fontSize = k.toFixed(2) + 'em'; }
     try {
       await this.clock.wait(0.7);
       let steps = 0;

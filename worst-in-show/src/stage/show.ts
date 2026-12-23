@@ -75,7 +75,7 @@ export class Show {
     hud.onTick = n => { sound.play(n % 2 ? 'tick' : 'tock', { vol: 0.7 }); };
     this.shows = opt.venue ?? 0;
     // the rule is also spoken, for those who cannot read yet and those whose glasses are on the other table
-    for (const r of [...ROUNDS, FINALE]) { if (r.lines) addLines(r.lines); addLines({ [r.id + '.how']: [{ w: 'D', t: r.how }] }); }
+    for (const r of [...ROUNDS, FINALE]) { if (r.lines) addLines(r.lines); addLines({ [r.id + '.how']: [{ w: 'D', t: r.how }] }); for (const e of r.editions ?? []) addLines({ [`${r.id}.ed.${e.id}`]: [{ w: 'D', t: e.note }] }); }
     for (const l of [ceremonyLines, lobbyLines, openingLines]) addLines(l);
     this.net = new Net({
       ready: (code, here, save) => this.onReady(code, here, save), join: j => { const p = this.bySlot(j.slot); if (p) this.back(p); }, leave: s => this.onLeave(s),
@@ -332,6 +332,8 @@ export class Show {
     this.at = 0; this.prog = []; this.keep();
   }
   /** The phones learn the final score when the TV says it, and not a moment before. */
+  /** new rules of old events that Dot has already read out */
+  private heard = new Set<string>();
   private told = true; private said = new Map<Player, Me>();
   private tell = () => { if (this.told) return; this.told = true; for (const p of this.players) this.sendMe(p); };
   /** who has already chosen an event in this show, and who won the last one: the next choice goes to somebody else */
@@ -369,8 +371,8 @@ export class Show {
       this.hud.title(ed?.name ?? r.name, r.how, no, { twist: ed?.note, record: rec ? `Record tonight: ${rec.name}, ${rec.say}` : undefined }); this.sound.play('stamp'); g.rest(r.how, g.players, r.name); if (ed) this.sound.play('gasp', { delay: 1 });
       const shown = this.clock.now; await r.set?.(g);
       // the first time an event is on, Dot also says the rule, and the card stays up until that is done
-      const novel = !ed && !this.visits[r.id], rule = this.talk.say(ed ? 'edition' : r.id + '.title', { now: true }).then(() => (novel ? this.talk.say(r.id + '.how') : undefined)).catch(() => {}); void rule.then(() => { const z = g.players.find(p => p.extra === 'walk' && !this.noted.has(p)); if (z) { this.noted.add(z); return this.talk.say('house.sleep', { p: z }); } }).catch(() => {});
-      await this.clock.wait(Math.max(0.6, (ed ? 4 : 3.4) - (this.clock.now - shown))); if (novel) await Promise.race([rule, this.clock.wait(4)]); this.hud.showJoin(false);
+      const novel = !ed && !this.visits[r.id], fresh = !!ed && !this.heard.has(r.id + ed.id), rule = this.talk.say(ed ? 'edition' : r.id + '.title', { now: true }).then(() => (novel ? this.talk.say(r.id + '.how') : fresh ? this.talk.say(`${r.id}.ed.${ed.id}`) : undefined)).catch(() => {}); if (ed) this.heard.add(r.id + ed.id); void rule.then(() => { const z = g.players.find(p => p.extra === 'walk' && !this.noted.has(p)); if (z) { this.noted.add(z); return this.talk.say('house.sleep', { p: z }); } }).catch(() => {});
+      await this.clock.wait(Math.max(0.6, (ed ? 4 : 3.4) - (this.clock.now - shown))); if (novel || fresh) await Promise.race([rule, this.clock.wait(4)]); this.hud.showJoin(false);
       // the event begins while the curtain is still moving: most of them put their people on the stage first, and nobody should see them pop up
       void this.hud.open().catch(() => {}); await r.play(g);
       this.clock.abort(true); this.world.flushMoments(); this.world.slow = 1;
@@ -388,12 +390,12 @@ export class Show {
     let sulk: Player | null = null; const moan = !final && !this.quick && !this.single && !this.objected && this.at >= 1 && f.order.length > 1;
     await this.part(r.id + ' verdict', async () => { sulk = await this.verdict(f, moan ? this.sulkers(f) : [], staff, news); });
     if (sulk) {
-      this.objected = true; let won = false; const two = this.people.length < 5; await this.part('objection', async () => { won = two ? await duel(g, sulk!, f.order[0]![0]!) : await trial(g, sulk!); });
+      this.objected = true; let won = false; const two = this.people.length < 5; await this.part('objection', async () => { won = two ? await duel(g, sulk!, f.order[0]![0]!) : await trial(g, sulk!, `${f.order[0]!.length > 2 ? f.team ?? plural(f.order[0]!.length, 'person', 'people') : list(f.order[0]!.map(p => p.name))} won ${ed?.name ?? r.name}`); });
       this.clock.abort(true); g.onInput = null; this.world.canvas.style.transform = ''; this.hud.prompt(null); this.hud.timer(null); this.sound.dip(1, 0.3);
       if (won && !this.quitting) {
         for (const u of undo) { u.p.gain = u.gain; u.p.score = before.get(u.p) ?? 0; u.p.prizes.length = u.prizes; u.p.wear = u.wear; redress(u.p); }
         // two people settle it between the two of them. A whole jury turns the paper round for everybody
-        const was = f.order[0]![0]!, me: Player = sulk, order = two ? f.order.map(q => q.map(p => (p === me ? was : p === was ? me : p))) : [[me], ...[...f.order].reverse().map(q => q.filter(p => p !== me)).filter(q => q.length)], over: Finish = { ...f, order, best: 'Won it on appeal', worst: { p: was, why: 'Had already won. Then this happened' } }; this.darling = order[0] ?? [];
+        const was = f.order[0]![0]!, me: Player = sulk, order = two ? f.order.map(q => q.map(p => (p === me ? was : p === was ? me : p))) : [[me], ...[...f.order].reverse().map(q => q.filter(p => p !== me)).filter(q => q.length)], over: Finish = { ...f, team: undefined, order, best: 'Won it on appeal', worst: { p: was, why: 'Had already won. Then this happened' } }; this.darling = order[0] ?? [];
         this.points(over, final); this.keep(); await this.part(r.id + ' verdict again', async () => { await this.verdict(over, [], null, {}, true); });
       }
     }
@@ -419,7 +421,7 @@ export class Show {
     // the reasons were written for whoever really came first and last, so they only stand if that was a person
     const staff = first.every(isHouse) ? first[0]! : null, last = order[order.length - 1]![0]!, sad = f.worst && !isHouse(f.worst.p) && !(order.length > 1 && order[0]!.includes(f.worst.p)) ? f.worst : undefined;
     const worst = f.worst ? sad ?? (order.length > 1 ? { p: last, why: this.rng.pick(['Beaten by people who do not exist', 'Worst of everybody with a pulse', 'The staff send their sympathy']) } : undefined) : undefined;
-    return { f: { ...f, order, worst, best: staff ? this.excuse(staff) : f.best }, staff };
+    return { f: { ...f, order, worst, team: staff ? undefined : f.team, best: staff ? this.excuse(staff) : f.best }, staff };
   }
   private excuses = Math.floor(Math.random() * 5);
   /** why the best person here did not actually win. Never the same twice in a row */
@@ -465,7 +467,7 @@ export class Show {
   private async verdict(f: Finish, sulkers: Player[], staff: Player | null = null, news: News = {}, brief = false): Promise<Player | null> {
     const g = this.game, best = f.order[0] ?? [], b = best[0]; if (!b) return null;
     g.rest(brief ? 'The judges changed their minds' : 'The judges have decided', this.players); await this.hud.close();
-    const card = (p: Player, title: string, why: string, colour: string, extra = 0) => h('div.card.prize', { style: `--c:${colour}` }, h('div.ribbon.show', null, title), h('div.pic', null, pic(p.look ?? p.d, 420)), h('b', null, extra === 1 && best[1] ? `${p.name} and ${best[1].name}` : extra > 0 ? `${p.name} and ${plural(extra, 'other')}` : p.name), h('span', null, why));
+    const card = (p: Player, title: string, why: string, colour: string, extra = 0) => h('div.card.prize', { style: `--c:${colour}` }, h('div.ribbon.show', null, title), h('div.pic', null, pic(p.look ?? p.d, 420)), h('b', null, extra > 1 && f.team ? f.team : extra === 1 && best[1] ? `${p.name} and ${best[1].name}` : extra > 0 ? `${p.name} and ${plural(extra, 'other')}` : p.name), h('span', null, why));
     // leave room underneath when more is coming, so that nothing jumps
     const tight = !!news.fell || sulkers.length > 0 || (f.order.flat().length <= 6 && !this.quick) || !!news.better, box = h('div.verdict' + (tight && !brief ? '.tight' : '')); this.hud.layer.replaceChildren(box); this.hud.untitle();
     const wrap = h('div.board' + (tight && !brief ? '.tight' : ''), { style: 'z-index:40;background:none' }, box); this.hud.root.append(wrap);
@@ -505,8 +507,8 @@ export class Show {
     const was = [...l].sort((a, b) => (before.get(b) ?? 0) - (before.get(a) ?? 0)), climb = l.map(p => ({ p, n: was.indexOf(p) - l.indexOf(p) })).sort((a, b) => b.n - a.n)[0], lead = l[0]!, next = this.at + 1 < this.prog.length || !!this.single;
     const [key, p] = !next ? ['final.next'] as const : climb && climb.n >= 3 ? ['standings.climb', climb.p] as const : l[1] && lead.score > 0 && lead.score - l[1].score < lead.score * 0.06 ? ['standings.close'] as const : this.rng.chance(0.55) && lead.score > 0 ? ['standings.lead', lead] as const : ['standings'] as const;
     // whoever was Worst in Show tonight may spoil the final, and so may whoever is last. In a small room that would leave one person out, so there everybody may
-    const few = l.length <= 5, sad = (q: Player) => q.prizes.some(z => z.title === 'Worst in Show'), here = l.filter(q => q.bot || q.on), wrecks = next ? [] : few ? here : [...new Set([...here.filter(sad).slice(0, 5), ...here.slice(-1)])], traps: [Trap, string, string][] = [['goose', 'An angry goose', '#23994a'], ['jelly', 'A wobbly jelly', '#d31b8f'], ['piano', 'A falling piano', '#24305e']];
-    if (wrecks.length) { g.pads({ k: 'pick', ask: 'Choose a trap for the final!', cols: 1, opts: traps.map(t => ({ t: t[1], c: t[2], e: SIGN[t[0]] })), change: true }, wrecks); for (const q of wrecks) g.fx(q, { m: 'REVENGE!', sub: sad(q) ? 'You were Worst. Now choose' : q === l[0] ? 'Before they get you' : 'Now it is your turn', v: [80, 40, 80], s: 'chime', ms: 1100 }); }
+    const few = l.length <= 5, sad = (q: Player) => q.prizes.some(z => z.title === 'Worst in Show'), here = l.filter(q => q.bot || q.on), wrecks = next ? [] : few ? here : [...new Set([...here.slice(-1), ...here.filter(sad).slice(0, 5)])], traps: [Trap, string, string][] = [['goose', 'An angry goose', '#23994a'], ['jelly', 'A wobbly jelly', '#d31b8f'], ['piano', 'A falling piano', '#24305e']];
+    if (wrecks.length) { g.pads({ k: 'pick', ask: 'Choose a trap for the final!', cols: 1, opts: traps.map(t => ({ t: t[1], c: t[2], e: SIGN[t[0]] })), change: true }, wrecks); for (const q of wrecks) g.fx(q, { m: 'REVENGE!', sub: !few && q === wrecks[0] ? 'You are last. Ruin it for them!' : sad(q) ? 'You were Worst. Now choose' : q === lead ? 'Before they get you' : 'Now it is your turn', v: [80, 40, 80], s: 'chime', ms: 1100 }); }
     this.clock.wait(1.6, true).then(() => this.talk.say(wrecks.length ? 'traps' : key, { p, now: true })).catch(() => {});
     try { await this.hud.board(l, { before: new Map(l.map(p => [p, before.get(p) ?? 0])), secs: next ? 2.6 : wrecks.length ? 5 : 3.4, sub: next ? undefined : wrecks.length ? `${few ? 'Everybody' : list(wrecks.map(q => q.name))} may now ruin the final` : 'One event left, and it is worth a fortune', onStep: i => this.sound.ladder(i, 0.4) }); }
     // whatever they chose stands, also when the host is in a hurry
@@ -530,7 +532,7 @@ export class Show {
     this.hud.root.append(box); this.go = () => { now = true; }; this.toLobby = () => { stop = true; };
     // the certificate has the phones to itself for a moment, then one question while the clock runs down
     const menu = one || ended ? [] : this.tonight.map(id => ROUNDS.find(r => r.id === id)).filter((r): r is Round => !!r), voters = this.people; let asked = menu.length < 2; this.fave = '';
-    await this.clock.loop(dt => { left -= dt; if (!asked && left < 12) { asked = true; this.game.pads({ k: 'pick', ask: 'Which one again?', cols: 1, opts: menu.map(r => ({ t: r.name, e: SIGN[r.id] })), change: true }, voters); box.append(h('div.card.msg.vote', null, 'On your phone: which one again?')); } const t = String(Math.max(0, Math.ceil(left))); if (label.textContent !== t) { label.textContent = t; if (left < 5.5 && !one && !ended) this.sound.play('tick', { vol: 0.5 }); } return now || stop || left <= 0; }).catch(() => {});
+    await this.clock.loop(dt => { left -= dt; if (!asked && left < 12) { asked = true; this.game.pads({ k: 'pick', ask: 'Which one again?', cols: 1, opts: menu.map(r => ({ t: r.name, e: SIGN[r.id] })), change: true }, voters); box.append(h('div.card.msg.vote', null, 'On your phone: which one again?')); void this.talk.say('again.vote').catch(() => {}); } const t = String(Math.max(0, Math.ceil(left))); if (label.textContent !== t) { label.textContent = t; if (left < 5.5 && !one && !ended) this.sound.play('tick', { vol: 0.5 }); } return now || stop || left <= 0; }).catch(() => {});
     if (asked && menu.length > 1) { const n = menu.map((_, i) => voters.filter(p => p.choice === i && p.pad?.k === 'pick').length), top = Math.max(...n); if (top) { this.fave = this.rng.pick(menu.filter((_, i) => n[i] === top)).id; if (!stop) this.hud.toast(`${ROUNDS.find(r => r.id === this.fave)!.name} will be back!`, '#23994a', 3); } this.game.rest('Next show!', voters); this.keep(); }
     box.remove(); this.go = this.toLobby = null; if ((ended || (one && this.single === one)) && !now) stop = true;
     return !stop;

@@ -10,12 +10,22 @@ function stage(el: HTMLElement): { c: CanvasRenderingContext2D; size(): [number,
   return { c, size() { const q = Math.min(2, devicePixelRatio || 1), w = el.clientWidth, H = el.clientHeight; if (cv.width !== Math.round(w * q) || cv.height !== Math.round(H * q)) { cv.width = Math.round(w * q); cv.height = Math.round(H * q); } c.setTransform(q, 0, 0, q, 0, 0); c.clearRect(0, 0, w, H); return [w, H]; } };
 }
 
+/** What people in the custard have to throw instead of themselves. It fills a circle of radius `r`. */
+function cabbage(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  c.save(); c.translate(x, y); c.scale(r, r); c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#1d1a26';
+  // outside leaves with wavy edges, then a paler heart with veins
+  for (const [q, bumps, amp, fill, turn] of [[1, 9, 0.07, '#5d9a3f', 0], [0.76, 7, 0.06, '#8cc765', 0.5], [0.5, 5, 0.05, '#c6e89a', 1.1]] as const) { c.beginPath(); for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2, d = q * (1 - amp + amp * Math.abs(Math.sin((a * bumps) / 2 + turn)) * 2); c.lineTo(Math.cos(a) * d, Math.sin(a) * d); } c.closePath(); c.fillStyle = fill; c.fill(); c.lineWidth = q === 1 ? 0.09 : 0.05; c.stroke(); }
+  c.strokeStyle = '#f1fbdc'; c.lineWidth = 0.05; for (let i = 0; i < 7; i++) { const a = i * 0.898 + 0.3, u = Math.cos(a), v = Math.sin(a); c.beginPath(); c.moveTo(u * 0.56, v * 0.56); c.quadraticCurveTo(u * 0.72 - v * 0.05, v * 0.72 + u * 0.05, u * 0.9, v * 0.9); c.stroke(); }
+  c.strokeStyle = '#5d9a3f'; c.lineWidth = 0.055; c.beginPath(); c.arc(0.02, 0.04, 0.24, 0.4, 4.4); c.stroke(); c.beginPath(); c.arc(-0.02, 0, 0.1, 3.4, 7.4); c.stroke();
+  c.restore();
+}
+
 /** Pull back like a slingshot. It stays loaded and can be changed until everyone launches at once. */
 export const sling: Make<SlingPad> = (pad, ctx) => {
   const label = h('div.big', null, pad.label), sub = h('div.mid', null, pad.sub ?? 'Pull back, aim, wait for the bell');
   const el = h('div.pad.sling', null, h('div.txt', null, label, sub));
   const { c, size } = stage(el);
-  const face = still(ctx.me.d, 220);
+  const face = still(ctx.me.d, 220), veg = !!pad.veg;
   let a = Math.PI / 2, p = 0, dragging = false, id = -1, real = false, ox = 0, oy = 0, last = 0, dirty = false, over = false, wob = 0;
   const pull = (e: PointerEvent) => {
     const r = el.getBoundingClientRect(), R = Math.min(r.width, r.height) * 0.36;
@@ -45,6 +55,7 @@ export const sling: Make<SlingPad> = (pad, ctx) => {
       c.beginPath(); c.moveTo(hx + ux * 34, hy + uy * 34); c.lineTo(hx - uy * 30, hy + ux * 30); c.lineTo(hx + uy * 30, hy - ux * 30); c.fill();
     }
     const fy = over ? y - (1 - wob) * H * 1.3 * (p > 0.05 ? 1 : 0) : py, fx = over ? x + ux * (1 - wob) * w * (p > 0.05 ? 1 : 0) : px;
+    if (veg) { cabbage(c, fx, fy, R * 0.56); return; }
     c.fillStyle = '#fffdf6'; c.strokeStyle = '#1d1a26'; c.lineWidth = 6; c.beginPath(); c.arc(fx, fy, R * 0.5, 0, 7); c.fill(); c.stroke();
     if (face.width > 10) { const s = Math.min((R * 0.86) / face.width, (R * 0.86) / face.height); c.drawImage(face, fx - (face.width * s) / 2, fy - (face.height * s) / 2, face.width * s, face.height * s); }
   });

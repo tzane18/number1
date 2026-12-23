@@ -73,10 +73,13 @@ history.replaceState(null, '', location.pathname + location.search + tail);
 
 // ---------------------------------------------------------------- screens
 const topBar = h('div.top'), body = h('div', { style: 'flex:1;min-height:0;display:flex;flex-direction:column;position:relative' }), grain = h('div.grain');
+/** The end of a name is often what tells two people apart, so a long one gets smaller before it loses its tail. */
+const snug = typeof ResizeObserver === 'function' ? new ResizeObserver(all => { for (const { target } of all) { const e = target as HTMLElement; e.style.fontSize = ''; for (let s = 20; e.scrollWidth > e.clientWidth && s > 12; s--) e.style.fontSize = s + 'px'; } }) : null;
 function chrome() {
   if (!me) return;
   app.style.setProperty('--me', me.c); app.style.setProperty('--on', inkOn(me.c));
-  topBar.replaceChildren(press(h('button.face' + (free ? '.free' : ''), { 'aria-label': 'my contestant' }, still(me.d, 88)), openMe), h('div.who', null, me.name), me.score ? h('div.pts', null, me.score.toLocaleString()) : h('span'), h('i.dot'), ...(me.host ? [press(h('button.menu', { 'aria-label': 'host controls' }, '⚙'), openHost)] : []));
+  topBar.replaceChildren(press(h('button.face' + (free ? '.free' : ''), { 'aria-label': 'my contestant' }, still(me.d, 88)), openMe), h('div.id', null, h('div.who', null, me.name), me.score ? h('div.pts', null, me.score.toLocaleString()) : null), h('i.dot'), ...(me.host ? [press(h('button.menu', { 'aria-label': 'host controls' }, '⚙'), openHost)] : []));
+  snug?.disconnect(); snug?.observe(topBar.children[1]!.firstElementChild!);
 }
 function show(el: HTMLElement, mode: 'plain' | 'mine' | 'dark') {
   app.className = mode === 'plain' ? '' : 'mine' + (mode === 'dark' ? ' dark' : '') + (link && !link.up ? ' off' : '');

@@ -19,9 +19,13 @@ const CSS = `
 .parcel .opt.dn{transform:scale(.93)}
 .parcel .names.gone .opt:not(.dn){opacity:.25}
 .parcel .knob b{display:block}
+.parcel .mine{display:none;margin:0 auto 4px;height:min(26vw,18vh);pointer-events:none}.parcel .mine canvas{height:100%;max-width:min(46vw,32vh);object-fit:contain}.parcel.idle .mine{display:block}.parcel.idle .knob{transition:transform .06s,box-shadow .06s}.parcel.idle .knob b{font-size:clamp(32px,10.5vw,68px)}
 .parcel.dim .knob b,.parcel.dim .knob small{color:#d6d3da}
 .parcel.live .knob{animation:parcelgo .34s infinite alternate ease-in-out}@keyframes parcelgo{to{transform:scale(1.05) rotate(1.4deg)}}
 `;
+
+/** a colour with a lot of paper in it */
+const soft = (hex: string) => { const n = parseInt(hex.slice(1), 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v, i) => Math.round(v * 0.34 + [255, 253, 246][i]! * 0.66).toString(16).padStart(2, '0')).join(''); };
 
 /**
  * One pad for the whole event. Without a parcel it is one enormous GRAB button; with one it is a ticking box and four people to throw it at.
@@ -32,8 +36,8 @@ const parcel: Make = (raw, ctx) => {
   if (!document.getElementById('parcel-css')) document.head.append(h('style', { id: 'parcel-css' }, CSS));
   const el = h('div.pad.press.parcel');
   // grabbing
-  const label = h('b', null, ''), sub = h('small', null, ''), lvl = h('div.lvl');
-  const knob = h('div.knob', null, lvl, h('div', { style: 'position:relative' }, label, sub)), purse = h('div.mid.note', null, '');
+  const label = h('b', null, ''), sub = h('small', null, ''), lvl = h('div.lvl'), pet = still(ctx.me.d, 220), rest = soft(ctx.me.c);
+  const knob = h('div.knob', null, lvl, h('div', { style: 'position:relative' }, h('div.mine', null, pet), label, sub)), purse = h('div.mid.note', null, '');
   // holding
   const sum = h('b', null, '+0'), box = h('div.box', null, sum), ask = h('div.mid', null, ''), names = h('div.names');
   let mode = '', shown = '', since = 0, thrown = -1, thrownAt = 0, hue = '', text = '', small = '';
@@ -68,6 +72,7 @@ const parcel: Make = (raw, ctx) => {
     if (performance.now() - since < 250) return;
     const ready = mode === 'grab' && ctx.now() >= pad.cool && !!pad.from;
     ctx.send(mode === 'sky' ? { f: 1, t: ctx.now() } : { g: ready ? pad.from!.s : -1, t: ctx.now() });
+    if (el.classList.contains('idle')) pet.animate([{ transform: 'none' }, { transform: 'translateY(-34%) rotate(7deg)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
     ctx.play(ready ? 'down' : 'squeak'); ctx.buzz(ready ? 30 : 8);
   });
   for (const k of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(k, () => el.classList.remove('dn'));
@@ -84,15 +89,15 @@ const parcel: Make = (raw, ctx) => {
       tick -= dt; if (tick <= 0) { tick = 0.75 - sw * 0.6; ctx.play('tick'); ctx.buzz(8 + Math.round(sw * 26)); }
       return;
     }
-    const cool = pad.cool - now; let c = '#1d1a26', live = false; small = '';
+    const cool = pad.cool - now; let c = '#1d1a26', live = false, idle = false; small = '';
     if (mode === 'sky') { text = 'BOOM!'; small = pad.lost > 0 ? `You lost ${pad.lost}. Tap to flap!` : 'Tap to flap!'; }
     else if (cool > 0) { text = 'Oof!'; small = 'Getting up'; }
     else if (pad.from) { text = 'GRAB IT!'; small = `from ${pad.from.n}`; c = pad.from.c; live = true; }
-    else { text = 'Wait for it'; small = 'Tap to hop. Get ready!'; }
+    else { text = 'Wait for it'; small = 'Tap to hop. Get ready!'; c = rest; idle = true; }
     say(label, text); say(sub, small); say(purse, `${pad.pocket} coins in your pocket`); paint(c);
     lvl.style.height = mode === 'grab' && cool > 0 ? Math.max(0, 100 - cool / 30) + '%' : '0';
     if (live !== el.classList.contains('live')) { el.classList.toggle('live', live); if (live) ctx.buzz(20); }
-    el.classList.toggle('dim', !live && mode === 'grab');
+    el.classList.toggle('idle', idle); el.classList.toggle('dim', !live && !idle && mode === 'grab');
   };
   frames(el, face); build(); face(0);
   return { el, update(u) { Object.assign(pad, u.who ? { ...u, who: { ...pad.who, ...(u.who as object) } } : u); build(); face(0); } };
