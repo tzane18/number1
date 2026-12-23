@@ -75,12 +75,12 @@ Files register themselves by existing. **Never edit shared files** (game, world,
 cd /home/user/number1/worst-in-show
 export WIS_ROUNDS=<id> WIS_OUT=/tmp/claude-0/s/849879541069/scratchpad/out-<id>     # your own private build
 node tools/build.mjs --dev                                                              # 2 seconds
-node tools/see.mjs --only=<id> --bots=10 --for=75 --every=2 --out=$WIS_OUT/pics         # plays it with robots, takes pictures
+node tools/see.mjs --only=<id> --bots=10 --for=75 --every=2 --draft --out=$WIS_OUT/pics # plays it with robots, takes pictures
 node tools/see.mjs --only=<id> --bots=30 --nopics --speed=5 --for=30 --seed=3 --out=$WIS_OUT/fast   # quick logic check, prints the result
 node tools/family.mjs --phones=3 --only=<id> --for=70 --out=$WIS_OUT/fam                # real phone pages with thumbs (slower)
 npx tsc --noEmit | grep -E "rounds/_?<id>|custom/<id>"                                  # only your own errors matter
 ```
-`see.mjs` writes `sheet-1.png`... (contact sheets of 16 pictures) and single frames `001.png`...: **look at them with the Read tool, every time**. Use `--every=0.4 --for=20` around the important moment to check motion. Only three browsers may run at once on this machine and the others queue, so think first, run second, and never start more than one at a time yourself. This machine has no graphics card: the frame rate in tests is low, judge the picture and the timing, not the smoothness.
+`see.mjs` writes `sheet-1.png`... (contact sheets of 16 pictures) and single frames `001.png`...: **look at them with the Read tool, every time**. Use `--every=0.4 --for=20` around the important moment to check motion. Add `--draft` to every run except the last beauty check: no shadows, but almost three times as fast. `--edition=<id>` forces a return visit, `--venue=0..4` moves the evening on. Only a few browsers may run at once on this machine and the others queue, first come first served, so think first, run second, and never start more than one at a time yourself. This machine has no graphics card: the frame rate in tests is low, judge the picture and the timing, not the smoothness.
 
 Work in this order: get it playable end to end with 10 robots; look; fix the camera and the size of things; make the failure funny; escalate; then 3, 4, 20 and 30 players; then a real phone run; then polish set, sound cues, commentary, prize texts. Then look at it once more as a bored teenager and as a confused grandfather, and fix what they would complain about.
 
