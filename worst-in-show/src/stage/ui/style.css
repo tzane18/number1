@@ -85,7 +85,7 @@ body.idle { cursor: none; }
 .foot { position: absolute; right: calc(60*var(--u)); bottom: calc(44*var(--u)); left: calc(680*var(--u)); display: flex; align-items: center; justify-content: flex-end; gap: calc(26*var(--u)); z-index: 7; } .foot .msg { padding: calc(14*var(--u)) calc(32*var(--u)) calc(18*var(--u)); font-size: calc(44*var(--u)); }
 
 /* pause, host bar */
-.pause { position: absolute; inset: 0; z-index: 60; display: grid; place-content: center; text-align: center; gap: calc(30*var(--u)); background: rgba(30,12,20,.74); color: #fff; } .pause b { font-size: calc(190*var(--u)); }
+.pause { position: absolute; inset: 0; z-index: 60; display: grid; place-content: center; text-align: center; text-wrap: balance; padding: 0 calc(220*var(--u)); gap: calc(30*var(--u)); background: rgba(30,12,20,.74); color: #fff; } .pause b { font-size: calc(190*var(--u)); }
 .ctl { position: absolute; left: 50%; bottom: calc(18*var(--u)); transform: translate(-50%, calc(160*var(--u))); display: flex; gap: calc(16*var(--u)); padding: calc(12*var(--u)); z-index: 70; transition: transform .3s var(--in); } body.awake .ctl { transform: translate(-50%, 0); } body.awake .cap { bottom: calc(150*var(--u)); }
 .ctl button { pointer-events: auto; cursor: pointer; border: 0; font: inherit; font-size: calc(34*var(--u)); padding: calc(10*var(--u)) calc(26*var(--u)) calc(14*var(--u)); border-radius: calc(18*var(--u)); background: var(--ink); color: #fff; }
 

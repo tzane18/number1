@@ -15,7 +15,9 @@ npm run build
 npm start          # prints the address for the TV and for the phones
 ```
 
-That is also the plan for an evening without internet: the laptop is the server, and phones join over the house Wi-Fi.
+That is also the plan for an evening without internet, or for a party so big that the free server might run out of its daily allowance (see the [host guide](docs/HOST_GUIDE.md)): the laptop is the server, and phones join over the house Wi-Fi.
+
+You need [Node.js](https://nodejs.org) 20 or newer and this folder on the laptop. Do it the day before, because the first line fetches a few packages from the internet. Phones and laptop must be on the same Wi-Fi (not a guest network), and if the laptop asks whether Node may accept connections, say yes.
 
 ## Where things are
 

@@ -22,7 +22,7 @@ The Pages project needs one binding, once: a Durable Object binding called `ROOM
 
 * **Do not deploy on the day of the party.** A new version is only picked up by a page that is reloaded, but why risk it.
 * **Check** with `node tools/family.mjs --url=https://worstinshow.pages.dev --phones=3 --for=100`, which plays with three real phone pages over the internet, and with `node tools/crowd.mjs --url=https://worstinshow.pages.dev --phones=30 --for=60` for a full room.
-* **The daily allowance** of the free plan (100,000 requests, counted from midnight UTC) is shared by everything in the same account. A show with thirty people needs about 10,000 of them if every message counted as one, which is the most careful way to read the rules.
+* **The daily allowance** of the free plan (100,000 requests, counted from midnight UTC) is shared by everything in the same account. A show of ten minutes with thirty people who never stop tapping needs about 12,800 of them if every message counts as one, which is the most careful way to read the rules (Cloudflare counts twenty incoming messages as one for billing, but does not say so for the free limit).
 
 ## Without the internet
 

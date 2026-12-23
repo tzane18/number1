@@ -79,7 +79,7 @@ export class Show {
     for (const l of [ceremonyLines, lobbyLines, openingLines]) addLines(l);
     this.net = new Net({
       ready: (code, here, save) => this.onReady(code, here, save), join: j => { const p = this.bySlot(j.slot); if (p) this.back(p); }, leave: s => this.onLeave(s),
-      msg: (s, m) => this.onMsg(s, m), status: up => { if (!up && this.phase !== 'gate') hud.toast('The internet wobbled. Hold on.', '#ff7f1f', 2); }, replaced: () => { this.clock.paused = true; sound.pause(true); hud.root.append(h('div.pause', null, h('b.show', null, 'Moved!'), 'The show is running on another screen now.')); },
+      msg: (s, m) => this.onMsg(s, m), status: up => this.line(up), replaced: () => { this.clock.paused = true; sound.pause(true); hud.root.append(h('div.pause', null, h('b.show', null, 'Moved!'), 'The show is running on another screen now.')); },
     }, opt.code);
   }
 
@@ -116,6 +116,18 @@ export class Show {
     if (!this.players.length && save && !this.opt.auto) { try { this.restore(JSON.parse(save) as Save); } catch { /* old format */ } }
     for (const p of this.players) if (!p.bot) { const on = here.some(x => x.slot === p.slot); if (p.on && !on) this.onLeave(p.slot); p.on = on; if (on) this.greet(p); }
     this.drawLobby(); this.electHost();
+    if (this.marooned) { this.marooned = false; this.veil?.replaceChildren(h('b.show', null, 'Here we go!'), 'The internet is back.'); setTimeout(() => this.pause(false), 1500); }
+  }
+  /** a timer for when the TV has no line, and whether the show is waiting because of it */ private adrift = 0; private marooned = false;
+  /** A short wobble is nobody's business. After a few seconds without a line nobody can press anything any more, so the show waits, and carries on by itself. */
+  private line(up: boolean) {
+    clearTimeout(this.adrift); if (up || this.phase === 'gate') return;
+    this.hud.toast('The internet wobbled. Hold on.', '#ff7f1f', 2);
+    this.adrift = window.setTimeout(() => {
+      if (this.phase === 'lobby') { this.hud.toast('No internet. Is the laptop still on the Wi-Fi?', '#ff7f1f', 8); return; }
+      if (this.clock.paused) return;
+      this.marooned = true; this.pause(true, 'One moment!', 'The laptop has lost the internet. The show waits, and carries on by itself.');
+    }, 4000);
   }
   joinInfo = { code: '', base: '', url: '' };
 
@@ -211,10 +223,10 @@ export class Show {
     else if (what === 'vol+' || what === 'vol-') { const v = this.sound.setVolume(this.sound.vol + (what === 'vol+' ? 0.12 : -0.12)); this.sound.play('ding'); this.hud.toast(`Volume ${Math.round(v * 100)}`, '#24305e', 1.2); }
   }
   private veil: HTMLElement | null = null;
-  pause(on: boolean) {
-    if (on === this.clock.paused) return;
+  pause(on: boolean, big = 'Paused', small = 'Put the kettle on. The host or the space bar carries on.') {
+    if (on === this.clock.paused) return; if (!on) this.marooned = false;
     this.clock.paused = on; this.sound.pause(on); this.net.send('*', { t: 'hold', on, b: this.clock.ms });
-    this.veil?.remove(); this.veil = null; if (on) { this.veil = h('div.pause', null, h('b.show', null, 'Paused'), 'Put the kettle on. The host or the space bar carries on.'); this.hud.root.append(this.veil); }
+    this.veil?.remove(); this.veil = null; if (on) { this.veil = h('div.pause', null, h('b.show', null, big), small); this.hud.root.append(this.veil); }
     this.hostNews();
   }
 
@@ -528,11 +540,11 @@ export class Show {
     if (one) { this.game.rest('Again?', this.players, 'The host can play it again'); this.sound.music('lobby'); await this.hud.close(); this.hud.untitle(); this.hud.title(one.name, 'Same again?', 'By special request'); }
     else if (ended) { this.game.rest('That was the show!', this.players, 'Thank you and good night'); this.sound.music('lobby'); await this.hud.close(); this.hud.untitle(); this.hud.title('That is all, folks!', 'Thank you and good night', 'By order of the host'); }
     else { this.sound.music('credits'); void this.talk.say('encore').catch(() => {}); }
-    const label = h('b.show'), box = h('div.encore' + (one || ended ? '.one' : ''), null, h('div.card.msg', null, one || ended ? 'Back to the green in ' : `Next stop: ${v.name}, in `, label), h('button.go.small.on', { onclick: () => { now = true; } }, one ? 'Same again!' : ended ? 'Another show!' : 'Go now'), h('button.go.small.on.pale', { onclick: () => { stop = true; } }, 'Back to the green'));
+    const label = h('b.show'), words = h('span', null, one || ended ? 'Back to the green in ' : `Next stop: ${v.name}, in `), box = h('div.encore' + (one || ended ? '.one' : ''), null, h('div.card.msg', null, words, label), h('button.go.small.on', { onclick: () => { now = true; } }, one ? 'Same again!' : ended ? 'Another show!' : 'Go now'), h('button.go.small.on.pale', { onclick: () => { stop = true; } }, 'Back to the green'));
     this.hud.root.append(box); this.go = () => { now = true; }; this.toLobby = () => { stop = true; };
     // the certificate has the phones to itself for a moment, then one question while the clock runs down
     const menu = one || ended ? [] : this.tonight.map(id => ROUNDS.find(r => r.id === id)).filter((r): r is Round => !!r), voters = this.people; let asked = menu.length < 2; this.fave = '';
-    await this.clock.loop(dt => { left -= dt; if (!asked && left < 12) { asked = true; this.game.pads({ k: 'pick', ask: 'Which one again?', cols: 1, opts: menu.map(r => ({ t: r.name, e: SIGN[r.id] })), change: true }, voters); box.append(h('div.card.msg.vote', null, 'On your phone: which one again?')); void this.talk.say('again.vote').catch(() => {}); } const t = String(Math.max(0, Math.ceil(left))); if (label.textContent !== t) { label.textContent = t; if (left < 5.5 && !one && !ended) this.sound.play('tick', { vol: 0.5 }); } return now || stop || left <= 0; }).catch(() => {});
+    await this.clock.loop(dt => { left -= dt; if (!asked && left < 12) { asked = true; this.game.pads({ k: 'pick', ask: 'Which one again?', cols: 1, opts: menu.map(r => ({ t: r.name, e: SIGN[r.id] })), change: true }, voters); words.textContent = 'On your phones: which one again? '; void this.talk.say('again.vote').catch(() => {}); } const t = String(Math.max(0, Math.ceil(left))); if (label.textContent !== t) { label.textContent = t; if (left < 5.5 && !one && !ended) this.sound.play('tick', { vol: 0.5 }); } return now || stop || left <= 0; }).catch(() => {});
     if (asked && menu.length > 1) { const n = menu.map((_, i) => voters.filter(p => p.choice === i && p.pad?.k === 'pick').length), top = Math.max(...n); if (top) { this.fave = this.rng.pick(menu.filter((_, i) => n[i] === top)).id; if (!stop) this.hud.toast(`${ROUNDS.find(r => r.id === this.fave)!.name} will be back!`, '#23994a', 3); } this.game.rest('Next show!', voters); this.keep(); }
     box.remove(); this.go = this.toLobby = null; if ((ended || (one && this.single === one)) && !now) stop = true;
     return !stop;

@@ -87,7 +87,7 @@ try {
   // ---- the job of the host
   const menu = async n => { await ph[n].locator('.top .menu').click(); await sleep(250); };
   await menu('Ann'); await ph.Ann.screenshot({ path: join(out, 'host-menu.png') }); await ph.Ann.getByText('Change the host').click(); await sleep(250); await ph.Ann.screenshot({ path: join(out, 'host-heirs.png') }); await ph.Ann.locator('.host .btn', { hasText: 'Cat' }).click();
-  ok('the job of the host can be passed on', await until(() => ph.Cat.locator('.top .menu').isVisible()) && await ph.Ann.locator('.top .menu').count() === 0);
+  ok('the job of the host can be passed on', await until(async () => await ph.Cat.locator('.top .menu').isVisible() && await ph.Ann.locator('.top .menu').count() === 0));
   await tv.evaluate(() => { window.wis.show.patience.pause = 6; window.wis.show.pause(true); }); await sleep(500); await ph.Cat.close(); const t0 = Date.now();
   ok('somebody else can carry on when the host goes home during a pause', await until(async () => { for (const n of ['Ann', 'Ben', 'Dan', 'Eve']) if (await ph[n].locator('.paused .btn').count()) { await ph[n].locator('.paused .btn').click(); return true; } return false; }, 34000)); console.log(`        after ${((Date.now() - t0) / 1000).toFixed(0)} seconds`);
   ok('and the show goes on', await until(() => tv.evaluate(() => !window.wis.clock.paused)));
@@ -108,7 +108,14 @@ try {
   await tv.evaluate(() => window.wis.show.command('pause')); ok('a pause between two shows only takes a corner of the phone', await until(async () => await ph.Fay.locator('.corner').isVisible() && await ph.Fay.locator('.flash.paused').count() === 0)); await ph.Fay.screenshot({ path: join(out, 'pause-between.png') });
   const boss = await tv.evaluate(() => window.wis.show.host?.name), bp = boss === 'Cat' ? 'Cat2' : boss; await ph[bp].screenshot({ path: join(out, 'pause-host.png') }); await ph[bp].locator('.corner .btn').click(); ok('and the host carries on from there', await until(() => tv.evaluate(() => !window.wis.clock.paused)) && await until(async () => await ph.Fay.locator('.corner').count() === 0));
   await tv.evaluate(() => { window.wis.show.command('lobby'); }); await until(() => tv.evaluate(() => window.wis.show.phase === 'lobby'), 15000); await sleep(400);
-  await tv.evaluate(() => { window.wis.clock.speed = 1; window.wis.show.command('start'); }); await until(() => tv.evaluate(() => window.wis.show.phase === 'show'), 15000); await sleep(4000); await tv.evaluate(() => window.wis.show.command('skip')); await sleep(250); ok('a skip is announced', await tv.locator('.toast').count() > 0);
+  await tv.evaluate(() => { window.wis.clock.speed = 1; window.wis.show.command('start'); }); await until(() => tv.evaluate(() => window.wis.show.phase === 'show'), 15000); await sleep(3000);
+  // the laptop, and only the laptop, loses the internet
+  await tv.evaluate(() => { window.__WS = window.WebSocket; window.WebSocket = class { constructor() { throw new Error('no internet'); } }; window.wis.show.net.link.ws.close(); }); await sleep(2200); ok('a short wobble does not stop the show', await tv.evaluate(() => !window.wis.clock.paused));
+  ok('without a line the show waits', await until(() => tv.evaluate(() => window.wis.clock.paused && document.body.innerText.includes('lost the internet')), 6000)); ok('and the phones know who to blame', await has('Ben', 'nodded off')); await tv.screenshot({ path: join(out, 'no-line.png') });
+  const stood = await tv.evaluate(() => window.wis.clock.now); await sleep(1000); ok('its clock stands still', await tv.evaluate(t => Math.abs(window.wis.clock.now - t) < 0.01, stood));
+  await tv.evaluate(() => { window.WebSocket = window.__WS; dispatchEvent(new Event('online')); }); ok('and it carries on by itself when the line is back', await until(() => tv.evaluate(() => !window.wis.clock.paused && !document.querySelector('.pause')), 9000));
+  ok('on the phones as well', await until(async () => (await Promise.all(['Ben', 'Fay'].map(n => ph[n].locator('.paused, .lost').count()))).every(c => c === 0)));
+  await tv.evaluate(() => window.wis.show.command('skip')); await sleep(250); ok('a skip is announced', await tv.locator('.toast').count() > 0);
   await sleep(1500); await tv.evaluate(() => window.wis.show.command('end')); ok('ending the show ends the evening', await until(() => tv.evaluate(() => window.wis.show.phase === 'end' && document.body.innerText.includes('Back to the green in')), 15000)); await sleep(1200); await tv.screenshot({ path: join(out, 'ended.png') });
   await tv.evaluate(() => { window.wis.clock.speed = 6; }); ok('and leads back to the green, not into another show', await until(() => tv.evaluate(() => window.wis.show.phase === 'lobby'), 15000), await tv.evaluate(() => window.wis.show.phase + ' ' + window.wis.show.now));
   ok('without a single error', (await tv.evaluate(() => window.wis.show.errors)).length === 0, await tv.evaluate(() => window.wis.show.errors));
