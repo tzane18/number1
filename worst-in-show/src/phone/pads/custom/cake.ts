@@ -1,5 +1,5 @@
 import type { CustomPad } from '../../../shared/proto';
-import { decorate, outline, slice } from '../../../stage/rounds/_cake';
+import { decorate, outline, pose, slice, type Jig, type Top } from '../../../stage/rounds/_cake';
 import { h } from '../../dom';
 import { frames, type Make } from '../types';
 
@@ -8,7 +8,7 @@ import { frames, type Make } from '../types';
  * Afterwards the cake falls apart here with the real numbers on it, and the same swipe flings cream at the TV.
  */
 interface Verdict { c: number[] | null; a: number; err: number; word: string; note: string }
-interface CakePad extends CustomPad { id: string; ask: string; sub: string; want: number; end: number; jig: number; r?: Verdict }
+interface CakePad extends CustomPad { id: string; ask: string; sub: string; want: number; end: number; jig: Jig; tops: Top[]; jelly: boolean; r?: Verdict }
 
 export default ((raw, ctx) => {
   const pad = raw as CakePad, poly = outline(pad.id);
@@ -19,18 +19,22 @@ export default ((raw, ctx) => {
   // the cake, painted once
   const art = document.createElement('canvas'); art.width = art.height = 700; const ag = art.getContext('2d')!;
   ag.scale(0.7, 0.7); const trace = (g: CanvasRenderingContext2D, p: number[]) => { g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i]!, p[i + 1]!); g.closePath(); };
-  ag.save(); trace(ag, poly); ag.clip(); decorate(ag, pad.id); ag.restore();
+  ag.save(); trace(ag, poly); ag.clip(); decorate(ag, pad.id, { jelly: pad.jelly, tops: pad.tops }); ag.restore();
 
   /** the line, in cake units, once let go. While dragging it is kept in screen units, because the cake may be on the move */
-  let cut: number[] | null = null, drag: [number, number, number, number] | null = null, over = false, late = false, box: [number, number, number] = [0, 0, 1], last = 0, moved = false, sent = false;
-  let res: Verdict | null = null, halves: [number[][], number[][]] = [[], []], open = 0, flung = 0; const blobs: { x: number; y: number; vx: number; vy: number; t: number }[] = [];
-  const toCake = (l: number[]) => [(l[0]! - box[0]) / box[2], (l[1]! - box[1]) / box[2], (l[2]! - box[0]) / box[2], (l[3]! - box[1]) / box[2]].map(v => Math.round(v * 10) / 10);
+  let cut: number[] | null = null, drag: [number, number, number, number] | null = null, over = false, late = false, box: number[] = [1, 0, 0, 1, 0, 0], last = 0, moved = false, sent = false;
+  let res: Verdict | null = null, halves: [number[][], number[][]] = [[], []], open = 0, flung = 0; const whole = Math.max(1500, pad.end - ctx.now()), blobs: { x: number; y: number; vx: number; vy: number; t: number }[] = [];
+  /** back from the glass to the cake, wherever the cake has got to */
+  const toCake = (l: number[]) => { const [a, b, q, d, e, f] = box as [number, number, number, number, number, number], n = a * d - b * q || 1; return [0, 2].flatMap(i => { const x = l[i]! - e, y = l[i + 1]! - f; return [(d * x - q * y) / n, (a * y - b * x) / n]; }).map(v => Math.round(v * 10) / 10); };
   const long = (l: number[]) => Math.hypot(l[2]! - l[0]!, l[3]! - l[1]!) > 36;
   const xy = (e: PointerEvent): [number, number] => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 
-  el.addEventListener('pointerdown', e => { e.preventDefault(); if (over && !res) return; try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } const [x, y] = xy(e); drag = [x, y, x, y]; ctx.play('tick'); });
-  el.addEventListener('pointermove', e => { if (!drag) return; const [x, y] = xy(e); drag[2] = x; drag[3] = y; moved = true; });
-  const up = () => {
+  /** the finger that cuts; a thumb resting on the glass is not a knife */
+  let id = -1;
+  el.addEventListener('pointerdown', e => { e.preventDefault(); if ((over && !res) || (drag && !e.isPrimary && e.pointerId !== id && long(drag))) return; id = e.pointerId; try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } const [x, y] = xy(e); drag = [x, y, x, y]; ctx.play('tick'); });
+  el.addEventListener('pointermove', e => { if (!drag || e.pointerId !== id) return; const [x, y] = xy(e); drag[2] = x; drag[3] = y; moved = true; });
+  const up = (e: PointerEvent) => {
+    if (e.pointerId !== id) return; id = -1;
     const l = drag; drag = null; if (!l || !long(l)) { if (l && !over) ctx.play('no'); return; }
     if (res) {
       if (performance.now() - flung < 260) return; flung = performance.now();
@@ -52,8 +56,8 @@ export default ((raw, ctx) => {
     if (cv.width !== Math.round(w * q) || cv.height !== Math.round(H * q)) { cv.width = Math.round(w * q); cv.height = Math.round(H * q); }
     c.setTransform(q, 0, 0, q, 0, 0); c.clearRect(0, 0, w, H);
     const now = ctx.now(), left = pad.end - now, top = Math.max(H * 0.2, big.parentElement!.offsetHeight + 14), s = Math.min(w * 0.96, H - top - 74) / 1000;
-    const sway = pad.jig && !res ? Math.min(1, w / 400) * pad.jig : 0, jx = Math.sin(now / 520) * 105 * sway, jy = Math.abs(Math.sin(now / 260)) * -46 * sway;
-    box = [w / 2 - 500 * s + jx, top + (H - 74 - top) / 2 - 500 * s + jy, s];
+    const mid = top + (H - 74 - top) / 2, m0 = res ? [1, 0, 0, 1, 0, 0] : pose(pad.jig ?? {}, now), ox = w / 2 - 500 * s, oy = mid - 500 * s;
+    box = [m0[0]! * s, m0[1]! * s, m0[2]! * s, m0[3]! * s, m0[4]! * s + ox, m0[5]! * s + oy];
     // the TV decides when time is up, and a slow TV runs behind: the knife works until the result comes in
     if (left <= 0 && !late) {
       late = true; if (drag && long(drag)) { cut = toCake(drag); sent = true; ctx.send({ c: cut, t: now, done: 1 }); } drag = null;
@@ -61,8 +65,8 @@ export default ((raw, ctx) => {
     } else if (!over && drag && moved && long(drag) && performance.now() - last > 160) { last = performance.now(); moved = false; ctx.send({ c: toCake(drag), t: now }); }
 
     // the plate
-    c.fillStyle = 'rgba(255,253,246,.96)'; c.strokeStyle = 'rgba(29,26,38,.25)'; c.lineWidth = 4; c.beginPath(); c.arc(w / 2, box[1] - jy + 500 * s, 520 * s, 0, 7); c.fill(); c.stroke();
-    c.save(); c.translate(box[0], box[1]); c.scale(s, s); c.lineJoin = c.lineCap = 'round';
+    c.fillStyle = 'rgba(255,253,246,.96)'; c.strokeStyle = 'rgba(29,26,38,.25)'; c.lineWidth = 4; c.beginPath(); c.arc(w / 2, mid, 520 * s, 0, 7); c.fill(); c.stroke();
+    c.save(); c.transform(box[0]!, box[1]!, box[2]!, box[3]!, box[4]!, box[5]!); c.lineJoin = c.lineCap = 'round';
     if (!res) {
       c.drawImage(art, 0, 0, 1000, 1000); trace(c, poly); c.lineWidth = 15; c.strokeStyle = '#1d1a26'; c.stroke();
       const l = drag && long(drag) ? toCake(drag) : cut;
@@ -86,7 +90,7 @@ export default ((raw, ctx) => {
     c.font = `800 ${Math.round(Math.min(27, w * 0.066))}px Shantell, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
     if (res) { c.fillStyle = '#fffdf6'; c.beginPath(); c.roundRect(bx, by, bw, 46, 20); c.fill(); c.fillStyle = '#1d1a26'; c.fillText('Swipe to throw cream!', w / 2, by + 24); }
     else {
-      const k = Math.max(0, Math.min(1, left / 9000)); c.fillStyle = 'rgba(0,0,0,.24)'; c.beginPath(); c.roundRect(bx, by + 16, bw, 18, 9); c.fill(); c.fillStyle = left < 2500 ? '#ffd23e' : '#fffdf6'; c.beginPath(); c.roundRect(bx, by + 16, Math.max(18, bw * k), 18, 9); c.fill();
+      const k = Math.max(0, Math.min(1, left / whole)); c.fillStyle = 'rgba(0,0,0,.24)'; c.beginPath(); c.roundRect(bx, by + 16, bw, 18, 9); c.fill(); c.fillStyle = left < 2500 ? '#ffd23e' : '#fffdf6'; c.beginPath(); c.roundRect(bx, by + 16, Math.max(18, bw * k), 18, 9); c.fill();
     }
   });
   return { el, update(u) { if (u.r) show(u.r as Verdict); if ('end' in u) pad.end = Number(u.end); if (typeof u.note === 'string') sub.textContent = u.note; }, close() { /* everything was sent when the finger came up */ } };

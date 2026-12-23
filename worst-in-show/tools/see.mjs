@@ -7,12 +7,12 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { slot } from './slot.mjs';
+import { freePort, slot } from './slot.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const out = a.out || '/tmp/see', W = +(a.w || 800), H = +(a.h || 450), secs = +(a.for || 40), every = +(a.every || 2), speed = +(a.speed || 1), port = +(a.port || 9000 + Math.floor(Math.random() * 900));
+const out = a.out || '/tmp/see', W = +(a.w || 800), H = +(a.h || 450), secs = +(a.for || 40), every = +(a.every || 2), speed = +(a.speed || 1), port = +(a.port || await freePort());
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 const log = []; const say = s => { log.push(s); if (!a.quiet) console.log(s); };
 

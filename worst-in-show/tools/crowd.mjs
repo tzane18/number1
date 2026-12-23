@@ -10,10 +10,10 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import WebSocket from 'ws';
-import { slot } from './slot.mjs';
+import { freePort, slot } from './slot.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
-const root = join(dirname(fileURLToPath(import.meta.url)), '..'), dist = process.env.WIS_OUT || join(root, 'dist'), N = +(a.phones || 30), speed = +(a.speed || 1), secs = +(a.for || 100), port = 9000 + Math.floor(Math.random() * 900);
+const root = join(dirname(fileURLToPath(import.meta.url)), '..'), dist = process.env.WIS_OUT || join(root, 'dist'), N = +(a.phones || 30), speed = +(a.speed || 1), secs = +(a.for || 100), port = await freePort();
 // the phones borrow the brain of the robots
 mkdirSync(join(dist, 'tmp'), { recursive: true }); const brainFile = join(dist, 'tmp', `brain-${process.pid}.mjs`);
 await build({ stdin: { contents: `export { botThink, newBot, botDoodle, testerName } from './src/stage/bots.ts'; export { Rng } from './src/shared/rng.ts';`, resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', outfile: brainFile, logLevel: 'error' });

@@ -2,6 +2,7 @@
 // A ticket is an empty file named after the time and the process, so a crashed test never blocks the queue.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createServer } from 'node:net';
 
 const alive = f => { try { process.kill(Number(f.split('-')[1]), 0); return true; } catch { return false; } };
 
@@ -18,3 +19,6 @@ export async function slot({ light = false, say = console.log } = {}) {
     await new Promise(ok => setTimeout(ok, 600));
   }
 }
+
+/** A port that nobody is using. Two tests that guess the same number would watch each other's show. */
+export const freePort = () => new Promise(ok => { const s = createServer(); s.listen(0, () => { const { port } = s.address(); s.close(() => ok(port)); }); });

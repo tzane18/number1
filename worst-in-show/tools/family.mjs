@@ -7,10 +7,10 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { slot } from './slot.mjs';
+import { freePort, slot } from './slot.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
-const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = a.out || '/tmp/family', N = +(a.phones || 3), port = +(a.port || 8000 + Math.floor(Math.random() * 900)), secs = +(a.for || 60), every = +(a.every || 2.5);
+const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = a.out || '/tmp/family', N = +(a.phones || 3), port = +(a.port || await freePort()), secs = +(a.for || 60), every = +(a.every || 2.5);
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 const log = [], say = s => { log.push(s); console.log(s); }; let bad = 0;
 const free = await slot();
@@ -21,7 +21,7 @@ const watch = (page, who) => { page.on('console', m => { const t = m.text(); if 
 const NAMES = ['Grandma', 'Dad', 'Mia', 'Uncle Rob', 'Theo', 'Mum', 'Zoe', 'Grandpa'];
 try {
   const tv = await browser.newPage({ viewport: { width: 960, height: 540 } }); watch(tv, 'tv');
-  await tv.goto(`${base}/tv?${new URLSearchParams({ bots: String(a.bots ?? 0), ...(a.draft ? { draft: '1' } : {}), ...(a.only ? { only: String(a.only) } : {}), ...(a.events ? { events: String(a.events) } : {}), ...(a.seed ? { seed: String(a.seed) } : {}) })}`);
+  await tv.goto(`${base}/tv?${new URLSearchParams({ bots: String(a.bots ?? 0), ...(a.draft ? { draft: '1' } : {}), ...(a.only ? { only: String(a.only) } : {}), ...(a.events ? { events: String(a.events) } : {}), ...(a.seed ? { seed: String(a.seed) } : {}), ...Object.fromEntries(['edition', 'venue', 'traps', 'played'].filter(k => a[k] !== undefined).map(k => [k, String(a[k])])) })}`);
   await tv.waitForSelector('.gate .go'); await tv.waitForTimeout(500); await tv.screenshot({ path: join(out, 'tv-gate.png') }); await tv.click('.gate .go');
   await tv.waitForFunction(() => window.wis?.show?.joinInfo?.code); const code = await tv.evaluate(() => window.wis.show.joinInfo.code); await tv.waitForTimeout(1500); await tv.screenshot({ path: join(out, 'tv-empty.png') });
   const kinds = ['iPhone 13', 'Pixel 7', 'iPhone SE', 'Galaxy S9+', 'iPad Mini'], ph = [];
