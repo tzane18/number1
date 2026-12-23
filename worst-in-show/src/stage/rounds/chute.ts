@@ -58,7 +58,7 @@ const chute: Round = {
     { id: 'brolly', name: 'Umbrella Geronimo', note: 'All the parachutes are in the wash' },
   ],
   lines: {
-    'chute.title': [{ w: 'R', t: 'Gravity. The oldest judge of all.' }, { w: 'D', t: 'I packed the parachutes myself. Mostly.' }, { w: 'R', t: 'The aeroplane is perfectly safe. Leaving it is not.' }, { w: 'D', t: 'Is that plane made of cereal boxes?' }],
+    'chute.title': [{ w: 'R', t: 'Gravity. Undefeated since the beginning.' }, { w: 'D', t: 'I packed the parachutes myself. Mostly.' }, { w: 'R', t: 'The aeroplane is perfectly safe. Leaving it is not.' }, { w: 'D', t: 'Is that plane made of cereal boxes?' }],
     'chute.go': [{ w: 'R', t: 'Everybody off, please.' }, { w: 'R', t: 'This is your stop.' }, { w: 'D', t: 'Do not look down! Oh. They looked down.' }, { w: 'D', t: 'Has anybody seen the floor?' }],
     'chute.church': [{ w: 'R', t: 'Directly above the church: {p}.' }, { w: 'D', t: 'That steeple looks terribly pointy.' }, { w: 'R', t: 'Do mind the steeple, {p}.' }],
     'chute.pilot': [{ w: 'D', t: 'Reginald, who is flying the plane?' }, { w: 'D', t: 'Reginald! You are the pilot!' }, { w: 'D', t: 'Should you not be up there, Reginald?' }],

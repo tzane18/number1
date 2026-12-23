@@ -45,7 +45,7 @@ export const CORE: Lines = {
   ],
   'show.open2': [
     { w: 'D', t: 'I have seen the contestants, Reginald. I have so many questions.' }, { w: 'D', t: 'They are all beautiful. In a very, very private way.' },
-    { w: 'D', t: 'I have not slept. One of them was in my bed.' }, { w: 'D', t: 'I made badges! Everybody gets a badge!' },
+    { w: 'D', t: 'I have not slept. One of them was in my fridge.' }, { w: 'D', t: 'I made badges! Everybody gets a badge!' },
     { w: 'D', t: 'Somebody in this room is about to be a legend.' }, { w: 'D', t: 'I told my mother she could be on television tonight.' },
   ],
   'champion.back': [

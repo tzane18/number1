@@ -66,7 +66,7 @@ const blow: Round = {
   ],
   lines: {
     'blow.title': [{ w: 'R', t: 'The Big Blow. A noble sport, ruined by the noise.' }, { w: 'D', t: 'I brought an umbrella. You will see why.' }, { w: 'R', t: 'My grandfather burst at this event. Twice.' }],
-    'blow.hold': [{ w: 'R', t: 'Magnificent. They are entirely full of air.' }, { w: 'D', t: 'Oh, I cannot watch. I am watching.' }, { w: 'R', t: 'Nobody is breathing. Splendid.' }, { w: 'D', t: 'Is that creaking normal, Reginald?' }],
+    'blow.hold': [{ w: 'R', t: 'Magnificent. They are entirely full of air.' }, { w: 'D', t: 'Is anybody else holding their breath?' }, { w: 'R', t: 'Nobody is breathing. Splendid.' }, { w: 'D', t: 'Is that creaking normal, Reginald?' }],
     'blow.last': [{ w: 'R', t: 'Quiet, please, for {p}.' }, { w: 'D', t: 'Nobody sneeze.' }, { w: 'R', t: 'Stand well back from {p}.' }, { w: 'D', t: 'Somebody has something to prove.' }],
     'blow.burst': [{ w: 'R', t: '{p} has gone off.' }, { w: 'R', t: 'There is now slightly less of {p}.' }, { w: 'R', t: 'Somebody fetch a dustpan for {p}.' }, { w: 'D', t: 'They are fine! They are just flat!' }],
     'blow.many': [{ w: 'R', t: 'It is like a firework display, with relatives.' }, { w: 'R', t: 'Greed. Pure greed. I love this sport.' }, { w: 'D', t: 'I am going to need more glue.' }],
@@ -313,7 +313,9 @@ const blow: Round = {
       if (!Number.isFinite(a)) { a = view.a; b = view.b; }
       const cap = over ? 25 : few ? 29 : 27, least = lone ? 9 - lone.danger * 1.6 : clamp(9 + n * 0.45, 11.5, 17); let W = Math.max(b - a + 1.6, least, (top + (lone ? 0.5 : 1.3)) / 0.46); // too wide to fit: stay with the ones in the air, they are having the better time
       const up = list.filter(q => q.phase === 'fly'), lead = up.length ? up.reduce((m, q) => m + q.x, 0) / up.length : (a + b) / 2, mid = (b - a + 1.6 > cap ? clamp(lead, a + cap / 2 - 0.8, b - cap / 2 + 0.8) : (a + b) / 2) + (go === 0 && g.ms < goAt ? 1 : 0); W = Math.min(W, cap);
-      const k = lone ? 3.4 : g.now < rushed ? 7 : 2.6; // after a hush the flyer is off like a rocket, so the camera is too view = { a: damp(view.a, mid - W / 2, k, dt), b: damp(view.b, mid + W / 2, k, dt) }; w.chase(frame(view.a, view.b, n), 9);
+      // after a hush the flyer is off like a rocket, so the camera is too
+      const k = lone ? 3.4 : g.now < rushed ? 7 : 2.6;
+      view = { a: damp(view.a, mid - W / 2, k, dt), b: damp(view.b, mid + W / 2, k, dt) }; w.chase(frame(view.a, view.b, n), 9);
     }
 
     // ------------------------------------------------ robots with nerves, or without

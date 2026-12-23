@@ -108,20 +108,21 @@ function fx(f: Fx) {
 }
 
 // ---------------------------------------------------------------- host controls
-let hostCan: string[] = [], hostNote = '', hostList: [string, string][] = [], free = false;
-const HOST: Record<string, [string, string]> = { start: ['Start the show!', 'go'], short: ['Short show, 8 min', 'pale'], long: ['Long show, 15 min', 'pale'], one: ['Play just one event…', 'pale'], lobby: ['Back to the green', 'pale'], again: ['Again!', 'go'], pause: ['Pause', 'pale'], resume: ['Carry on', 'go'], skip: ['Skip this event', 'pale'], ban: ['Never play this one again', 'pale'], bots: ['Add a house player', 'pale'], nobots: ['Remove house players', 'pale'], end: ['End the show here', 'warn'] };
+let hostCan: string[] = [], hostNote = '', hostList: [string, string][] = [], heirs: [number, string][] = [], free = false;
+const HOST: Record<string, [string, string]> = { start: ['Start the show!', 'go'], short: ['Short, 8 min', 'pale'], long: ['Long, 15 min', 'pale'], one: ['Play just one event…', 'pale'], lobby: ['Back to the green', 'pale'], again: ['Again!', 'go'], pause: ['Pause', 'pale'], resume: ['Carry on', 'go'], skip: ['Skip this event', 'pale'], ban: ['Never play this one again', 'pale'], bots: ['Add a house player', 'pale'], nobots: ['Remove house players', 'pale'], pass: ['Let somebody else be the host…', 'pale'], end: ['End the show here', 'warn'] };
 function openHost() {
   const close = () => veil.remove();
+  const one = (k: string) => { const [t, c] = HOST[k] ?? [k, 'pale']; return press(h('button.btn.' + c, null, t), () => { if (k === 'one' || k === 'pass') { close(); openList(k === 'one' ? 'Which one?' : 'Who is in charge?', k === 'one' ? hostList.map(([id, n]) => ['one:' + id, n]) : heirs.map(([s, n]) => ['to:' + s, n])); return; } tell({ t: 'host', do: k }); if (k !== 'bots') close(); }); };
   const veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.mid', null, 'You are the host'), hostNote ? h('div.small', null, hostNote) : null,
-    ...hostCan.map(k => { const [t, c] = HOST[k] ?? [k, 'pale']; return press(h('button.btn.' + c, null, t), () => { if (k === 'one') { close(); openList(); return; } tell({ t: 'host', do: k }); if (k !== 'bots') close(); }); }),
+    ...hostCan.filter(k => k !== 'long').map(k => k === 'short' ? h('div.row', null, one(k), one('long')) : one(k)),
     h('div.row', null, press(h('button.btn.pale', null, 'Quieter'), () => tell({ t: 'host', do: 'vol-' })), press(h('button.btn.pale', null, 'Louder'), () => tell({ t: 'host', do: 'vol+' }))),
     press(h('button.btn', null, 'Close'), close)));
   app.append(veil);
 }
 
-/** One event on its own: "again, again!" */
-function openList() {
-  const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host.scroll', null, h('div.mid', null, 'Which one?'), ...hostList.map(([id, n]) => press(h('button.btn.pale', null, n), () => { tell({ t: 'host', do: 'one:' + id }); close(); })), press(h('button.btn', null, 'Close'), close)));
+/** One event on its own ("again, again!"), or somebody else in charge */
+function openList(ask: string, list: [string, string][]) {
+  const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host.scroll', null, h('div.mid', null, ask), ...list.map(([id, n]) => press(h('button.btn.pale', null, n), () => { tell({ t: 'host', do: id }); close(); })), press(h('button.btn', null, 'Close'), close)));
   app.append(veil);
 }
 /** Between shows anybody may have a change of heart about their face. */
@@ -201,7 +202,7 @@ function connect() {
       else if (m.t === 'pad') mount(m.id, m.pad);
       else if (m.t === 'up') { if (m.id === padId) widget?.update?.(m.up); }
       else if (m.t === 'fx') fx(m.fx);
-      else if (m.t === 'host') { hostCan = m.can; hostNote = m.note ?? ''; hostList = m.list ?? []; if (free !== !!m.free) { free = !!m.free; chrome(); } }
+      else if (m.t === 'host') { hostCan = m.can; hostNote = m.note ?? ''; hostList = m.list ?? []; heirs = m.heirs ?? []; if (free !== !!m.free) { free = !!m.free; chrome(); } }
       else if (m.t === 'ask') { if (!joined) { if (m.who.length) askWho(m.who); else askName(); } }
       else if (m.t === 'hold') hold(m.on, m.b);
       else if (m.t === 'slip') { offset -= m.ms; for (const s of samples) s.off -= m.ms; }

@@ -43,9 +43,9 @@ const chairsRound: Round = {
     'chairs.parp': [{ w: 'R', t: 'That was not the band.' }, { w: 'R', t: 'I shall pretend I did not hear {p}.' }, { w: 'D', t: 'Somebody open a window!' }, { w: 'R', t: 'Good heavens, {p}.' }, { w: 'D', t: 'Honey, we all heard it.' }],
     'chairs.heap': [{ w: 'D', t: 'That is not a chair, that is a person!' }, { w: 'R', t: 'Manners cost nothing. Neither did that.' }, { w: 'R', t: '{p} has been declined by the furniture.' }, { w: 'D', t: 'I felt that one in my own hips.' }],
     'chairs.loo': [{ w: 'R', t: 'The smallest room goes to {p}.' }, { w: 'R', t: 'Do wash your hands, {p}.' }, { w: 'D', t: 'Take your time in there!' }],
-    'chairs.share': [{ w: 'R', t: 'One cheek each. It is allowed.' }, { w: 'D', t: 'Well, now they have to get married.' }, { w: 'D', t: 'Room for a little one!' }],
+    'chairs.share': [{ w: 'R', t: 'One cheek each. It is allowed.' }, { w: 'D', t: 'Cosy! Nobody breathe out!' }, { w: 'D', t: 'Room for a little one!' }],
     'chairs.nobody': [{ w: 'R', t: 'I have seen quicker furniture.' }, { w: 'D', t: 'Is anybody going to sit down?' }, { w: 'R', t: 'Take all the time you need.' }],
-    'chairs.last': [{ w: 'R', t: 'One throne. Nobody breathe.' }, { w: 'R', t: 'My own chair. Do be careful with it.' }, { w: 'D', t: 'I cannot look. Tell me who sat.' }],
+    'chairs.last': [{ w: 'R', t: 'One throne. No manners.' }, { w: 'R', t: 'My own chair. Do be careful with it.' }, { w: 'D', t: 'I cannot look. Tell me who sat.' }],
     'chairs.odd': [{ w: 'R', t: 'Somebody has wound it the wrong way.' }, { w: 'D', t: 'I think I am going to be sick.' }, { w: 'R', t: 'My mother loved this record.' }, { w: 'D', t: 'Is the gramophone all right?' }],
   },
 

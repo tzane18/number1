@@ -10,7 +10,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 
 * **Explain nothing.** The TV does it, in one sentence, before every event.
 * **The next show starts by itself** after the prizes, in a bigger place. To stop, press "Back to the green".
-* **The three lines on the host's phone** open a menu: pause, skip an event, never play it again, a short or a long show, or just one event.
+* **The little wheel on the host's phone** opens a menu: pause, skip an event, never play it again, a short or a long show, just one event, or let somebody else be the host.
 * **Three or four people?** The house lends you a few creatures to fill the stage. They cannot win.
 * **No phone?** Share one. A child and a grandparent on one phone are the team to beat.
 * **Late arrivals** point at the small code in the corner between two events, and join at the next one. Whoever goes to bed leaves a sleepwalker behind.

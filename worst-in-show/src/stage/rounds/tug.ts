@@ -62,7 +62,7 @@ const tug: Round = {
     { id: 'whisper', name: 'The Whisper Match', note: 'Captains may only mouth it. No noise!' },
   ],
   lines: {
-    'tug.title': [{ w: 'R', t: 'Tug of War. The oldest way to ruin a family.' }, { w: 'D', t: 'I love this one. Somebody always eats mud.' }, { w: 'R', t: 'One rope. Two teams. No dignity.' }, { w: 'R', t: 'I trained for this. I was asked to stop.' }],
+    'tug.title': [{ w: 'R', t: 'Tug of War. How families settled things before lawyers.' }, { w: 'D', t: 'I love this one. Somebody always eats mud.' }, { w: 'R', t: 'One rope. Two teams. No dignity.' }, { w: 'R', t: 'I trained for this. I was asked to stop.' }],
     'tug.captain': [{ w: 'R', t: '{p} will now shout at {q}.' }, { w: 'R', t: '{p} has been given power. Heaven help us.' }, { w: 'D', t: 'I would follow that captain anywhere. Nearly.' }, { w: 'R', t: 'Orders today will be shouted by {p}.' }],
     'tug.fall': [{ w: 'R', t: 'Pulling the ground there, {p}.' }, { w: 'D', t: 'So keen! So early!' }, { w: 'R', t: 'The rope was over there, {p}.' }, { w: 'D', t: 'That is not the rope, sweetheart!' }],
     'tug.wrong': [{ w: 'R', t: '{p} is obeying the enemy.' }, { w: 'D', t: 'Wrong captain! Wrong captain!' }, { w: 'R', t: 'I smell treason. It is {p}.' }],
@@ -71,7 +71,7 @@ const tug: Round = {
     'tug.cow': [{ w: 'R', t: 'A cow. On the rope. With views.' }, { w: 'D', t: 'She is heavier than she looks!' }],
     'tug.goosed': [{ w: 'R', t: 'Taking orders from livestock, {p}.' }, { w: 'D', t: 'They listened to an animal!' }, { w: 'R', t: '{p} has changed employer.' }],
     'tug.mud': [{ w: 'R', t: 'And into the mud. All of them.' }, { w: 'D', t: 'Oh, that is a lovely big heap!' }, { w: 'R', t: 'Like washing. Dirty, dirty washing.' }, { w: 'D', t: 'The pigs look so pleased!' }],
-    'tug.last': [{ w: 'R', t: 'One pull each. This is what training is for.' }, { w: 'D', t: 'I cannot look! I am looking!' }, { w: 'R', t: 'The deciding pull. Nobody breathe on it.' }],
+    'tug.last': [{ w: 'R', t: 'One pull each. This is what training is for.' }, { w: 'D', t: 'They both want it! I can tell by the eyebrows!' }, { w: 'R', t: 'The deciding pull. Nobody breathe on it.' }],
     'tug.nobody': [{ w: 'R', t: 'Nobody pulled. The rope is embarrassed.' }, { w: 'D', t: 'Hello? Is anybody holding that?' }],
     'tug.dive': [{ w: 'D', t: 'And down goes the captain!' }, { w: 'R', t: 'A good captain sinks with the team.' }, { w: 'R', t: 'Promoted to the mud, {p}.' }],
   },

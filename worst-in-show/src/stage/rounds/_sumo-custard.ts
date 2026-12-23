@@ -19,7 +19,7 @@ export class Custard {
   constructor(w: World, readonly size: number, readonly level: number) {
     const count = RINGS * (SPOKES + 1), geo = new THREE.BufferGeometry(), idx: number[] = [];
     this.pos = new THREE.BufferAttribute(new Float32Array(count * 3), 3); this.nor = new THREE.BufferAttribute(new Float32Array(count * 3), 3); this.col = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
-    for (let r = 0; r < RINGS; r++) for (let s = 0; s <= SPOKES; s++) { const q = size * (0.12 + (0.88 * r) / (RINGS - 1)), a = (s / SPOKES) * Math.PI * 2; this.pos.setXYZ(r * (SPOKES + 1) + s, Math.cos(a) * q, level, Math.sin(a) * q); }
+    for (let r = 0; r < RINGS; r++) for (let s = 0; s <= SPOKES; s++) { const q = size * (0.02 + (0.98 * r) / (RINGS - 1)), a = (s / SPOKES) * Math.PI * 2; this.pos.setXYZ(r * (SPOKES + 1) + s, Math.cos(a) * q, level, Math.sin(a) * q); }
     for (let r = 0; r < RINGS - 1; r++) for (let s = 0; s < SPOKES; s++) { const a = r * (SPOKES + 1) + s, b = a + SPOKES + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     geo.setIndex(idx); geo.setAttribute('position', this.pos); geo.setAttribute('normal', this.nor); geo.setAttribute('color', this.col);
     this.mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.26, metalness: 0 })); this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; w.set.add(this.mesh);

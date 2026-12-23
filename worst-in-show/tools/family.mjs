@@ -1,5 +1,7 @@
 // Real phones, real touches: opens the TV and a few phone sized browsers, types names, draws creatures, starts the show and plays with thumbs.
 //   node tools/family.mjs --phones=3 --only=sumo --for=95 --draft --out=/some/dir [--bots=2] [--every=2]     (the show takes about 25 seconds to get to the event)
+// Writes diary.txt as well: everything the TV said and showed, second by second, and how long each person had nothing to press.
+// A whole evening for the critics:  --phones=4 --for=700 --every=3
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -30,6 +32,16 @@ try {
   await ph[0].waitForSelector('.sheet canvas', { timeout: 8000 }); await ph[0].waitForTimeout(700); await shots('2-draw-empty');
   for (let i = 0; i < N; i++) { const b = await ph[i].locator('.sheet').boundingBox(), m = ph[i].mouse, X = x => b.x + b.width * x, Y = y => b.y + b.height * y; await m.move(X(.3), Y(.3)); await m.down(); for (let k = 0; k <= 24; k++) { const t = k / 24 * 6.4 - 2.4; await m.move(X(.5 + Math.cos(t) * (.22 + .04 * i)), Y(.52 + Math.sin(t) * .27)); } await m.up(); await ph[i].locator('.ink').nth(1 + i).click(); await m.move(X(.42), Y(.62)); await m.down(); for (let k = 0; k <= 8; k++) await m.move(X(.42 + k * .02), Y(.62 + Math.sin(k / 8 * 3.1) * .06)); await m.up(); }
   await shots('3-drawn'); for (const p of ph) await p.locator('.btn.go').click(); await ph[0].waitForTimeout(1200); await shots('4-ready'); await tv.screenshot({ path: join(out, 'tv-lobby.png') });
+  await tv.evaluate(() => {
+    const { hud, show, clock } = window.wis, D = window.diary = [], put = (k, t) => D.push([+clock.now.toFixed(1), k, String(t)]), idle = window.idle = {};
+    const wrap = (k, f) => { const was = hud[k]; hud[k] = function (...x) { try { f(...x); } catch { /* only a diary */ } return was.apply(this, x); }; };
+    wrap('caption', (w, t) => put(w === 'R' ? 'Reginald' : 'Dot', t)); wrap('prompt', (t, sub) => t && put('card', t + (sub ? ' / ' + sub : ''))); wrap('big', (t, o) => put('BIG', t + (o?.sub ? ' / ' + o.sub : ''))); wrap('toast', t => put('note', t));
+    wrap('title', (n, how, no, o) => put('TITLE', [n, how, no, o?.twist, o?.record].filter(Boolean).join(' / '))); wrap('replay', n => n && put('replay', n)); wrap('board', (all, o) => put('board', (o?.title ?? 'Standings') + ': ' + [...all].sort((x, y) => y.score - x.score).map(p => `${p.name} ${p.score}`).join(', ')));
+    let was = ''; setInterval(() => {
+      if (show.now !== was) put('>>>', was = show.now); if (clock.paused) return;
+      for (const p of show.players) if (!p.bot) { const m = idle[p.name] ??= { from: clock.now, long: [] }, busy = p.pad && p.pad.k !== 'wait'; if (busy) { if (clock.now - m.from > 6) m.long.push(`${m.from.toFixed(0)}s for ${(clock.now - m.from).toFixed(0)}s (until ${show.now})`); m.from = clock.now; } }
+    }, 200);
+  });
   // the first phone is the host
   await ph[0].locator('.top .menu').click(); await ph[0].waitForTimeout(400); await ph[0].screenshot({ path: join(out, '5-host.png') }); await ph[0].locator('.host .btn', { hasText: /start/i }).first().click();
   const t0 = Date.now(); let n = 0, last = '', over = false;
@@ -43,6 +55,8 @@ try {
     if ((Date.now() - t0) / 1000 > secs || s.now === 'done') { say('results ' + JSON.stringify(s.hist)); over = true; break; }
     await tv.waitForTimeout(Math.max(30, n * every * 1000 - (Date.now() - t0)));
   }
+  const diary = await tv.evaluate(() => ({ d: window.diary, idle: window.idle, p: window.wis.show.players.map(p => ({ name: p.name, house: !!p.bot, score: p.score, prizes: p.prizes })) }));
+  writeFileSync(join(out, 'diary.txt'), [...diary.d.map(([t, k, x]) => `${String(t).padStart(6)}  ${k.padEnd(9)} ${x}`), '', 'NOTHING TO PRESS (stretches longer than six seconds)', ...Object.entries(diary.idle).map(([n, m]) => `${n}: ${m.long.join('; ') || 'never'}`), '', 'AT THE END', ...diary.p.map(p => JSON.stringify(p))].join('\n'));
 } catch (e) { bad++; say('TOOL ERROR ' + String(e.stack || e).slice(0, 700)); } finally { await browser.close(); srv?.kill(); }
 async function thumb(p, i) {
   const k = await p.evaluate(() => { const e = document.querySelector('.pad'); return e ? e.className : ''; }); const v = p.viewportSize(), m = p.mouse, pause = ms => p.waitForTimeout(ms);

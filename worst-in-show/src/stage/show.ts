@@ -172,9 +172,9 @@ export class Show {
     this.hostSlot = n.slot; if (h0) { this.sendMe(h0); this.sendHost(h0); } this.sendMe(n); this.sendHost(n); this.drawLobby();
   }
   private sendHost(p: Player) {
-    const me = p.slot === this.hostSlot, free = this.phase === 'lobby' || this.phase === 'end', robots = this.players.some(q => q.bot);
-    const can = !me ? [] : this.clock.paused ? ['resume'] : this.phase === 'lobby' ? ['start', 'short', 'long', 'one', 'bots', ...(robots ? ['nobots'] : [])] : this.phase === 'end' ? ['again', 'one', 'lobby'] : ['pause', 'skip', ...(this.current && this.current !== FINALE ? ['ban'] : []), 'end'];
-    const n = Math.max(3, this.people.length); this.net.send(p.slot, { t: 'host', can, free, note: me && this.phase === 'lobby' ? `${plural(this.people.length, 'player')} so far` : undefined, list: can.includes('one') ? [...ROUNDS, FINALE].filter(r => n >= r.min && n <= r.max).map(r => [r.id, r.name]) : undefined });
+    const me = p.slot === this.hostSlot, free = this.phase === 'lobby' || this.phase === 'end', robots = this.players.some(q => q.bot), heirs = me ? this.humans.filter(q => q !== p && q.on && !q.bot && q.name).map((q): [number, string] => [q.slot, q.name]) : [], pass = heirs.length ? ['pass'] : [];
+    const can = !me ? [] : this.clock.paused ? ['resume'] : this.phase === 'lobby' ? ['start', 'short', 'long', 'one', 'bots', ...(robots ? ['nobots'] : []), ...pass] : this.phase === 'end' ? ['again', 'one', 'lobby', ...pass] : ['pause', 'skip', ...(this.current && this.current !== FINALE ? ['ban'] : []), ...pass, 'end'];
+    const n = Math.max(3, this.people.length); this.net.send(p.slot, { t: 'host', can, free, note: me && this.phase === 'lobby' ? `${plural(this.people.length, 'player')} so far` : undefined, list: can.includes('one') ? [...ROUNDS, FINALE].filter(r => n >= r.min && n <= r.max).map(r => [r.id, r.name]) : undefined, heirs: heirs.length ? heirs : undefined });
   }
   private hostNews(all = false) { for (const p of this.players) if (!p.bot && p.on && (all || p.slot === this.hostSlot)) this.sendHost(p); }
 
@@ -189,6 +189,11 @@ export class Show {
     else if (what === 'skip' && this.phase === 'show') { this.hud.toast('The host moves us along.', '#24305e', 2); this.clock.abort(); }
     else if (what === 'ban' && this.phase === 'show') { const r = this.current; if (r && r !== FINALE) { this.banned.push(r.id); this.hud.toast(`${r.name} has been put in the bin.`, '#24305e', 2.4); } this.clock.abort(); }
     else if (what === 'end' && this.phase === 'show') { this.quitting = true; this.clock.abort(); }
+    else if (what.startsWith('to:')) {
+      // the first one in is often the smallest one in, so the job can be handed on
+      const q = this.bySlot(Number(what.slice(3))), old = this.host; if (!q || q.bot || !q.on || q === old) return;
+      this.hostSlot = q.slot; for (const p of [old, q]) if (p) { this.sendMe(p); this.sendHost(p); } this.hud.toast(`${q.name} is the host now.`, '#24305e', 2.4); this.drawLobby();
+    }
     else if (what === 'bots' && this.players.length < 30) { this.addBot(true); this.sound.play('join'); this.hostNews(); }
     else if (what === 'nobots') { this.dropBots(); this.hostNews(); }
     else if (what === 'vol+' || what === 'vol-') { const v = this.sound.setVolume(this.sound.vol + (what === 'vol+' ? 0.12 : -0.12)); this.sound.play('ding'); this.hud.toast(`Volume ${Math.round(v * 100)}`, '#24305e', 1.2); }
