@@ -115,7 +115,7 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
   // the one who kept us waiting closes the show
   stars = r.shuffle(stars); if (late && stars.includes(late)) stars = [...stars.filter(p => p !== late), late];
   const n = stars.length, size = Math.min(5, Math.ceil(n / 6)), G = Math.ceil(n / size), R = buildRunway(g, size, ps.length), sc = [1.42, 1.36, 1.22, 1.15, 1.1][size - 1]!, wide = [0, 3.1, 2.65, 2.45, 2.3][size - 1]!;
-  /** seconds between two entrances: whole and half beats of the music */ const T = 0.588 * (G <= 3 ? 6 : G <= 4 ? 5 : 4), WALK = 1.45, FIRST = 1.95;
+  /** seconds between two entrances: whole and half beats of the music */ const T = 0.588 * (G <= 3 ? 6 : 5), WALK = 1.45, FIRST = 1.95;
   const groups: Walk[][] = []; let at = 0;
   for (let k = 0; k < G; k++) { const m = Math.floor(n / G) + (k >= G - (n % G) ? 1 : 0); groups.push(stars.slice(at, at + m).map((p, i): Walk => {
     const u = w.puppet(p, p.extra === 'walk' ? nightcap(p.look ?? p.d) : p.look); u.scale = sc; u.visible = false; u.place(0, -9, 0);
@@ -208,7 +208,7 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
     const edge = q.find(z => z.oops === 'edge');
     g.play('crack', { vol: 0.5, rate: 1.5 }); g.play('ding', { vol: 0.35, rate: 1.6 }); w.punch(1); R.flash(k * 3); R.flash(k * 3 + 2); R.flash(k * 3 + 5); for (const z of q) { g.fx(z.p, { f: '#ffffff', m: 'CLICK!', v: [90], ms: 700 }); z.p.spot++; }
     strikeModels(); frame = cover(q); const f0 = frame; g.later(0.08, () => { for (const z of q) if (z.state === 'pose' && z.p.extra !== 'walk') z.u.mood = 'freeze'; });
-    await g.wait(G > 6 ? 0.95 : 1.4);
+    await g.wait(Math.min(1.4, T - WALK - 0.05)); // the next ones must not be kept waiting behind the curtain
     f0.animate([{}, { transform: 'translateY(-115%) rotate(-9deg)' }], { duration: 230 / g.clock.speed, fill: 'forwards', easing: 'ease-in' }); g.later(0.3, () => f0.remove()); g.play('paper', { vol: 0.5 }); g.play(k % 2 ? 'clap' : 'cheer', { vol: 0.5 });
     for (const z of q) { const v = z.u; z.state = 'dance'; v.spin = 0; v.y = RUN.y; v.mood = 'dance'; v.punch(-0.25); g.up(z.p, { ...roses, sub: 'you were wonderful' }); }
     if (edge) { quiet(plunge(g, edge, R)); quiet(g.say('mk.oops', { now: true })); }

@@ -359,7 +359,7 @@ async function race(g: Game) {
     { const l = running().filter(r => !isHouse(r.p)), sr = Math.max(0.1, F - S.snail.x - S.snail.w * 0.5 * S.snail.scale), lr = l.length ? Math.max(0, F - Math.min(...l.map(nose))) : 0; snailV = damp(snailV, clamp(sr / Math.max(0.1, lr / 5.9 + form - Math.min(1, cheer) * 0.3), 0.95, 4.8), 8, dt); }
     snail(dt * w.slow, true);
     const sn = S.snail.x + S.snail.w * 0.5 * S.snail.scale, l = running(), last = l.length ? Math.max(...l.map(nose)) : F; if (taps) { S.snail.punch(0.05); if (g.rng.chance(0.15)) w.bits.burst('heart', S.snail.x, 1.6, 5.8, 1, { up: 3, speed: 1 }); }
-    if (!tense && l.length && l.length <= 3 && F - sn < 2.2 && F - last < 7) { tense = true; w.slow = 0.5; g.play('ooh'); g.sound.dip(0.2); w.look({ ...shot(F - 2.2, 14) }, 0.8); }
+    if (!tense && l.length && l.length <= 3 && F - sn < 2.2 && F - last < 7) { tense = true; w.slow = 0.5; g.play('ooh'); g.sound.dip(0.2); const T = shot(F - 2.2, 14.5); w.look({ ...T, ly: T.ly - 1.45 }, 0.8); }
     if (sn >= F && l.length) { slug = g.now; return true; }
     return !l.length || t > 10;
   });

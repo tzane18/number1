@@ -217,7 +217,7 @@ const cake: Round = {
       const c = q.cut!, nx = -(c[3]! - c[1]!); if (Math.abs(nx) < 1e-3) return ['big', 'small'];
       return nx < 0 ? ['big', 'small'] : ['small', 'big'];
     };
-    const grumbled = new Set<string>();
+    const grumbled = new Set<string>(); /** how many cakes somebody never cut at all */ const idle = new Map<Guest, number>();
     const eat = async (q: Guest, d: Dog) => {
       const how = draw(g, 'exit', ['spit', 'other', 'sky']), out = how === 'other' ? (d === big ? small : big) : d;
       // a dog complains once an event. After that the name and the number stay up instead
@@ -330,7 +330,7 @@ const cake: Round = {
           q.share = share(poly, q.cut); const m = Math.min(q.share, 1 - q.share), gone = m < 0.004; q.extra = gone ? 0 : fine(order.tops, q.cut); q.err = gone ? LOST : Math.abs(m - order.want) * 100 + q.extra; const what = order.want === 0.5 ? 'half' : order.want === 0.25 ? 'a quarter' : order.want === 0.2 ? 'a fifth' : order.want === 0.1 ? 'a tenth' : 'a third', c = q.extra / 5;
           const why = gone ? 'Missed an entire cake' : q.extra > q.err - q.extra ? (ed === 'wedding' ? 'Divorced a couple made of sugar' : `Put out ${['', 'a candle', 'two candles', 'three candles', 'four candles', 'five candles'][c] ?? 'the candles'} with a knife`) : order.want === 0.5 ? `Called ${pct(m)} and ${100 - pct(m)} a fair half` : `Thought ${pct(m)} percent was ${what}`; if (!q.low || q.err > q.low.err) q.low = { err: q.err, why };
         }
-        q.total += q.err;
+        if (!q.cut) idle.set(q, (idle.get(q) ?? 0) + 1); q.total += q.err;
       }
       const table = [...gs].sort((a, b) => a.total - b.total), cutters = gs.filter(q => q.cut).sort((a, b) => a.err - b.err);
 
@@ -395,7 +395,7 @@ const cake: Round = {
     } else await g.wait(0.6);
     // the largest total is the worst, just as the phones have been saying. Somebody who never cut at all was in the kitchen
     const flops = row.filter(q => !tops.has(q.p) && q.low).sort((a, b) => b.total - a.total || b.low!.err - a.low!.err), flop = flops[0], marks = new Map(row.filter(q => q.total < LOST * ROUNDS).map(q => [q.p, q.total] as const));
-    g.finish({ order: order2, best: win.total < LOST * ROUNDS ? `Three cakes, only ${win.total.toFixed(1)} out` : 'Nobody touched a single cake', marks: marks.size ? { of: marks, less: true, say: v => `${v.toFixed(1)} percent out` } : undefined, worst: flop ? { p: flop.p, why: flop.eaten > 1 ? `Eaten ${['', '', 'twice', 'three times'][flop.eaten]} by hungry dogs` : flop.low!.why + (flop.eaten && flop.low!.err >= LOST ? ' and got eaten' : '') } : undefined });
+    g.finish({ order: order2, best: win.total < LOST * ROUNDS ? `Three cakes, only ${win.total.toFixed(1)} out` : 'Nobody touched a single cake', marks: marks.size ? { of: marks, less: true, say: v => `${v.toFixed(1)} percent out` } : undefined, worst: flop ? { p: flop.p, why: flop.eaten > 1 ? `Eaten ${['', '', 'twice', 'three times'][flop.eaten]} by hungry dogs` : idle.has(flop) && flop.low!.err < LOST ? (idle.get(flop) === 1 ? 'Left one whole cake uncut' : 'Left two whole cakes uncut') : flop.low!.why + (flop.eaten && flop.low!.err >= LOST ? ' and got eaten' : '') } : undefined });
   },
 };
 export default cake;

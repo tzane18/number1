@@ -24,7 +24,7 @@ const wall: Make<Wall> = (pad, ctx) => {
       if (performance.now() - turned < 400) return; if (step && i === mus) { ctx.play('no'); return; }
       // tap a stamped one to take the stamp off again, or another one to move it
       if (step) loo = i === loo ? -1 : i; else mus = i === mus ? -1 : i;
-      ctx.play('pop'); ctx.buzz(15); show(); ctx.send(step ? { x: loo, t: ctx.now() } : { i: mus, t: ctx.now() });
+      ctx.play('pop'); ctx.buzz(15); show(); ctx.send(step ? { ...(mus < 0 ? {} : { i: mus }), x: loo, t: ctx.now() } : { i: mus, t: ctx.now() }); // both together, because a phone that comes back repeats its last answer
     });
     return { b, stamp };
   });

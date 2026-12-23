@@ -513,17 +513,19 @@ const climb: Round = {
     const g0 = gate; await g.loop((_, t) => { const k = clamp(t / 1.3); gate = g0 * (1 - k * k); sink = 7.5 - k * 1.5; if (r.next() < 0.1) g.play('creak', { vol: 0.2 }); return k >= 1; });
     gate = 0; phase = 'leap'; phaseAt = clock; rankAt = 0; nextGoose = clock + (geeseBy.length ? 0.7 : 2.5); g.sound.dip(1, 0.1); g.sound.hurry(1.18); g.play('crash', { vol: 0.6 }); g.play('go'); w.shake(0.4); w.bits.burst('star', 0, levelY(LAST + 1), 1.6, 16, { speed: 7 }); g.hud.prompt(null); void g.hud.big('LEAP!', { secs: 0.7, c: '#ffd34d' }).catch(() => {}); g.fx(g.players, { m: 'LEAP!', v: [90], ms: 700 });
     const s0 = sink; g.play('roll', { vol: 0.5, delay: 0.8 });
-    await g.loop(dt => { if (sink > 0) { const k = clamp((clock - phaseAt - 0.8) / 3.4); sink = s0 * (1 - smooth(k)); if (r.chance(dt * 5)) g.play('creak', { vol: 0.25 }); if (sink <= 0) { g.play('ding'); w.shake(0.25); w.bits.burst('star', th.x, th.y, 1.4, 10, { speed: 5 }); } } return !!champ || !fs.some(f => f.st !== 'swim') || clock - phaseAt > 14; });
+    await g.loop(dt => { if (sink > 0) { const k = clamp((clock - phaseAt - 0.8) / 3.4); sink = s0 * (1 - smooth(k)); if (r.chance(dt * 5)) g.play('creak', { vol: 0.25 }); if (sink <= 0) { g.play('ding'); w.shake(0.25); w.bits.burst('star', th.x, th.y, 1.4, 10, { speed: 5 }); } } return !!champ || !fs.some(f => f.st !== 'swim') || (clock - phaseAt > 14 && (clock - phaseAt > 17 || !fs.some(f => f.st === 'air' || f.st === 'tumble'))); }); // whoever is in the air may still land
 
     // ---- nobody made it: the custard chooses its favourite
     let stood = false;
     if (!champ) {
       over = true; breathe(); const real = fs.filter(f => !isHouse(f.p)), last = [...(real.length ? real : fs)].sort((a, b) => Number(a.st === 'swim') - Number(b.st === 'swim') || b.out - a.out || b.y - a.y)[0]!; g.sound.dip(0.1, 0.2); await g.wait(0.4); await g.hush(1.2);
+      if (!champ) {
       stood = last.st !== 'swim' && last.st !== 'under';
       g.hud.prompt('Nobody made it!', stood ? 'The last one standing takes the throne' : 'The last one swallowed takes the throne');
       const y0 = Math.min(goo, last.y), y1 = th.y + 3.2; last.st = 'throne'; last.u.mood = 'flail'; geyser.visible = true; g.play('splash', { rate: 0.6 }); g.play('bubble'); g.play('whoosh', { rate: 0.7 }); g.fx(last.p, { m: 'WHOOSH!', sub: 'You lasted longest', v: [200, 40, 200], ms: 1600, f: '#ffdf6b' }); w.tag(last.u, last.p.name, { c: last.p.c, size: 1.3 });
       const x0 = last.x; await g.loop((dt, t) => { const k = smooth(t / 1.6), y = lerp(y0, y1, k); last.x = lerp(x0, th.x, smooth(k * 1.3)); last.y = y; last.u.spin += dt * 9 * (1 - k); geyser.position.set(last.x, (y0 + y) / 2 - 0.4, 1.4); geyser.scale.set(1 + Math.sin(t * 30) * 0.08, Math.max(0.1, y - y0), 1); w.bits.burst('drop', last.x, y, 2, 2, { colours: GOO, speed: 4, up: 3, size: 0.4 }); w.chase(shotAt(lerp(camMid, th.y + 1.6, k), 13), 6); return k >= 1; });
       carried = true; g.later(0.25, () => { geyser.visible = false; }); win(last);
+      }
     }
     const c = champ as unknown as Climber, up = alive().filter(f => f !== c);
     await g.wait(1.1); lastSay = -9; talk('climb.win', c.p, 0); g.hud.prompt(null);
@@ -537,7 +539,7 @@ const climb: Round = {
     const real = g.people.map(p => of.get(p)!), sad = real.filter(f => f !== c && f.how > 0).sort((a, b) => b.how - a.how || a.up - b.up)[0] ?? real.filter(f => f !== c).pop() ?? fs.filter(f => f !== c).pop();
     // the reason on the prize card: something true, and never the same sentence twice in an evening
     const most = Math.max(...fs.map(f => f.up)), swallowed = c.dips === 2 ? 'twice' : `${words(c.dips)} times`, why: string[] = [], any = ['Took the only good seat in the house', 'One tower, one throne, one very pleased bottom', 'Sat down, and nobody could stop them', 'Now rules a tower, a throne and a lot of custard', 'Got the chair, and custard for the whole family', 'Climbs like a cupboard, sits like a monarch', 'The throne is still warm, and it is theirs', 'Not the tidiest way up, but the only one that counted'];
-    if (carried) why.push(...(stood ? ['Last one standing, so the custard carried them up', 'Would not fall in, so the custard came and got them'] : ['Swallowed last, so the custard carried them up', 'Nobody reached the throne, so the custard picked a favourite']));
+    if (carried) why.push(...(stood ? ['Last one standing, so the custard carried them up', ...(c.dips ? [] : ['Would not fall in, so the custard came and got them'])] : ['Swallowed last, so the custard carried them up', 'Nobody reached the throne, so the custard picked a favourite']));
     else {
       if (c.arr && c.arr === Math.min(...fs.map(f => f.arr || 1e9))) why.push('First to the top, first to sit down', 'Reached the top before everybody, twice');
       if (c.up === most && c.up > 8) why.push(`Climbed ${words(c.up)} ledges, then sat on it`, `Nobody climbed more. That was ${words(c.up)} ledges`);
