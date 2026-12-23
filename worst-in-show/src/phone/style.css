@@ -8,7 +8,7 @@ button, input { font: inherit; color: inherit; }
 button { border: 0; background: none; padding: 0; touch-action: manipulation; }
 #app { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--cream); transition: background .25s; }
 #app.mine { background: var(--me); }
-#app.dark { --on: #fff !important; background: color-mix(in srgb, var(--me) 38%, #1a1722); }
+#app.dark { --on: #fff !important; background: #2b2133; } @supports (color: color-mix(in srgb, red, blue)) { #app.dark { background: color-mix(in srgb, var(--me) 38%, #1a1722); } }
 .grain { position: absolute; inset: 0; pointer-events: none; opacity: .5; mix-blend-mode: multiply; background: radial-gradient(circle at 20% 10%, rgba(255,255,255,.35), transparent 45%), radial-gradient(circle at 85% 95%, rgba(0,0,0,.16), transparent 55%); }
 .top { position: relative; z-index: 3; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 6px calc(14px + env(safe-area-inset-left)); color: var(--on); min-height: 58px; }
 .top .face { width: 44px; height: 44px; background: var(--paper); border-radius: 50%; display: grid; place-items: center; overflow: hidden; box-shadow: 0 2px 0 rgba(0,0,0,.25); flex: none; }
@@ -31,7 +31,7 @@ button { border: 0; background: none; padding: 0; touch-action: manipulation; }
 .btn[disabled] { opacity: .45; }
 
 /* joining */
-.join { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; padding: calc(18px + env(safe-area-inset-top)) 22px calc(18px + env(safe-area-inset-bottom)); text-align: center; overflow: auto; }
+.join { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; gap: 18px; padding: calc(18px + env(safe-area-inset-top)) 22px calc(18px + env(safe-area-inset-bottom)); text-align: center; overflow: auto; }
 .logo { font-family: 'Abril', Georgia, serif; font-weight: 400; line-height: .84; font-size: clamp(50px, 17vw, 96px); margin: 0; letter-spacing: -.01em; }
 .logo i { display: block; font-style: normal; font-size: .4em; line-height: 1.05; letter-spacing: .08em; }
 .logo.sm { font-size: 40px; }
@@ -64,8 +64,9 @@ button { border: 0; background: none; padding: 0; touch-action: manipulation; }
 
 /* the one big button */
 .press { touch-action: none; gap: 14px; }
-.knob { position: relative; width: min(80vw, 56vh); height: min(80vw, 56vh); border-radius: 50%; display: grid; place-items: center; color: var(--kon, #fff); background: var(--k, #1d1a26); box-shadow: 0 14px 0 color-mix(in srgb, var(--k, #1d1a26) 60%, #000), 0 24px 40px rgba(0,0,0,.35), inset 0 0 0 10px rgba(255,255,255,.22); transition: transform .06s, box-shadow .06s, background .15s; overflow: hidden; }
-.press.dn .knob { transform: translateY(12px) scale(.975); box-shadow: 0 2px 0 color-mix(in srgb, var(--k, #1d1a26) 60%, #000), 0 8px 18px rgba(0,0,0,.35), inset 0 0 0 10px rgba(255,255,255,.34); }
+.knob { --kd: rgba(0,0,0,.55); position: relative; width: min(80vw, 56vh); height: min(80vw, 56vh); border-radius: 50%; display: grid; place-items: center; color: var(--kon, #fff); background: var(--k, #1d1a26); box-shadow: 0 14px 0 var(--kd), 0 24px 40px rgba(0,0,0,.35), inset 0 0 0 10px rgba(255,255,255,.22); transition: transform .06s, box-shadow .06s, background .15s; overflow: hidden; }
+@supports (color: color-mix(in srgb, red, blue)) { .knob { --kd: color-mix(in srgb, var(--k, #1d1a26) 60%, #000); } }
+.press.dn .knob { transform: translateY(12px) scale(.975); box-shadow: 0 2px 0 var(--kd), 0 8px 18px rgba(0,0,0,.35), inset 0 0 0 10px rgba(255,255,255,.34); }
 .knob b { position: relative; font-size: clamp(40px, 13.5vw, 88px); line-height: .92; font-weight: 800; padding: 0 8%; text-wrap: balance; }
 .knob small { position: relative; display: block; font-size: clamp(17px, 4.8vw, 30px); line-height: 1.1; margin-top: 8px; opacity: .92; }
 .knob .lvl { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(255,255,255,.3); }
@@ -79,7 +80,7 @@ button { border: 0; background: none; padding: 0; touch-action: manipulation; }
 .press.out .knob { filter: grayscale(1) brightness(.55); }
 
 /* choosing */
-.pick { justify-content: safe center; gap: 14px; overflow: auto; }
+.pick { justify-content: center; justify-content: safe center; gap: 14px; overflow: auto; }
 .grid { display: grid; gap: 12px; width: 100%; max-width: 760px; }
 .opt { position: relative; min-height: 88px; padding: 10px 12px 12px; font-size: clamp(21px, 6vw, 32px); line-height: 1.05; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; transition: transform .1s var(--pop); overflow: hidden; }
 .opt canvas { max-width: 100%; height: clamp(84px, 21vh, 220px); object-fit: contain; }
@@ -118,4 +119,7 @@ button { border: 0; background: none; padding: 0; touch-action: manipulation; }
   .draw { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto 1fr; column-gap: 16px; justify-items: center; align-content: center; } .draw .sheet { grid-row: 1 / 4; grid-column: 1; } .draw .ask, .draw .bar, .draw .tools { grid-column: 2; } .inks { flex-wrap: wrap; } .ink { flex: 0 0 44px; }
   .knob { width: min(60vw, 66vh); height: min(60vw, 66vh); } .press { flex-direction: row; } .top { min-height: 46px; padding-top: 4px; }
 }
+/* old phones: space between things without "gap" */
+.nogap .top > * + *, .nogap .host .row > * + *, .nogap .tabs > * + *, .nogap .acts > * + *, .nogap .inks > * + * { margin-left: 8px; } .nogap .ammo > * + * { margin-left: 14px; } .nogap .ideas > * { margin: 4px; }
+.nogap .join > * + * { margin-top: 18px; } .nogap .pad > * + *, .nogap .sent > * + *, .nogap .host > * + * { margin-top: 12px; } .nogap .draw > * + *, .nogap .tools > * + * { margin-top: 8px; } .nogap .sheet > *, .nogap .sling > canvas, .nogap .beat > canvas { margin-top: 0 !important; }
 @media (prefers-reduced-motion: reduce) { .arrow, .press.low { animation: none; } }

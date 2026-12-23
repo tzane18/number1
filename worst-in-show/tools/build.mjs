@@ -40,13 +40,19 @@ if (want('web')) {
   const web = join(out, 'web');
   await rm(web, { recursive: true, force: true });
   await mkdir(join(web, 'a'), { recursive: true });
-  const res = await build({
-    entryPoints: { phone: join(root, 'src/phone/main.ts'), stage: join(root, 'src/stage/main.ts') },
-    bundle: true, format: 'esm', splitting: true, minify: !dev, sourcemap: dev ? 'inline' : false, target: ['es2022', 'safari16'],
+  // clamp() is younger than min() and max(), so write it with those
+  const css2 = { name: 'css', setup(b) { b.onLoad({ filter: /\.css$/ }, async f => ({ contents: (await readFile(f.path, 'utf8')).replace(/clamp\(([^,()]+),\s*([^,()]+),\s*([^,()]+)\)/g, 'max($1, min($2, $3))'), loader: 'css' })); } };
+  // phones: whatever the family still has in a drawer. The TV page: a laptop with a reasonably new browser
+  const page = (name, target) => build({
+    entryPoints: { [name]: join(root, `src/${name}/main.ts`) },
+    bundle: true, format: 'esm', splitting: true, minify: !dev, sourcemap: dev ? 'inline' : false, target,
     outdir: join(web, 'a'), entryNames: '[name]-[hash]', chunkNames: 'c-[hash]', assetNames: '[name]-[hash]', metafile: true,
-    loader: { '.woff2': 'file', '.svg': 'text', '.png': 'file', '.jpg': 'file' }, define: { __DEV__: String(dev), __BUILD__: JSON.stringify(await audioStamp()) }, logLevel: 'warning', legalComments: 'none',
-    plugins: [scan], external: ['/fonts/*', '/audio/*'], // served from public/ as they are
+    loader: { '.woff2': 'file', '.svg': 'text', '.png': 'file', '.jpg': 'file' }, define: { __DEV__: String(dev), __BUILD__: JSON.stringify(stamp) }, logLevel: 'warning', legalComments: 'none',
+    supported: { destructuring: true }, // it works everywhere we go; the tool frets about one rare corner of it
+    plugins: [scan, css2], external: ['/fonts/*', '/audio/*'], // served from public/ as they are
   });
+  const stamp = await audioStamp(), two = await Promise.all([page('phone', ['es2019', 'safari12', 'chrome70', 'firefox68']), page('stage', ['es2022', 'safari15.4', 'chrome100'])]);
+  const res = { metafile: { outputs: Object.assign({}, ...two.map(r => r.metafile.outputs)) } };
   const files = Object.entries(res.metafile.outputs);
   const find = (name, ext) => { const f = files.find(([p, o]) => o.entryPoint?.endsWith(name) || (p.endsWith(ext) && p.includes('/' + name.split('/').at(-2) + '-') && ext === '.css')); return f && '/a/' + f[0].split('/').at(-1); };
   const js = { phone: find('src/phone/main.ts', '.js'), stage: find('src/stage/main.ts', '.js') };

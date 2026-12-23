@@ -1,3 +1,4 @@
+import '../shared/old';
 import './style.css';
 import { cleanDoodle, inkBox, type Doodle } from '../shared/doodle';
 import { cleanName, inkOn, PROTO, type FromPhone, type Fx, type Input, type Me, type Pad, type ToPhone } from '../shared/proto';

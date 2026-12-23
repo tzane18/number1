@@ -16,6 +16,10 @@ export function h<T extends HTMLElement = HTMLElement>(sel: string, props?: Reco
   return el;
 }
 
+// A tap is followed by a late "click" on whatever is under the finger by then, which may be something this very tap has just opened.
+let tapped = -1e9;
+addEventListener('click', e => { if (performance.now() - tapped > 450) return; tapped = -1e9; e.stopImmediatePropagation(); e.preventDefault(); }, true);
+
 /** Fire on touch down like a real button, but survive a slide off. */
 export function press(el: HTMLElement, fn: (e: PointerEvent) => void): HTMLElement {
   el.addEventListener('pointerdown', e => { el.classList.add('dn'); try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } });
@@ -24,7 +28,7 @@ export function press(el: HTMLElement, fn: (e: PointerEvent) => void): HTMLEleme
     up();
     if ((el as HTMLButtonElement).disabled) return;
     const r = el.getBoundingClientRect();
-    if (e.clientX > r.left - 30 && e.clientX < r.right + 30 && e.clientY > r.top - 30 && e.clientY < r.bottom + 30) fn(e);
+    if (e.clientX > r.left - 30 && e.clientX < r.right + 30 && e.clientY > r.top - 30 && e.clientY < r.bottom + 30) { tapped = performance.now(); fn(e); }
   });
   el.addEventListener('pointercancel', up);
   return el;

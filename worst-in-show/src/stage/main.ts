@@ -1,3 +1,4 @@
+import '../shared/old';
 import { clamp } from '../shared/rng';
 import { Clock } from './clock';
 import { Sound } from './audio/audio';
