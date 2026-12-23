@@ -21,7 +21,12 @@
 <body>
 <canvas id="world"></canvas>
 <div id="hud"></div>
+<p id="boot" style="position:fixed;inset:0;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:10%;font:700 4vw/1.3 Shantell,sans-serif;color:#fff3df;background:#7a1c26;z-index:99">The curtain is going up…</p>
 <noscript>This game needs JavaScript.</noscript>
+<script>
+function boot(t){var b=document.getElementById('boot');if(!b)return;b.textContent=t||'The internet tripped over the rug. Tap here to try again.';document.onclick=document.onkeydown=function(){var l=[].slice.call(document.querySelectorAll('script[src],link[rel=stylesheet]')),n=l.length,go=function(){if(--n<1)location.reload()};b.textContent='One moment\u2026';l.forEach(function(x){try{fetch(x.src||x.href,{cache:'reload'}).then(go,go)}catch(e){go()}})}}
+setTimeout(function(){boot('Slow internet today. Tap here to try again, or simply wait.')},15000)
+</script>
 <!--js-->
 </body>
 </html>

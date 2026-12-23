@@ -13,6 +13,7 @@ import { ROUNDS } from './programme';
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
 const opt: Options = { bots: num('bots', 0), auto: q.has('auto'), only: (q.get('only') ?? '').split(',').filter(Boolean), host: q.get('host') ?? '', code: q.get('code') ?? undefined, seed: q.has('seed') ? num('seed', 1) : undefined, events: num('events', 4), fill: q.has('fill'), edition: q.get('edition') ?? undefined, venue: q.has('venue') ? num('venue', 0) : undefined, traps: (q.get('traps') ?? '').split(',').filter(Boolean), played: (q.get('played') ?? '').split(',').filter(Boolean) };
 
+document.getElementById('boot')?.remove();
 const clock = new Clock(), hud = new Hud(clock), sound = new Sound(), world = stage();
 clock.speed = num('speed', 1); world.blind = q.has('blind');
 let show: Show;

@@ -68,7 +68,7 @@ if (want('web')) {
   }
   for (const [page, file] of [['phone', 'index.html'], ['stage', 'tv.html']]) {
     let html = await readFile(join(root, 'src', page, 'index.html'), 'utf8');
-    html = html.replace('<!--css-->', css[page] ? `<link rel="stylesheet" href="${css[page]}">` : '').replace('<!--js-->', `<script type="module" src="${js[page]}"></script>`);
+    html = html.replace('<!--css-->', css[page] ? `<link rel="stylesheet" href="${css[page]}">` : '').replace('<!--js-->', `<script type="module" src="${js[page]}" onerror="boot()"></script>`);
     await writeFile(join(web, file), html);
   }
   await writeFile(join(web, '_headers'), '/a/*\n  Cache-Control: public, max-age=31536000, immutable\n/audio/*\n  Cache-Control: public, max-age=604800\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n');

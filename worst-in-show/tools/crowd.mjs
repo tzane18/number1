@@ -16,8 +16,8 @@ const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), dist = process.env.WIS_OUT || join(root, 'dist'), N = +(a.phones || 30), speed = +(a.speed || 1), secs = +(a.for || 100), port = await freePort();
 // the phones borrow the brain of the robots
 mkdirSync(join(dist, 'tmp'), { recursive: true }); const brainFile = join(dist, 'tmp', `brain-${process.pid}.mjs`);
-await build({ stdin: { contents: `export { botThink, newBot, botDoodle, testerName } from './src/stage/bots.ts'; export { Rng } from './src/shared/rng.ts';`, resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', outfile: brainFile, logLevel: 'error' });
-const { botThink, newBot, botDoodle, testerName, Rng } = await import(pathToFileURL(brainFile).href);
+await build({ stdin: { contents: `export { botThink, newBot, botDoodle, testerName } from './src/stage/bots.ts'; export { Rng } from './src/shared/rng.ts'; export { CALM, gather } from './src/shared/proto.ts';`, resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', outfile: brainFile, logLevel: 'error' });
+const { botThink, newBot, botDoodle, testerName, Rng, CALM, gather } = await import(pathToFileURL(brainFile).href);
 
 const free = await slot({ light: true }), log = [], say = s => { log.push(s); console.log(s); }; let bad = 0;
 const srv = a.url ? null : spawn(process.execPath, [join(dist, 'server.mjs'), String(port)], { stdio: 'ignore', env: { ...process.env, WIS_LAG: String(a.lag || 0) } });
@@ -49,8 +49,8 @@ class Phone {
   live(dt) {
     const p = this.p; if (!p.pad || !this.at || this.sleepy || this.ws?.readyState !== 1) return;
     const send = (_, i) => { p.touched = true; p.last = i; if (i.done) p.done = true; if (i.v === 1) p.held = true; if (i.v === 0) p.held = false; if (i.v === 2) { p.held = false; p.fainted = true; setTimeout(() => (p.fainted = false), (p.pad?.faint ?? 1) * 1000 / speed); } 
-      // a real phone gathers taps for a fifth of a second
-      if (i.n && p.pad?.k === 'btn') { this.taps = (this.taps || 0) + 1; if (performance.now() - (this.tapped || 0) < 210 / speed) return; this.tapped = performance.now(); i = { ...i, n: this.taps }; this.taps = 0; }
+      // a real phone gathers taps, and more patiently while somebody hammers
+      if (i.n && p.pad?.k === 'btn') { this.taps = (this.taps || 0) + 1; const q = (performance.now() - (this.tapped || 0)) * speed; if (q > CALM) this.burst = 0; if (q < gather(this.burst || 0)) return; this.burst = (this.burst || 0) + 1; this.tapped = performance.now(); i = { ...i, n: this.taps }; this.taps = 0; }
       this.tell({ t: 'in', id: p.padId, i }); };
     if (p.pad.k === 'custom') { this.fresh -= dt; if (this.fresh > 0) return; const r = this.r, t = this.now(), q = p.pad; this.fresh = r.range(0.5, 1.8);
       if (q.kind === 'cake') { if (!p.done) { const an = r.range(0, 3), o = r.range(-150, 150); send(p, { c: [500 + o - Math.cos(an) * 700, 500 + o - Math.sin(an) * 700, 500 + o + Math.cos(an) * 700, 500 + o + Math.sin(an) * 700].map(Math.round), t, done: 1 }); } else send(p, { w: 'fling', t }); }

@@ -39,6 +39,14 @@ export interface BtnPad {
   lock?: boolean; /** 0..1 fills the button */ meter?: number; note?: string;
 }
 
+/**
+ * How long a phone gathers taps before it sends them. A single tap leaves at once and so does everybody who jumps in a rhythm.
+ * Whoever hammers for seconds is gathered into fewer messages: thirty happy thumbs would otherwise eat a day's allowance of the relay in an evening.
+ */
+export const gather = (burst: number) => (burst < 4 ? 210 : burst < 10 ? 330 : 480);
+/** after so long without a message a burst is over */
+export const CALM = 1100;
+
 /** Hold to run, let go to breathe. The phone itself runs the puff so a slow connection cannot cost anyone the race. */
 export interface PuffPad { k: 'puff'; label: string; rest: string; /** seconds of running in a full chest */ drain: number; /** seconds to refill */ fill: number; /** seconds lying on the floor when it hits zero */ faint: number; lock?: boolean }
 
