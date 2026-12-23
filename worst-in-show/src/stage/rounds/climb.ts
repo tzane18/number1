@@ -298,7 +298,7 @@ const climb: Round = {
     const fire = (f: Climber) => {
       if (f.reload > 0 || blobs.length > 30) return; const crowd = fs.filter(q => q.st === 'swim').length; f.reload = 0.85 + Math.min(1.5, crowd * 0.07);
       const o = new THREE.Mesh(ballGeo, gooM); o.castShadow = true; w.set.add(o); const h = STEP * r.range(3.1, 4.2); blobs.push({ by: f, o, x: f.x, y: goo + 1.2, vy: Math.sqrt(2 * 20 * h), top: goo + h }); f.u.punch(0.45); f.t = 0.3; g.play('pop', { vol: 0.35, pan: f.x / 14, rate: 0.7 }); w.bits.burst('drop', f.x, goo + 0.6, 2.6, 4, { colours: GOO, speed: 2, up: 5 });
-      g.up(f.p, { meter: 0, label: 'Loading' });
+      g.up(f.p, { meter: 0, label: 'Loading', tone: '#8b8494' });
     };
 
     // ---------------------------------------------------------------- robots
@@ -371,7 +371,7 @@ const climb: Round = {
         f.big = Math.max(0, f.big - dt); f.ping = Math.max(0, f.ping - real);
         if (f.st === 'ride') { const q = f.ride!; q.t += dt / q.secs; const a = q.at(clamp(q.t)); f.x = a.x; f.y = a.y; if (q.t >= 1) { f.ride = null; q.end(); if ((f.st as string) === 'ride') { f.st = 'air'; f.from = f.y; } } }
         else if (f.st === 'under') { f.t -= dt; f.y = goo - 3; f.x = damp(f.x, clamp(f.x, -8, 8), 3, dt); if (r.chance(dt * 14)) w.bits.burst('snow', f.x, goo + 0.1, 2.4, 1, { colours: GOO, speed: 1, up: 2.5, size: 0.4 }); if (f.t <= 0) { f.st = 'air'; f.y = goo - 0.2; f.from = goo; const gap = clamp((lead - goo) / STEP - 2, 0, 1.6); f.vy = Math.sqrt(2 * G * STEP * (r.range(2.6, 3.3) + gap)); f.vx = -Math.sign(f.x || 1) * r.range(0.4, 3) * GLIDE; f.dir = f.vx > 0 ? 1 : -1; f.safe = clock + 3; f.spin = 9; w.bits.burst('drop', f.x, goo + 0.3, 2.4, 14, { colours: GOO, speed: 4, up: 13, size: 0.34 }); g.play('deflate', { rate: 0.55, vol: 0.9, pan: f.x / 14 }); g.play('bubble'); g.fx(f.p, { m: 'BUUURP!', sub: 'Second chance. Go!', v: [40, 30, 140], s: 'pop', ms: 1200, f: '#23994a' }); w.tag(f.u, f.p.name, { c: f.p.c, secs: n > 12 ? 2 : Infinity }); talk('climb.burp', f.p, 6); } }
-        else if (f.st === 'swim') { f.t -= dt; f.x += f.dir * 3.1 * (0.45 + 0.55 * f.p.body.stride) * dt; if (Math.abs(f.x) > EDGE) f.dir = f.x > 0 ? -1 : 1; f.y = damp(f.y, goo - 0.95 * SC, 9, dt); if (f.reload > 0) { f.reload -= dt; if (f.reload <= 0) g.up(f.p, { meter: 1, label: 'FIRE!' }); } }
+        else if (f.st === 'swim') { f.t -= dt; f.x += f.dir * 3.1 * (0.45 + 0.55 * f.p.body.stride) * dt; if (Math.abs(f.x) > EDGE) f.dir = f.x > 0 ? -1 : 1; f.y = damp(f.y, goo - 0.95 * SC, 9, dt); if (f.reload > 0) { f.reload -= dt; if (f.reload <= 0) g.up(f.p, { meter: 1, label: 'FIRE!', tone: '#f5b52e' }); } }
         else if (f.st !== 'throne') { step(f, dt); if (f.y < goo - 0.25 && (f.st === 'run' || f.st === 'down' || f.vy < 0) && !over) swallow(f); }
         f.past.push({ t: g.ms, x: f.x, y: f.y, dir: f.dir, on: f.on, run: f.st === 'run' }); if (f.past.length > 60) f.past.shift();
       }
@@ -500,7 +500,8 @@ const climb: Round = {
     // ---- nobody made it: the custard chooses its favourite
     if (!champ) {
       over = true; breathe(); const real = fs.filter(f => !isHouse(f.p)), last = [...(real.length ? real : fs)].sort((a, b) => Number(a.st === 'swim') - Number(b.st === 'swim') || b.out - a.out || b.y - a.y)[0]!; g.sound.dip(0.1, 0.2); await g.wait(0.4); await g.hush(1.2);
-      const y0 = Math.min(goo, last.y), y1 = th.y + 3.2; last.st = 'throne'; last.u.mood = 'flail'; geyser.visible = true; g.play('splash', { rate: 0.6 }); g.play('bubble'); g.play('whoosh', { rate: 0.7 }); g.fx(last.p, { m: 'WHOOSH!', sub: 'The custard likes you', v: [200, 40, 200], ms: 1600, f: '#ffdf6b' }); w.tag(last.u, last.p.name, { c: last.p.c, size: 1.3 });
+      g.hud.prompt('Nobody made it!', last.st === 'swim' || last.st === 'under' ? 'The last one swallowed takes the throne' : 'The last one standing takes the throne');
+      const y0 = Math.min(goo, last.y), y1 = th.y + 3.2; last.st = 'throne'; last.u.mood = 'flail'; geyser.visible = true; g.play('splash', { rate: 0.6 }); g.play('bubble'); g.play('whoosh', { rate: 0.7 }); g.fx(last.p, { m: 'WHOOSH!', sub: 'You lasted longest', v: [200, 40, 200], ms: 1600, f: '#ffdf6b' }); w.tag(last.u, last.p.name, { c: last.p.c, size: 1.3 });
       const x0 = last.x; await g.loop((dt, t) => { const k = smooth(t / 1.6), y = lerp(y0, y1, k); last.x = lerp(x0, th.x, smooth(k * 1.3)); last.y = y; last.u.spin += dt * 9 * (1 - k); geyser.position.set(last.x, (y0 + y) / 2 - 0.4, 1.4); geyser.scale.set(1 + Math.sin(t * 30) * 0.08, Math.max(0.1, y - y0), 1); w.bits.burst('drop', last.x, y, 2, 2, { colours: GOO, speed: 4, up: 3, size: 0.4 }); w.chase(shotAt(lerp(camMid, th.y + 1.6, k), 13), 6); return k >= 1; });
       carried = true; g.later(0.25, () => { geyser.visible = false; }); win(last);
     }
@@ -514,7 +515,7 @@ const climb: Round = {
     // ---------------------------------------------------------------- decide
     const order = g.rank(p => { const f = of.get(p)!; return f === c ? 1e9 : (f.lv === LAST + 1 && f.st !== 'swim' ? 1e6 : 0) + (f.arr ? 1e5 - f.arr * 100 : 0) + f.up * 100 + f.best + f.out * 0.001; });
     const real = g.people.map(p => of.get(p)!), sad = real.filter(f => f !== c && f.how > 0).sort((a, b) => b.how - a.how || a.up - b.up)[0] ?? real.filter(f => f !== c).pop() ?? fs.filter(f => f !== c).pop();
-    const most = Math.max(...fs.map(f => f.up)), best = carried ? 'Carried to the throne by loyal custard' : c.arr && c.arr === Math.min(...fs.map(f => f.arr || 1e9)) ? 'First to the top, first to sit down' : c.up === most && c.up > 8 ? `Climbed ${words(c.up)} ledges, then sat on it` : c.dips > 1 ? r.pick([`Swallowed ${c.dips === 2 ? 'twice' : words(c.dips) + ' times'}, crowned anyway`, 'Eaten by a pudding, then in charge of it', 'Ruled the custard from the inside, then the outside']) : c.dips ? 'From pudding to monarch in one leap' : 'Never swallowed once, straight to the throne';
+    const most = Math.max(...fs.map(f => f.up)), best = carried ? 'Swallowed last, so the custard carried them up' : c.arr && c.arr === Math.min(...fs.map(f => f.arr || 1e9)) ? 'First to the top, first to sit down' : c.up === most && c.up > 8 ? `Climbed ${words(c.up)} ledges, then sat on it` : c.dips > 1 ? r.pick([`Swallowed ${c.dips === 2 ? 'twice' : words(c.dips) + ' times'}, crowned anyway`, 'Eaten by a pudding, then in charge of it', 'Ruled the custard from the inside, then the outside']) : c.dips ? 'From pudding to monarch in one leap' : 'Never swallowed once, straight to the throne';
     g.finish({ order, best, worst: sad ? { p: sad.p, why: sad.why || 'Stayed for the custard' } : undefined, marks: { of: new Map(real.map(f => [f.p, f.up])), say: k => `${k} ledge${k === 1 ? '' : 's'}` } });
   },
 };

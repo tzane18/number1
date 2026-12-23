@@ -28,7 +28,7 @@ export const pick: Make<PickPad> = (pad, ctx) => {
 /** Flick or tap to throw. The flick picks the direction. */
 export const toss: Make<ThrowPad> = (pad, ctx) => {
   const names = { rose: 'Rose', tomato: 'Tomato', cheer: 'Cheer', boo: 'Boo' } as const;
-  let last = 0;
+  let last = 0, told = -1e9;
   const el = h('div.pad.throw', null, h('div.mid', null, pad.ask));
   const note = h('div.small', null, pad.note ?? 'Flick up to throw');
   const row = h('div.ammo', null, ...pad.things.map(w => {
@@ -40,7 +40,7 @@ export const toss: Make<ThrowPad> = (pad, ctx) => {
       b.style.transform = ''; if (!on) return; on = false;
       const n = performance.now(); if (n - last < 210) return; last = n;
       const dx = e.clientX - sx, dy = sy - e.clientY, up = Math.max(0.35, Math.min(1, dy / 170));
-      ctx.send({ w, x: Math.max(-1, Math.min(1, dx / Math.max(60, Math.abs(dy) * 1.2))), y: up, t: ctx.now() });
+      if (n - told >= (pad.gap ?? 0)) { told = n; ctx.send({ w, x: Math.max(-1, Math.min(1, dx / Math.max(60, Math.abs(dy) * 1.2))), y: up, t: ctx.now() }); }
       ctx.play('up'); ctx.buzz(18);
       const f = h('div.fly', { html: SVG[w], style: `left:${e.clientX - 55}px;top:${e.clientY - 55}px` }); el.append(f);
       f.animate([{ transform: 'none' }, { transform: `translate(${dx * 1.6}px, -90vh) rotate(${dx * 2 + 300}deg) scale(.4)` }], { duration: 460, easing: 'cubic-bezier(.2,.6,.6,1)' }).onfinish = () => f.remove();

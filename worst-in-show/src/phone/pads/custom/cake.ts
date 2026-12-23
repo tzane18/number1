@@ -35,7 +35,7 @@ export default ((raw, ctx) => {
   el.addEventListener('pointermove', e => { if (!drag || e.pointerId !== id) return; const [x, y] = xy(e); drag[2] = x; drag[3] = y; moved = true; });
   const up = (e: PointerEvent) => {
     if (e.pointerId !== id) return; id = -1;
-    const l = drag; drag = null; if (!l || !long(l)) { if (l && !over) ctx.play('no'); return; }
+    const l = drag; drag = null; if (!l || !long(l)) { if (l && !over) { ctx.play('no'); if (!cut) sub.textContent = 'Swipe right across the cake!'; } return; }
     if (res) {
       if (performance.now() - flung < 260) return; flung = performance.now();
       const m = Math.hypot(l[2] - l[0], l[3] - l[1]); blobs.push({ x: l[2], y: l[3], vx: ((l[2] - l[0]) / m) * 900, vy: ((l[3] - l[1]) / m) * 900 - 200, t: 0 }); ctx.send({ w: 'fling', t: ctx.now() }); ctx.play('squeak'); ctx.buzz(14); return;
@@ -46,7 +46,7 @@ export default ((raw, ctx) => {
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
 
   const show = (r: Verdict) => {
-    if (res) return; res = r; over = true; drag = null; cut = r.c; halves = r.c ? slice(poly, r.c) : [[poly], []]; open = 0;
+    if (res) return; res = r; over = late = true; /* everybody was quick: the clock must not write over the verdict later */ drag = null; cut = r.c; halves = r.c ? slice(poly, r.c) : [[poly], []]; open = 0;
     big.textContent = r.word; sub.textContent = r.note; ctx.play(r.err < 3 ? 'win' : r.err < 12 ? 'chime' : 'hurt'); ctx.buzz(r.err < 3 ? [40, 40, 120] : r.err < 12 ? 30 : [200]);
   };
   if (pad.r) show(pad.r);

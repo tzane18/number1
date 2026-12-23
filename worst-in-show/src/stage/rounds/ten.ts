@@ -42,7 +42,7 @@ const ten: Round = {
     'ten.sleep': [{ w: 'R', t: '{p} is still counting.' }, { w: 'R', t: 'Would somebody please wake {p}?' }, { w: 'D', t: 'No rush, honey. Take your time!' }],
     'ten.goose': [{ w: 'R', t: 'The goose is not eligible.' }, { w: 'R', t: 'Nobody is to congratulate that goose.' }, { w: 'D', t: 'That goose has a coach!' }],
     'ten.judge': [{ w: 'R', t: 'I was testing the ruler.' }, { w: 'D', t: 'And he is in charge, folks!' }, { w: 'R', t: 'Strike that from the record.' }],
-    'ten.bell': [{ w: 'R', t: 'I may weep. Well rung, {p}.' }, { w: 'D', t: 'Right on the nose! Did you hear that?' }, { w: 'R', t: '{p} is better than the clock.' }],
+    'ten.bell': [{ w: 'R', t: 'Exquisite. Well rung, {p}.' }, { w: 'D', t: 'Right on the nose! Did you hear that?' }, { w: 'R', t: '{p} is better than the clock.' }],
   },
 
   set(g) { const k = SKY[g.edition] ?? SKY['']!; g.world.light(k.mix, { sky: k.sky }); roof = roofSet(g); truth = rulerSet(g); g.world.look(roof.shot, 0); g.world.spread(Math.max(roof.wide * 0.8, 15)); },
@@ -227,7 +227,7 @@ const ten: Round = {
         else if (left > 0) await g.wait(left < 3 ? Math.max(quick, 0.55) : quick);
       }
       const win = order[last]!; await g.wait(0.65); g.later(0.35, () => w.look(S, 0.8));
-      if (win.how === 'bell') { win.u.mood = 'cheer'; for (const f of fs) if (f.how === 'bell') g.bonus(f.p, 80, 'Rang the bell'); if (go !== 1) speak('ten.bell', isHouse(win.p) ? { now: true } : { p: win.p, now: true }); } else g.play('aww', { vol: 0.7 });
+      if (win.how === 'bell') { win.u.mood = 'cheer'; for (const f of fs) if (f.how === 'bell') g.bonus(f.p, 80, 'Rang the bell'); if (go !== 1 && !isHouse(win.p)) speak('ten.bell', { p: win.p, now: true }); } else g.play('aww', { vol: 0.7 });
       g.hud.prompt(win.how === 'bell' ? `${win.p.name} rang the bell!` : `${win.p.name} was closest`, undefined, true); g.sound.dip(1, 0.6);
       const table = standing();
       g.pads(p => { const f = of.get(p)!; return { k: 'wait', msg: f.how === 'sleep' ? 'Never pressed' : say2(f.err), sub: table.includes(f) ? `${ordinal(place_(f))} of ${table.length} so far` : undefined, boop: true }; });
@@ -277,8 +277,8 @@ const ten: Round = {
     partyAt = g.now; for (const f of fs) if (f !== champ && calm(f)) { f.state = 'party'; f.u.mood = f.p.slot % 2 ? 'cheer' : 'air'; }
     await g.wait(1.1); w.look(frame(BX, T.top - 1.2, top0 + head, 0.7), 1.1); w.bits.confetti(BX, top0 + 7, 2, 14); g.play('cheer', { vol: 0.6 });
     await g.wait(1.3);
-    const order = g.rank(p => -cent(of.get(p)!), g.players), top = new Set([...order[0]!, champ.p]), bells = champ.errs.filter(e => e <= 0.15).length;
-    const bad = fs.filter(f => !top.has(f.p) && (people.length < 2 || !isHouse(f.p))).map(f => ({ f, i: f.errs.indexOf(Math.max(...f.errs)), e: Math.max(...f.errs) })).sort((a, b) => b.e - a.e)[0];
+    const order = g.rank(p => -cent(of.get(p)!), g.players), top = new Set([...order[0]!, champ.p]); order[0]!.sort((a, b) => Number(b === champ.p) - Number(a === champ.p)); /* the prize shows whoever stood on the bell */ const bells = champ.errs.filter(e => e <= 0.15).length;
+    const bad = fs.filter(f => !top.has(f.p) && (people.length < 2 || !isHouse(f.p))).map(f => { const real = f.raw.map((q, i) => (q === null ? ASLEEP : Math.abs(Math.min(LATE, q - GOES[i]!)))), e = Math.max(...real); return { f, i: real.indexOf(e), e }; }).sort((a, b) => b.e - a.e)[0];
     for (const f of fs) w.untag(f.u);
     const said = bad ? bad.f.raw[bad.i] : null, asked = bad ? word(GOES[bad.i]!) : '';
     g.finish({

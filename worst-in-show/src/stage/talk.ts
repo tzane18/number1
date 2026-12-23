@@ -15,6 +15,8 @@ export interface SayOpts {
 export class Talk {
   private bags = new Map<string, Bag<Line>>();
   private until = 0;
+  /** who was named last, and when */
+  private named: Player | null = null; private namedAt = -99;
   /** everything said this session, for the tests and the critics */
   log: { at: number; who: string; text: string }[] = [];
   constructor(private clock: Clock, private hud: Hud, private sound: Sound, private rng: Rng) {}
@@ -23,7 +25,9 @@ export class Talk {
   /** Resolves when the line is over. Unknown keys are ignored so that content can lag behind code. */
   async say(key: string, o: SayOpts = {}): Promise<void> {
     if (this.busy && !o.now) { if (!o.queue) return; await this.clock.wait(this.until - this.clock.now + 0.12); if (this.busy) return; }
-    const line = this.choose(key, o); if (!line) return;
+    // nobody is picked on: a remark about the same person again so soon has to do without the name
+    const spare = !!o.p && !o.now && !o.queue && o.p === this.named && this.clock.now - this.namedAt < 14, line = this.choose(key, spare ? { ...o, p: undefined } : o); if (!line) return;
+    if (o.p && line.t.includes('{p}')) { this.named = o.p; this.namedAt = this.clock.now; }
     const fill = (v: string) => (v === 'q' ? o.q : o.p);
     const text = line.t.replace(/\{([a-z])\}/g, (_, v: string) => fill(v)?.name ?? '');
     const parts = pieces(line).map(b => { if ('s' in b) return { line: voiceKey(line.w, b.s) }; const p = fill(b.v)!; const k = this.sound.nameKey(p.name); return k ? { name: k } : { line: '_' + p.cn.toLowerCase() }; });

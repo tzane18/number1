@@ -104,7 +104,9 @@ const cake: Round = {
         q.hat.visible = q.cream > 0 && u.visible; if (q.hat.visible) { const h = u.scale * (0.6 + 0.2 * q.cream), k = u as unknown as { hip: number; uni: { uStretch: { value: number }; uBend: { value: number } } }, m = u.toWorld(u.h * k.uni.uBend.value, k.hip + u.h * k.uni.uStretch.value * 0.93, 0.12, HEAD); q.hat.scale.setScalar(damp(q.hat.scale.x, h, 9, dt)); q.hat.position.set(m.x, m.y, m.z); q.hat.rotation.z = q.spin; }
     } });
     const of = new Map(gs.map(q => [q.p, q]));
-    w.tagAll(g.players, 10);
+    // a crowd is named one step at a time, back row first, so that no name lies on top of another
+    const steps = rowsFor(n), rollCall = () => { for (let k = 0; k < steps; k++) g.later(k * 2.3, () => { gs.forEach((q, i) => { if (Math.floor(i / 2) % steps === k && q.state !== 'show' && q.state !== 'in') w.tag(q.u, q.p.name, { c: q.p.c, secs: 2.3, size: 0.9 }); }); }); };
+    if (steps === 1) w.tagAll(g.players, 10);
 
     const toss = (q: Guest, vx: number, vy: number, vz = 0) => { if (q.state === 'show' || q.state === 'in') return; q.state = 'fly'; q.vx = vx; q.vy = vy; q.vz = vz; q.vs = (vx > 0 ? -1 : 1) * (4 + Math.abs(vx)); q.knocked = 0; };
     const mouthY = (d: Dog) => (0.53 + d.shut.h * 0.46) * d.size;
@@ -186,7 +188,7 @@ const cake: Round = {
     };
     const hiccups = () => { for (const at of [0, 0.85, 1.5, 2.6]) g.later(at, () => { if (small.busy) return; for (const u of [small.shut, small.open]) u.punch(0.4); small.pant = 2.3; small.y += 0.5 + at * 0.3; g.play('boing', { rate: 0.6 + at * 0.12, vol: 0.7 }); g.play('bubble', { vol: 0.5 }); w.shake(0.12 + at * 0.06); for (const q of gs) if (q.state === 'home') toss(q, g.rng.range(-0.6, 0.6), (q.hx > 0 ? 3 : 2) + at * 1.1); }); };
     const waddle = () => {
-      const u = w.extra(GOOSE, '#ff7f1f'), kn = knife(0.5, '#ff7f1f'), dir = g.rng.chance(0.5) ? 1 : -1, seen = new Set<Guest>(); w.set.add(kn); u.scale = 1.15; g.play('horn', { rate: 1.5, vol: 0.6 }); g.later(0.5, () => { void g.say('cake.goose', { now: true }).catch(() => {}); });
+      const u = w.extra(GOOSE, '#ff7f1f'), kn = knife(0.5, '#ff7f1f'), dir = g.rng.chance(0.5) ? 1 : -1, seen = new Set<Guest>(); w.set.add(kn); u.scale = 1.15; g.play('horn', { rate: 1.5, vol: 0.6 }); g.later(2.5, () => { void g.say('cake.goose', { now: true }).catch(() => {}); });
       g.during((_, t) => { const x = dir * (-11.6 + t * 6.4); u.x = x; u.y = 0; u.z = 5.5; u.vx = dir * 6.4; u.mood = 'run'; u.face = dir; kn.position.set(x + dir * 1.75, 2.5 + Math.sin(t * 13) * 0.25, 5.8); kn.rotation.z = dir > 0 ? 0.35 : Math.PI - 0.35; kn.scale.y = dir * 0.5; for (const q of gs) if (!seen.has(q) && (x - q.x) * dir > -1.2 && q.state === 'home') { seen.add(q); toss(q, dir * 0.6, g.rng.range(3.4, 5.4), -0.6); g.play('squeak', { vol: 0.25, pan: q.x / 12 }); } if (Math.floor(t * 1.6) !== Math.floor((t - 0.034) * 1.6)) g.play('horn', { rate: 1.6, vol: 0.35, pan: x / 12 }); if (x * dir > 11.8) { w.removePuppet(u); scrap(kn); return true; } });
     };
     const gulp = () => {
@@ -257,6 +259,8 @@ const cake: Round = {
         if (!bits.length || (q.err >= LOST && (i ? 1 - q.share : q.share) < 0.5)) return; const sgn = i ? -1 : 1, o = cakePiece(order, bits, (x, y) => sideOf(c, x, y) * sgn > 0); o.position.set(0, CY, 0); w.set.add(o); w.film(o);
         let bx = 0, by = 0, m = 0; for (const b of bits) for (let j = 0; j < b.length; j += 2) { bx += wx(b[j]!); by += wy(b[j + 1]!); m++; } const v = i ? 1 - q.share : q.share, tag = ticker(1.75); tag.o.visible = false; w.set.add(tag.o); parts.push({ o, to: who[i] === 'big' ? big : small, tag, v, cx: bx / m, cy: by / m, dir: sgn });
       });
+      // one number above the other, and both clear of the name of whoever stands on the plate
+      const spread = (r: { cx: number; cy: number; dir: number }) => clamp(r.cx + nx * r.dir, -2.9, 2.9), stacked = parts.length > 1 && Math.abs(spread(parts[0]!) - spread(parts[1]!)) < 2.7, upper = stacked ? (parts[0]!.cy - ny * parts[0]!.dir > parts[1]!.cy - ny * parts[1]!.dir ? parts[0] : parts[1]) : null;
       if (whole) { scrap(whole); whole = null; } g.play('drum'); const gone = q.err >= LOST;
       // the numbers run before they tell the truth. The further out, the longer they run
       const f = (v: number) => (top ? (v * 100).toFixed(1) : String(pct(v))), bad = q.err >= 5, long = gone ? 0.25 : top ? 0.75 : 0.55 + Math.min(0.5, q.err / 60); let beat = 0;
@@ -265,7 +269,7 @@ const cake: Round = {
         for (const r of parts) {
           const m = r.dir * e * (gone ? 0 : 0.62); r.o.position.set(nx * m, CY - ny * m, 0); r.o.rotation.y = gone ? 0 : (nx * r.dir > 0 ? -1 : 1) * e * 0.34 * Math.abs(nx); r.o.rotation.x = gone ? 0 : (ny * r.dir > 0 ? -1 : 1) * e * 0.22 * Math.abs(ny); if (order.jelly) { const z = Math.sin(t * 24) * 0.09 * Math.exp(-t * 1.6); r.o.scale.set(1 + z, 1 - z, 1); }
           const fair = r.v < 0.5 ? order.want : 1 - order.want, now = gone ? r.v : run >= 1 ? r.v : top ? clamp(r.v + r.dir * Math.sin(t * 17) * 0.12 * (1 - run), 0.01, 0.99) : lerp(fair, r.v, run * run * (3 - 2 * run)); r.tag.set(run >= 1 ? f(r.v) : String(pct(now)), run >= 1 ? (bad ? '#d8202c' : '#1c8a3c') : undefined);
-          r.tag.o.visible = true; const z = 1 + Math.sin(pop * Math.PI) * 0.4 + Math.sin(said * Math.PI) * 0.45; r.tag.o.scale.set(r.tag.o.userData.w * pop * z, r.tag.o.userData.h * pop * z, 1); r.tag.o.position.set(clamp(r.cx + nx * m * 1.6, -2.9, 2.9), CY + clamp(r.cy - ny * m * 1.6, -0.85, 1.45), 2);
+          r.tag.o.visible = true; const z = 1 + Math.sin(pop * Math.PI) * 0.4 + Math.sin(said * Math.PI) * 0.45; r.tag.o.scale.set(r.tag.o.userData.w * pop * z, r.tag.o.userData.h * pop * z, 1); r.tag.o.position.set(clamp(r.cx + nx * m * 1.6, -2.9, 2.9), CY + (stacked ? (r === upper ? 1.5 : -0.1) : clamp(r.cy - ny * m * 1.6, -0.1, 1.45)), 2);
         }
         if (run < 1 && t > beat) { beat = t + 0.075; g.play('tick', { vol: 0.5, rate: 0.9 + run * (top ? 0.3 : 0.9) }); } return t >= long;
       });
@@ -310,7 +314,7 @@ const cake: Round = {
       for (const q of gs) { q.cut = null; q.at = 0; q.err = LOST; q.extra = 0; q.share = 0; }
       phase = 'cut'; const end = g.ms + order.secs * 1000;
       g.pads({ k: 'custom', kind: 'cake', id: order.id, ask: order.ask, sub: order.sub, want: order.want, end, jig: order.jig, tops: order.tops, jelly: order.jelly });
-      g.hud.prompt(order.ask, ed === 'birthday' ? 'Every candle you cut costs 5' : ed === 'wedding' ? 'Keep the couple on the same piece' : round ? CAKES[order.id]!.what : 'Half for each dog, or they get cross', true); if (round && n > 12) w.tagAll(g.players, 10);
+      g.hud.prompt(order.ask, ed === 'birthday' ? 'Every candle you cut costs 5' : ed === 'wedding' ? 'Keep the couple on the same piece' : round ? CAKES[order.id]!.what : 'Swipe across your phone. Half for each dog!', true); if (steps > 1) rollCall();
       if (round) { void g.say(round === 1 ? 'cake.odd' : 'cake.last').catch(() => {}); const at = g.rng.range(2.4, 3.4), k = gag(), now = round; g.later(at, () => { if (phase === 'cut' && order === menu[now]) gags[k]!(); }); }
       await g.gather({ secs: order.secs, done: p => p.done && g.ms - of.get(p)!.at > 1000 });
       await g.wait(0.42); phase = 'over'; g.hud.prompt(null);

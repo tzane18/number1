@@ -70,7 +70,7 @@ const ctl = h('div.card.ctl', null, h('button', { onclick: () => show.pause(!clo
 hud.root.append(ctl);
 addEventListener('keydown', e => {
   if (!show || show.phase === 'gate' || e.repeat) return;
-  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (clock.paused) show.pause(false); else if (show.phase === 'show') show.pause(true); else show.command('start'); }
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (clock.paused) show.pause(false); else if (show.phase === 'show' || (show.phase === 'end' && e.key === ' ')) show.pause(true); else show.command('start'); }
   else if (e.key === 'n' || e.key === 'ArrowRight') show.command('skip'); else if (e.key === 'b') show.command('bots'); else if (e.key === 'ArrowUp') show.command('vol+'); else if (e.key === 'ArrowDown') show.command('vol-'); else if (e.key === 'f') document.documentElement.requestFullscreen?.().catch(() => {});
 });
 // a hidden tab stops animating: pause properly instead of falling behind

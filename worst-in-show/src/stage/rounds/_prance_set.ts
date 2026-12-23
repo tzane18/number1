@@ -31,6 +31,7 @@ export interface Hall {
   /** the big sign: the name of the move and which taps to make */ sign(text: string, taps: number[], span: number, colour: string): void;
   /** 0..1 along the bar, or null */ head(k: number | null): void;
   /** light one star: 0 off, 1 lit, 2 everybody hit it */ star(i: number, v: 0 | 1 | 2): void;
+  /** the signs belong to the wide picture. away: nobody sees half a word in a close up. crown: the big one hangs over the winner, just inside this picture */ boards(m: 'up' | 'away' | 'crown', shot?: { y: number; z: number; ly: number; lz: number }): void;
   beat(strong: boolean): void; ball: THREE.Group; rope: THREE.Mesh; R: number; hang(x: number, y: number, z: number): void; anchor: THREE.Vector3; lamps(m: Lamps): void; spot(i: number, x: number, y: number, z: number, on: boolean): void;
 }
 
@@ -66,15 +67,15 @@ export function ballroom(g: Game, P: Plan): Hall {
     // icicles under every step, and snow, indoors, which nobody has mentioned
     const per2 = 34, n = per2 * Math.max(1, rows - 1), cone = new THREE.ConeGeometry(0.13, 1, 7); cone.translate(0, -0.5, 0); const spikes = new THREE.InstancedMesh(cone, new THREE.MeshStandardMaterial({ color: '#f2fbff', roughness: 0.2, emissive: '#9fd4f2', emissiveIntensity: 0.25 }), n), long = P.per * P.gap + P.gap * 1.55;
     for (let i = 0; i < n; i++) { const r = Math.floor(i / per2) + 1, q = (i * 0.618) % 1; o.position.set(((i % per2) / (per2 - 1) - 0.5) * long, rows === 1 ? 14 : step * r - 0.1, rows === 1 ? backZ : -deep * r + deep / 2 + 0.05); o.rotation.set(0, 0, 0); o.scale.set(sc, sc * (0.22 + q * 0.42), sc); o.updateMatrix(); spikes.setMatrixAt(i, o.matrix); } o.scale.setScalar(1); w.set.add(spikes);
-    // it never falls in front of the sign, where a white dot means something
+    // it never falls in front of the signs, where a white dot means something
     const N = 170, flakes = new THREE.InstancedMesh(new THREE.CircleGeometry(0.075 * sc, 7), new THREE.MeshBasicMaterial({ color: '#ffffff' }), N); flakes.frustumCulled = false; w.set.add(flakes); let fell = 0;
-    w.every(dt => { fell += dt; for (let i = 0; i < N; i++) { const q = (i * 0.618) % 1, k = (i * 0.377) % 1, H2 = 15; o.position.set((q - 0.5) * (wide + 12) + Math.sin(fell * 0.9 + i) * 0.5, H2 - ((fell * (1.2 + k) + k * H2 * 3) % H2), backZ + ((i * 0.23) % 1) * (4.5 * sc - backZ)); o.rotation.set(0, 0, 0); const near = (P.d - backZ) / (P.d - o.position.z); o.scale.setScalar(Math.abs(o.position.x * near) < SW * 0.55 && o.position.y * near > top * 0.8 ? 0.001 : 0.6 + k * 0.8); o.updateMatrix(); flakes.setMatrixAt(i, o.matrix); } o.scale.setScalar(1); flakes.instanceMatrix.needsUpdate = true; });
+    w.every(dt => { fell += dt; for (let i = 0; i < N; i++) { const q = (i * 0.618) % 1, k = (i * 0.377) % 1, H2 = 15; o.position.set((q - 0.5) * (wide + 12) + Math.sin(fell * 0.9 + i) * 0.5, H2 - ((fell * (1.2 + k) + k * H2 * 3) % H2), backZ + ((i * 0.23) % 1) * (4.5 * sc - backZ)); o.rotation.set(0, 0, 0); const near = (P.d - backZ) / (P.d - o.position.z); o.scale.setScalar(o.position.x < -(wide / 2 + 1.1) || Math.abs(o.position.x * near) < SW * 0.55 && o.position.y * near > top * 0.8 ? 0.001 : 0.6 + k * 0.8); o.updateMatrix(); flakes.setMatrixAt(i, o.matrix); } o.scale.setScalar(1); flakes.instanceMatrix.needsUpdate = true; });
   }
 
   // the sign
   const k = (P.d / 17) * 0.88, SW = 8.6 * k, SH = 1.5 * k, board = new THREE.Group(), cv = document.createElement('canvas'); cv.width = 1024; cv.height = Math.round((1024 * SH) / SW); const cx = cv.getContext('2d')!, tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const face = new THREE.Mesh(new THREE.BoxGeometry(SW, SH, 0.2), [corrugated(), corrugated(), corrugated(), corrugated(), new THREE.MeshBasicMaterial({ map: tex }), corrugated()]); face.position.y = SH / 2 + 0.95 * k; board.add(face);
-  const strip = slab(SW, 0.86 * k, 0.2, '#2a1530', { raw: true }); board.add(strip); w.add(board, 0, top + 0.55 * k, backZ + 0.9); for (const s of [-1, 1]) w.add(slab(0.06, 14, 0.06, GOLD, { raw: true }), s * SW * 0.42, top + 0.7 * k, backZ + 0.75);
+  const strip = slab(SW, 0.86 * k, 0.2, '#2a1530', { raw: true }); board.add(strip); w.add(board, 0, top + 0.55 * k, backZ + 0.9); const cords = [-1, 1].map(s => { const m = slab(0.06, 14, 0.06, GOLD, { raw: true }); w.add(m, s * SW * 0.42, top + 0.7 * k, backZ + 0.75); return m; });
   const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = (i % 2 ? 0.17 : 0.37) * k, a = (i / 10) * Math.PI * 2 + Math.PI / 2; if (i) sh.lineTo(Math.cos(a) * r, Math.sin(a) * r); else sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
   const stars = new THREE.InstancedMesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: '#fff' }), 8), pin = new THREE.Mesh(new THREE.CircleGeometry(0.2 * k, 20), new THREE.MeshBasicMaterial({ color: '#ffffff' })); board.add(stars, pin); pin.position.set(0, 0.43 * k, 0.2); pin.visible = false;
   const val: number[] = [], pop: number[] = []; let taps: number[] = [], span = 4; const at = (b: number) => (b / span - 0.5) * SW * 0.94 + SW * 0.075;
@@ -112,6 +113,12 @@ export function ballroom(g: Game, P: Plan): Hall {
     sign(text, t, sp, colour) { cx.fillStyle = colour; cx.fillRect(0, 0, cv.width, cv.height); cx.strokeStyle = GOLD; cx.lineWidth = 14; cx.strokeRect(9, 9, cv.width - 18, cv.height - 18); letter(cx, text, cv.width / 2, cv.height * 0.54, cv.width * 0.86, cv.height * 0.72, { font: FONT.show, colour: '#fffaf0', weight: 400 }); tex.needsUpdate = true; taps = t; span = sp; val.length = pop.length = 0; for (const _ of t) { val.push(0); pop.push(0); } paintStars(); },
     head(p) { pin.visible = pin2.visible = p !== null; if (p !== null) { pin.position.x = at(p * span); pin.position.y = 0.43 * k + Math.abs(Math.sin(p * span * Math.PI)) * 0.22 * k; pin2.position.copy(pin.position); } },
     star(i, s) { if (i >= val.length) return; val[i] = s; if (s) pop[i] = s === 2 ? 1 : 0.5; paintStars(); },
+    boards(m, shot) {
+      board.visible = m !== 'away'; twin.visible = m === 'up'; strip.visible = m !== 'crown'; for (const q of cords) q.visible = board.visible;
+      const f = m === 'crown' && shot ? (6 * sc) / SW : 1, z = m !== 'crown' ? backZ + 0.9 : 1.2 * sc; let y = top + 0.55 * k;
+      if (m === 'crown' && shot) y = shot.y + (shot.z - z) * Math.tan(Math.atan((shot.ly - shot.y) / (shot.z - shot.lz)) + Math.PI / 12) - 0.3 * sc - (SH + 0.95 * k) * f;
+      board.scale.setScalar(f); board.position.set(0, y, z); cords.forEach((q, i) => q.position.set((i ? 1 : -1) * SW * 0.42 * f, m === 'crown' ? y + (SH * 0.9 + 0.95 * k) * f : top + 0.7 * k, z - 0.15));
+    },
     beat(strong) { phase = (phase + 1) % 2; lay(phase + (strong ? 2 : 0)); chase(); },
     hang(x, y, z) { ball.position.set(x, y, z); rope.visible = true; v.set(anchor.x - x, anchor.y - y, anchor.z - z); const L = v.length(); rope.scale.y = L; rope.position.set((x + anchor.x) / 2, (y + anchor.y) / 2, (z + anchor.z) / 2); rope.quaternion.setFromUnitVectors(up, v.normalize()); },
     lamps(m) {

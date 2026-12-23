@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smooth } from '../../shared/rng';
 import type { Doodle } from '../../shared/doodle';
+import { inkOn } from '../../shared/proto';
 import type { Player } from '../players';
 import { Crew, Puppet } from './puppet';
 import { Bits } from './bits';
@@ -127,7 +128,7 @@ export class World {
     if (old && old.text === text) { old.left = lasting?.text === text ? Infinity : o.secs ?? Infinity; return; }
     if (old) old.dispose();
     let small = ''; for (const [p, q] of this.byPlayer) if (q === u && p.extra && text === p.name) small = p.extra === 'walk' ? 'asleep' : 'house';
-    this.tags.set(u, new Tag(this.scene, text, o.c ?? '#1d1a26', o.secs ?? Infinity, o.size ?? 1, small));
+    this.tags.set(u, new Tag(this.scene, text, o.c ?? '#1d1a26', o.secs ?? Infinity, (o.size ?? 1) * (small ? 0.78 : 1), small));
   }
   untag(u: Puppet) { this.names.delete(u); const t = this.tags.get(u); if (t) { t.dispose(); this.tags.delete(u); } }
   /** Name everybody for as long as there is room. In a big crowd names show for a few seconds, long enough to find yourself. */
@@ -176,7 +177,9 @@ export class World {
   }
   /** Show a moment again, close and slow. `step` is called with 0..1 and returns nothing. Drive it from the show clock. */
   startReplay(m: Moment): (k: number) => void {
-    this.replaying = true; const f = m.frames, a = f[0]!.t, b = f[f.length - 1]!.t; let i = 0;
+    this.replaying = true; const f = m.frames, b = f[f.length - 1]!.t, on = f.findIndex(q => q.s.some(z => z.u === m.u && z.visible)); let i = 0;
+    // nobody wants to watch an empty stage: begin when the star comes on
+    const a = on > 0 && f[on]!.t < m.at - 0.3 ? f[on]!.t : f[0]!.t;
     // the confetti and the names belong to the end of the event, not to this moment. Only the star keeps a name
     this.bits.clear(); for (const u of [...this.tags.keys()]) this.untag(u); this.tag(m.u, m.p.name, { c: m.p.c });
     // whatever came flying at the star stays in the picture, even in front of them
@@ -188,7 +191,7 @@ export class World {
     const back = this.room(m), from = this.vantage(m, back), eye = 1.15 + (back - 1) * 1.5;
     // the camera follows a smoothed copy of the path, so it glides without ever falling behind, whatever the frame rate
     const path = f.map(q => q.s.find(z => z.u === m.u)).map((z, i, l) => z ?? l.find(y => y) ?? { x: 0, y: 0, z: 0 });
-    const glide = f.map((_, i) => { let x = 0, y = 0, z = 0, w = 0; for (let j = Math.max(0, i - 7); j <= Math.min(f.length - 1, i + 7); j++) { const c = 8 - Math.abs(j - i), p = path[j]!; x += p.x * c; y += p.y * c; z += p.z * c; w += c; } return { x: x / w, y: y / w, z: z / w }; });
+    const glide = f.map((q, i) => { let x = 0, y = 0, z = 0, w = 0; const put = (j: number) => { const p = path[j], c = p ? 0.2 - Math.abs(f[j]!.t - q.t) : 0; if (!p || c <= 0) return false; x += p.x * c; y += p.y * c; z += p.z * c; w += c; return true; }; for (let j = i; put(j); j--); for (let j = i + 1; put(j); j++); return { x: x / w, y: y / w, z: z / w }; });
     return k => {
       const t = a + (b - a) * clamp(k); while (i < f.length - 2 && f[i + 1]!.t < t) i++;
       const p = f[i]!, q = f[i + 1]!, h = clamp((t - p.t) / Math.max(1e-3, q.t - p.t));
@@ -268,11 +271,11 @@ class Tag {
   constructor(scene: THREE.Scene, readonly text: string, colour: string, public left: number, private size: number, small = '') {
     const c = document.createElement('canvas'), g = c.getContext('2d')!, F = '800 54px Shantell, sans-serif', S = '700 38px Shantell, sans-serif';
     g.font = S; const extra = small ? Math.ceil(g.measureText(small).width) + 18 : 0; g.font = F; const tw = Math.ceil(g.measureText(text).width), w = tw + 56 + extra, h = 84; c.width = w; c.height = h;
-    g.font = F; g.fillStyle = '#fffdf6'; g.strokeStyle = colour; g.lineWidth = 7; g.beginPath(); g.roundRect(5, 5, w - 10, h - 10, 26); g.fill(); g.stroke();
-    g.fillStyle = '#1d1a26'; g.textBaseline = 'middle'; g.fillText(text, 28, h / 2 + 3); if (small) { g.font = S; g.fillStyle = '#8b8494'; g.fillText(small, 28 + tw + 16, h / 2 + 6); }
+    g.font = F; g.fillStyle = small ? '#fffdf6' : colour; g.strokeStyle = small ? colour : '#fffdf6'; g.lineWidth = 7; g.beginPath(); g.roundRect(5, 5, w - 10, h - 10, 26); g.fill(); g.stroke();
+    g.fillStyle = small ? '#1d1a26' : inkOn(colour); g.textBaseline = 'middle'; g.fillText(text, 28, h / 2 + 3); if (small) { g.font = S; g.fillStyle = '#8b8494'; g.fillText(small, 28 + tw + 16, h / 2 + 6); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
     this.s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, sizeAttenuation: false }));
-    this.s.renderOrder = 50; this.s.userData.a = w / h; this.s.visible = false; /* until it has its size and place */ scene.add(this.s);
+    this.s.renderOrder = small ? 49 : 50; /* a real person is never behind one of ours */ this.s.userData.a = w / h; this.s.visible = false; /* until it has its size and place */ scene.add(this.s);
   }
   update(dt: number, u: Puppet, cam: THREE.PerspectiveCamera): boolean {
     this.life += dt; this.left -= dt;

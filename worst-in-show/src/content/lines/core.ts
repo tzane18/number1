@@ -62,7 +62,7 @@ export const CORE: Lines = {
   ],
   'worst': [
     { w: 'R', t: 'And Worst in Show, the great {p}!' }, { w: 'R', t: 'The purple rosette goes to {p}!' }, { w: 'R', t: 'And a glorious disaster from {p}!' }, { w: 'R', t: 'Worst in Show. Take a bow, {p}!' },
-    { w: 'R', t: 'And now, the one we all came for. {p}!' }, { w: 'R', t: 'It was not even close. Worst in Show, {p}!' }, { w: 'R', t: 'In forty years I have never seen anything like {p}!' }, { w: 'R', t: 'And the most beautiful mistake of all. {p}!' },
+    { w: 'R', t: 'And now, the one we all came for. {p}!' }, { w: 'R', t: 'In forty years I have never seen anything like {p}!' }, { w: 'R', t: 'And the most beautiful mistake of all. {p}!' },
   ],
   'standings': [
     { w: 'R', t: 'Let us inspect the damage.' }, { w: 'D', t: 'Numbers! I love it when there are numbers!' }, { w: 'R', t: 'The scoreboard. My favourite piece of furniture.' },
@@ -95,7 +95,7 @@ export const CORE: Lines = {
     { w: 'R', t: 'You have ten seconds. Persuade the room.' }, { w: 'R', t: 'Ten seconds. Speak from the heart. Or cry. Crying helps.' }, { w: 'D', t: 'Ooh! Stand up! Tell us everything! Ten seconds!' },
   ],
   'objection.yes': [
-    { w: 'R', t: 'Good grief. We were holding the results upside down.' }, { w: 'R', t: 'The room has spoken. Turn it all upside down!' }, { w: 'D', t: 'It worked! I cannot believe that worked!' },
+    { w: 'R', t: 'Good grief. We were holding the results upside down.' }, { w: 'D', t: 'It worked! I cannot believe that worked!' },
   ],
   // an event comes back with a twist
   edition: [{ w: 'R', t: 'You know this one. We have made it worse.' }, { w: 'D', t: 'Same game, brand new problem!' }, { w: 'R', t: 'We read your complaints. We ignored them.' }, { w: 'D', t: 'It is back! And something is wrong with it!' }, { w: 'R', t: 'An old favourite. Freshly ruined.' }],

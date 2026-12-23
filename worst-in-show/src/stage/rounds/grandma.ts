@@ -92,8 +92,8 @@ const grandma: Round = {
     w.every(() => { for (const s of shoes) { s.o.visible = s.m.scale > 0.01; if (s.o.visible) { s.o.position.set(s.m.x, s.m.y, s.m.z); s.o.rotation.z = s.m.spin; s.o.scale.setScalar(s.m.scale); } } if (w.replaying) { stage.medal.visible = false; for (const c of cs) c.hat.visible = false; } });
 
     // ---- what she is saying
-    const bubble = h('div.card', { style: 'position:absolute;transform:translate(-100%,-50%);padding:calc(8*var(--u)) calc(34*var(--u)) calc(14*var(--u));font-size:calc(66*var(--u));font-weight:800;line-height:1.05;white-space:nowrap;opacity:0' }); g.hud.layer.append(bubble); const V = new THREE.Vector3(); let word = '', wordAt = 0;
-    const speak = (t: string, hot = false) => { if (t === word) return; word = t; wordAt = g.now; bubble.textContent = t; bubble.style.opacity = t ? '1' : '0'; bubble.style.background = hot ? '#d8392f' : ''; bubble.style.color = hot ? '#fff' : ''; };
+    const bubble = h('div.card', { style: 'position:absolute;transform:translate(-100%,-50%);padding:calc(8*var(--u)) calc(34*var(--u)) calc(14*var(--u));font-size:calc(66*var(--u));font-weight:800;line-height:1.05;white-space:nowrap;opacity:0' }); g.hud.layer.append(bubble); const V = new THREE.Vector3(); let word = '', wordAt = 0, wide0 = 0;
+    const speak = (t: string, hot = false) => { if (t === word) return; word = t; wordAt = g.now; bubble.textContent = t; wide0 = bubble.offsetWidth; bubble.style.opacity = t ? '1' : '0'; bubble.style.background = hot ? '#d8392f' : ''; bubble.style.color = hot ? '#fff' : ''; };
 
     // ---- phones
     const creepPad = (p: Player) => ({ k: 'btn' as const, mode: 'hold' as const, label: 'Hold!', sub: 'Let go if she stirs', tone: p.c, meter: 0, note: 'Get to the biscuit tin' });
@@ -176,12 +176,12 @@ const grandma: Round = {
       // her
       swing = Math.max(0, swing - dt * 5); const a = gran.a, b = gran.b; a.spin = swing > 0 ? damp(a.spin, THROWN, 26, dt) : damp(a.spin, armTo, 11, dt); gran.holding = armTo === COCK && swing < 0.25; for (const q of stage.grans) if (q !== gran) { q.holding = false; q.a.spin = damp(q.a.spin, REST, 9, dt); q.a.z = damp(q.a.z, phase === 'end' && madTo > 0.9 ? 1 : 0, 9, dt); q.b.z = damp(q.b.z, 0, 9, dt); q.b.spin = damp(q.b.spin, 0.1, 9, dt); }
       a.z = damp(a.z, madTo, 12, dt); b.z = damp(b.z, headTo, 11, dt); b.spin = damp(b.spin, tiltTo, 9, dt);
-      gran.mouth(V); const big = gran === stage.grans[0] ? 1 : 0.74, s = w.screen(V.x - (2.3 + (armTo === COCK ? 2.2 : 0)) * big, V.y + 1.1 * big, V.z), age = Math.min(1, (now - wordAt) * 7); bubble.style.left = closeUp ? '50%' : s.x + 'px'; bubble.style.top = closeUp ? '84%' : s.y + 'px'; bubble.style.transform = closeUp ? 'translate(-50%,-50%)' : 'translate(-100%,-50%)'; bubble.style.fontSize = `calc(${closeUp ? 170 : 66}*var(--u))`; bubble.style.opacity = word && (!quiet || closeUp) ? '1' : '0'; bubble.style.scale = String(0.6 + age * 0.4 + Math.sin(age * Math.PI) * 0.2);
+      gran.mouth(V); const big = gran === stage.grans[0] ? 1 : 0.74, s = w.screen(V.x - (2.3 + (armTo === COCK ? 2.2 : 0)) * big, V.y + 1.1 * big, V.z), age = Math.min(1, (now - wordAt) * 7); /* the sister sits far to the left: her longer remarks must not leave the screen */ const edge = wide0 + innerWidth * 0.015, tight = s.x < edge; bubble.style.left = closeUp ? '50%' : Math.max(s.x, edge) + 'px'; bubble.style.top = closeUp ? '84%' : s.y - (tight ? innerHeight * 0.09 : 0) + 'px'; bubble.style.transform = closeUp ? 'translate(-50%,-50%)' : 'translate(-100%,-50%)'; bubble.style.fontSize = `calc(${closeUp ? 170 : 66}*var(--u))`; bubble.style.opacity = word && (!quiet || closeUp) ? '1' : '0'; bubble.style.scale = String(0.6 + age * 0.4 + Math.sin(age * Math.PI) * 0.2);
     });
 
     let homeN = 0;
     const arrive = (c: Creeper) => {
-      c.st = 'home'; c.home = g.now; c.from = { x: c.x, y: c.y, z: c.u.z }; const i = homeN++; c.seat = { x: 5.95 + (i % 5) * 1.12, z: 3.6 + Math.floor(i / 5) * 0.75 + (i % 2) * 0.35 }; c.x = Math.min(c.x, GOAL);
+      c.st = 'home'; c.home = g.now; c.from = { x: c.x, y: c.y, z: c.u.z }; const i = homeN++; c.seat = { x: 5.95 + (i % 5) * 0.86, z: 3.6 + Math.floor(i / 5) * 0.75 + (i % 2) * 0.35 }; c.x = Math.min(c.x, GOAL);
       g.sound.ladder(i, 0.7); g.play('ding'); g.pad(c.p, { k: 'btn', mode: 'tap', label: 'Throw wool!', sub: 'Wake her up. Be mean.', tone: c.p.c, note: i ? `You came ${['', 'second', 'third'][i] ?? 'number ' + (i + 1)}` : 'First to the tin!' }); g.fx(c.p, { m: i ? 'Made it!' : 'FIRST!', sub: 'You touched the tin', s: 'win', v: [60, 40, 60, 40, 160], ms: 1500 }); if (i < 3 || n <= 12) g.spot(c.p, i ? c.p.name : `${c.p.name} is first!`, i ? 1.4 : 2.4);
       if (!i) { w.slow = 0.35; g.later(0.8, () => { w.slow = 1; }); g.play('cheer'); g.hit({ x: TIN, y: 1.6, z: TIN_Z, tall: 1 }, 2, c.p.c); if (folk.has(c.p)) { saidAt = g.now; void g.say('grandma.first', { p: c.p, now: true }).catch(() => {}); } if (n > 1) { tEnd = Math.min(tEnd, g.now + (n > 6 ? 12 : 15)); ticking = true; g.hud.timer(tEnd); g.hud.prompt('Last chance to reach the tin!', undefined, true); g.sound.hurry(1.15); g.later(3, () => { if (phase !== 'end') g.hud.prompt(null); }); } }
     };
@@ -275,7 +275,7 @@ const grandma: Round = {
     g.play('snore', { vol: 1, pan: 0.4 }); await g.wait(1.1); g.play('bell'); w.look(wide, 1.4); await g.wait(0.75); quiet = true; g.hud.prompt('Creep to the biscuit tin!', 'Hold to creep. Let go when she stirs.'); await g.wait(0.45); if (n <= 12) w.tagAll(g.players, 6); else { // too many names for one look: every other one, then the rest
       const wave = (k: number, secs: number) => { cs.forEach((c, i) => { const q = lanes[i]!; if (((q % cols) + Math.floor(q / cols)) % 2 === k) w.tag(c.u, c.p.name, { c: c.p.c, secs, size: 0.9 }); }); }; wave(0, 2.5); g.later(2.4, () => wave(1, 2.7)); }
     await g.wait(0.4); started = true; const t0 = g.now; tEnd = t0 + (n > 14 || n <= 6 ? 38 : 41); g.play('go', { vol: 0.4 }); calm(); follow = true; g.later(2.6, () => { quiet = false; g.hud.prompt(null); });
-    g.later(9, () => { if (cs.every(c => c.walked < 0.2)) nagged = true; if (nagged) g.hud.prompt('Hold your phone to creep!', undefined, true); });
+    g.later(9, () => { if (cs.every(c => c.walked < 0.2)) nagged = true; if (nagged) g.hud.prompt('Keep your thumb on the button!', undefined, true); });
 
     let k = 0, wasFake = false; const gags = r.shuffle(['sneeze', 'bubble', 'clock'] as const), due = [r.range(9, 12), r.range(20, 24), 34]; let gag = 0;
     while (!over()) {
@@ -295,7 +295,9 @@ const grandma: Round = {
     const zero = Math.min(...cs.filter(c => c.home).map(c => c.home)), order = g.rank(p => { const c = of(p); return c.home ? 1e6 - (c.home - zero) * 1000 : Math.max(c.x, START) * 1000; }, g.players, 50), champ = of(order[0]![0]!), won = homeN > 0, star = of(order.flat().find(p => folk.has(p))!), moved = cs.some(c => c.walked > 0.3);
     g.pads({ k: 'wait', msg: won ? 'Open the tin!' : 'Nobody move!', sub: 'Look at the TV', up: true }); gran.a.scale = 1; eyes(0, 0, 0.2); headTo = 0; madTo = 0; armTo = REST; gran.b.y = 0;
     await g.loop((_, t) => t > (won && g.now - champ.home < 2.2 ? 1.6 : 0.3));
-    if (champ.st === 'home') { champ.seat = { x: TIN - 2.2, z: TIN_Z + 2 }; champ.home = g.now - 1.5; }
+    if (champ.st === 'home') { champ.seat = { x: TIN - 2.2, z: TIN_Z + 2 }; champ.home = g.now - 1.5;
+      // whoever froze right there makes room, so that the winner can be seen
+      for (const c of cs) if (c.st === 'creep' && Math.abs(c.sx - champ.seat.x) < 2.4) { const f = c.x, to = Math.min(f, champ.seat.x - 2.7 + (c.sx - champ.seat.x) * 0.4); g.during((_, t) => { if (c.st !== 'creep') return true; c.x = lerp(f, to, smooth(clamp(t / 0.6))); return t > 0.6; }); } }
     // close on the tin and on whoever earned it. She is only a pair of knees and a snore
     const { tin, lid, medal } = stage; w.look({ x: TIN - 2, y: 5.6, z: 18.2, lx: TIN - 1.3, ly: 2.6, lz: 0, fov: 28 }, 1.2);
     if (won) w.tag(champ.u, champ.p.name, { c: champ.p.c, size: 1.2 });
@@ -315,6 +317,8 @@ const grandma: Round = {
     if (star.st !== 'home') { star.busted = false; star.hatK = 0; }
     if (moved) {
       // the finest button in the tin goes to whoever got there first, but never to the staff: it is for somebody in this room
+      // from here on there is only one name in the picture
+      for (const c of cs) if (c !== star) w.untag(c.u);
       // step forward, away from the heap
       if (star.st !== 'home') { const x0 = star.x, x1 = Math.max(x0, START + 4.6); star.st = 'creep'; star.y = 0; star.u.spin = 0; star.row = star.z = 4.4; star.shown = g.now + 9; g.during((_, t) => { star.x = lerp(x0, x1, smooth(t / 0.45)); return t > 0.45; }); }
       const X = star.st === 'home' ? star.u.x : drawX(star, Math.max(star.x, START + 4.6)), Z = star.st === 'home' ? star.u.z : 4.4, k = sc * 0.92; w.tag(star.u, star.home ? star.p.name : `${star.p.name} got closest`, { c: star.p.c, size: 1.5 }); w.look({ x: X + 0.4 * sc, y: 3.2 * sc, z: Z + 9.6 * sc, lx: X + 0.25 * sc, ly: 1.95 * sc, lz: Z, fov: 32 }, 0.5); await g.wait(0.3);

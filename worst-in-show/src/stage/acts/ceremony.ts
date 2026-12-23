@@ -60,11 +60,14 @@ function develop(shot: HTMLCanvasElement, best: string, worst: string, blind: bo
 function squeeze(c: HTMLCanvasElement): string { let q = 0.8, s = c.toDataURL('image/jpeg', q); while (s.length > 330_000 && q > 0.35) { q -= 0.1; s = c.toDataURL('image/jpeg', q); } return s; }
 
 /** `all` are the people who can win something (no house contestants), `wreck` is whoever deserves to be Worst in Show for the evening. */
-export async function ceremony(g: Game, all: Player[] = [...g.all], wreck: Player = all[0]!): Promise<void> {
+/** `reveal` runs at the moment the TV shows who has won, so that no phone can say it first. */
+export async function ceremony(g: Game, all: Player[] = [...g.all], wreck: Player = all[0]!, reveal: () => void = () => {}): Promise<void> {
   const w = g.world, n = all.length; if (!n) return;
   g.players = all;
   const order = [...all].sort((a, b) => b.score - a.score || a.slot - b.slot), win = order[0]!, place = (p: Player) => order.findIndex(q => q.score === p.score) + 1;
   const both = wreck === win;
+  /** why they won, in one line. A close finish is the best story of the evening, and it has to be told */
+  const margin = () => { const q = order[1], by = q ? win.score - q.score : 0, pts = win.score.toLocaleString('en-GB'); return !q || !win.score ? 'Best in Show, the whole evening' : by <= 0 ? `${pts} points, exactly like ${q.name}. The judges tossed a sausage` : by <= win.score * 0.12 ? `${pts} points. ${q.name} missed it by ${by.toLocaleString('en-GB')}!` : `${pts} points, ${by.toLocaleString('en-GB')} more than ${q.name}`; };
   const awards = shareOut(order, g.rng), date = dateInWords();
   // the quiet ones first: whoever has been on screen least, and nobody who is about to get a top prize unless we are very few
   const fame = new Map(all.map(p => [p, p.spot + p.prizes.length * 2 + (p === win || p === wreck ? 100 : order.indexOf(p) < 3 ? 6 : 0) + g.rng.next() * 0.5]));
@@ -187,7 +190,7 @@ export async function ceremony(g: Game, all: Player[] = [...g.all], wreck: Playe
     const wu = U(win), gold = hall.trolley, beam = hall.spots.map(s => s.material as THREE.MeshBasicMaterial); home.delete(win); up.set(win, { x: 0, y: HIGH[0] }); locked = 1; wu.scale = 1.45; wu.place(0, 21, 0); wu.mood = 'flail'; g.play('whistle', { rate: 0.7, vol: 0.5 }); g.play('gasp');
     { const sh = new THREE.Mesh(new THREE.CircleGeometry(1.1, 28), new THREE.MeshBasicMaterial({ color: '#1d1a26', transparent: true, opacity: 0.4 })); sh.rotation.x = -Math.PI / 2; w.add(sh, 0, HIGH[0] + 0.02, 0); let v = -6; await g.loop(dt => { const near = wu.y < HIGH[0] + 3 && wu.y > HIGH[0] + 0.7, q = near ? dt * 0.13 : dt; v -= 26 * q; wu.y += v * q; wu.vy = v; wu.spin += q * 5; sh.scale.setScalar(clamp(1.2 - (wu.y - HIGH[0]) / 18, 0.05, 1)); return wu.y <= HIGH[0]; }); sh.removeFromParent(); }
     wu.y = HIGH[0]; wu.vy = 0; wu.spin = 0; wu.mood = 'cheer'; wu.punch(-0.8); w.light('day', { sky: SKY, spread: 15 }); hall.playing = true; live(dt => { for (const b of beam) b.opacity = Math.max(0, b.opacity - dt * 0.12); if (beam[0]!.opacity > 0) return false; for (const s of hall.spots) s.visible = false; return true; }); g.hit(wu, 3, win.c); w.punch(1.4); w.bits.confetti(0, 11, 2, 18, 220); g.play('bang'); g.play('fanfare', { delay: 0.1 }); g.play('cheer'); g.play('win', { delay: 0.2 });
-    g.fx(win, { f: GOLD, m: 'CHAMPION', sub: 'Best in Show', s: 'win', v: [100, 50, 100, 50, 300], ms: 4000 }); g.hud.prompt(win.name, 'Best in Show, the whole evening');
+    g.fx(win, { f: GOLD, m: 'CHAMPION', sub: 'Best in Show', s: 'win', v: [100, 50, 100, 50, 300], ms: 4000 }); g.hud.prompt(win.name, margin()); reveal();
     // everybody else feels it too
     for (const [p, s] of up) if (p !== win) quiet(leap(U(p), { x: s.x, y: s.y, z: 0 }, 0.6, 1.5)); for (const u of [reginald, dot, ...hall.band]) quiet(leap(u, { x: u.x, y: u.y, z: u.z }, 0.5, 0.9, { rest: 'cheer', quiet: true, face: u === reginald || u === dot ? 1 : -1 })); cheerAll(5);
     g.later(0.5, () => { for (const o of [hall.goldRosette]) { o.visible = true; o.position.set(0, 15, -0.95); quiet(drop(o, HIGH[0] + 2.35)); } g.play('whoosh'); });
@@ -219,7 +222,7 @@ export async function ceremony(g: Game, all: Player[] = [...g.all], wreck: Playe
     string.removeFromParent(); { const y0 = pr.position.y; g.during((_, t) => { const k = clamp(t / 0.2); pr.position.y = lerp(y0, gy, k * k); pr.rotation.z = Math.sin(t * 16) * 0.14 * (1 - k); return k >= 1; }); }
     // exactly the same amount of glory
     hall.playing = true; xu.mood = 'cheer'; xu.punch(-0.8); xu.spin = 0; g.hit(xu, 3, PURPLE); w.punch(1.4); w.bits.confetti(0, 11, 2, 18, 220); g.play('bang'); g.play('fanfare', { delay: 0.1 }); g.play('cheer'); cheerAll(5); if (!both) wu.mood = 'cheer';
-    g.fx(wreck, { f: PURPLE, m: 'WORST IN SHOW', sub: 'The highest honour there is', s: 'win', v: [100, 50, 100, 50, 300], ms: 4000 }); g.hud.prompt(wreck.name, 'Worst in Show, the whole evening');
+    g.fx(wreck, { f: PURPLE, m: 'WORST IN SHOW', sub: 'The highest honour there is', s: 'win', v: [100, 50, 100, 50, 300], ms: 4000 }); { const sad = wreck.prizes.filter(q => q.title === 'Worst in Show'); g.hud.prompt(wreck.name, sad.length > 1 ? `Worst in Show ${sad.length} times tonight` : sad[0]?.why ? `Worst in Show. ${sad[0].why}` : 'Worst in Show, the whole evening'); }
     const perch = { on: false }; w.every(() => { if (perch.on) { const v = U(wreck); goose.x = v.x; goose.y = v.y + v.tall * 0.93; goose.z = v.z + 0.06; } });
     goose.spin = 0; quiet(leap(goose, { x: px, y: HIGH[0] + xu.tall * 0.95, z: 0.06 }, 0.6, 0.8, { rest: 'sit', quiet: true, scale: 0.72, face: 1 }).then(() => { perch.on = true; U(wreck).punch(-0.35); g.play('boing'); }));
     { const t1 = g.now; await g.wait(0.35); await g.say('end.worst', { p: wreck, now: true }); await g.wait(Math.max(0.5, 2.9 - (g.now - t1))); }

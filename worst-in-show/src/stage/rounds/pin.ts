@@ -53,9 +53,9 @@ function fit(nb: number, cap: number, two: boolean): Lay {
   let best: Lay | null = null, top = 0; const few = nb === 1 && cap <= 6;
   for (let tiers = 1; tiers <= (few ? 1 : 4); tiers++) for (let sc = 0.6; sc <= 1.46; sc += 0.05) for (const rb of [1.5, 1.7, 1.9, 2.1, 2.3, 2.5, 2.8]) {
     const per = Math.ceil(cap / tiers), zig = few ? 0 : 0.5 * sc, gap = (few ? 1.42 : 1.2) * sc, barW = per * gap + 0.2, px = Math.max(rb + 1.6 * sc, barW / 2 + 1.15 * sc), right = px + 1.8 * sc, left = two ? right : Math.max(rb, barW / 2 + 0.5 * sc);
-    const bars = Array.from({ length: tiers }, (_, i) => DECK + 0.35 + 1.95 * sc + zig + i * 2.45 * sc), centre = bars[tiers - 1]! + 0.72 + rb * 1.15, f = Math.max(9.6, centre + rb * 1.12 + 0.5, (nb * (left + right)) / (nb === 1 ? 1.6 : 1.7));
+    const bars = Array.from({ length: tiers }, (_, i) => DECK + 0.35 + 1.95 * sc + zig + i * 2.45 * sc), centre = bars[tiers - 1]! + (few ? 1.05 : 0.72) + rb * 1.15, f = Math.max(9.6, centre + rb * 1.12 + 0.5, (nb * (left + right)) / (nb === 1 ? 1.6 : nb === 2 ? 1.7 : 1.62));
     if (rb < f * (nb === 1 ? 0.19 : 0.15)) continue;
-    const v = sc / f + (rb / f) * 0.02; if (v > top) { top = v; best = { nb, sc, rb, gap, bars, barW, centre, f, look: f / 2 + 0.2, px, cell: (f * 1.74) / nb, shift: (left - right) / 2, zig }; }
+    const v = sc / f + (rb / f) * 0.02; if (v > top) { top = v; best = { nb, sc, rb, gap, bars, barW, centre, f, look: f / 2 + 0.2, px, cell: (f * (nb === 3 ? 1.64 : 1.74)) / nb, shift: (left - right) / 2, zig }; }
   }
   return best!;
 }
@@ -226,7 +226,7 @@ const pin: Round = {
     /** what a tap does when you are not on the balloon */
     const fidget = (r: Rider) => {
       if (r.st === 'fall' || r.st === 'coyote') { r.u.jolt(g.rng.range(-0.4, 0.4)); if (r.off > -3) w.bits.burst('bang', r.x, r.y + 2 * SC, 0.5, 1, { colours: ['#fff'], speed: 1, size: 0.3, life: 0.5 }); if (!last) g.play('squeak', { vol: 0.3, rate: 1.5 }); }
-      else if (r.st === 'swim') { if (soft) r.vy = Math.max(r.vy, 9); wet(r, 0.45); r.u.punch(0.2); g.play(soft ? 'boing' : 'splash', { vol: 0.25, pan: r.x / 12 }); }
+      else if (r.st === 'swim') { if (soft && r.y < WATER + 1.4) r.vy = Math.max(r.vy, 8.5); /* only near the ground: thumbs in mid air sent people out of the picture */ wet(r, 0.45); r.u.punch(0.2); g.play(soft ? 'boing' : 'splash', { vol: 0.25, pan: r.x / 12 }); }
       else if (r.st === 'flat') { r.rig.cow.punch(0.28); g.play('squeak', { vol: 0.5, rate: 0.7 }); }
       else if (r === r.rig.pin) { r.u.punch(0.22); w.bits.burst('coin', r.x, r.y + 2.2 * SC, 0.5, 2, { colours: ['#ffc61a'], speed: 2, up: 5, size: 0.3, life: 0.8 }); }
       else if ((r.st === 'deck' || r.st === 'pants' || r.st === 'perch') && veg.length < 16 && g.now - lastVeg > 0.03) {
@@ -267,7 +267,7 @@ const pin: Round = {
     const pop = (k: Rig) => {
       k.state = 'pop'; k.endAt = g.now; const y = CENTRE + cy, [a, b] = k.b.cols; k.b.o.visible = false; k.bang.go(k.x, y, 0.8); if (storm) strike();
       for (let i = 0; i < (last ? 9 : 5); i++) w.bits.burst('paper', k.x + g.rng.range(-1, 1) * RB * 0.8, y + g.rng.range(-1, 1) * RB * 0.8, 0.4, 9, { colours: [a, b], speed: last ? 13 : 9, up: 6, size: 0.55, life: 1.5 });
-      const crowd = hanging(k).length; g.hit({ x: k.x, y: y - 0.5, z: 0.4, tall: 1 }, last ? 3 : 2, a); w.punch(last ? 2 : 1.3); w.shake(NB === 1 ? 0.4 : 0.22); g.play('bang'); if (last) g.play('cymbal', { vol: 0.5 }); else if (crowd) g.play('gasp', { delay: 0.12, vol: 0.8 });
+      const crowd = hanging(k).length; g.hit({ x: k.x, y: y - 0.5, z: 0.4, tall: 1 }, last ? 3 : 2, a); w.punch(last ? 2 : NB === 3 ? 0.4 : 1.3); w.shake(NB === 1 ? 0.4 : 0.22); g.play('bang'); if (last) g.play('cymbal', { vol: 0.5 }); else if (crowd) g.play('gasp', { delay: 0.12, vol: 0.8 });
       for (const r of all) if (r.rig === k && r.st === 'hang') { if (r.secret) continue; set(r, 'coyote'); r.off = r.y - cy; r.u.punch(0.35); }
     };
     /** the rubber pin arrives */
@@ -395,14 +395,14 @@ const pin: Round = {
         // the last balloon: creep closer, then stare at the point of the pin, then see everybody hanging there
         const fuse = last && phase === 'fly' && who.lunge && who.state === 'fly', want = fuse ? 0.62 : last && phase === 'fly' && who.state === 'fly' ? clamp((u - 0.45) * 2) * 0.05 : 0;
         zoom = damp(zoom, want, fuse ? 13 : want < zoom ? 24 : 4, dt); zx = damp(zx, fuse ? who.x + RB * who.perch.side : 0, 14, dt);
-        if (c > 0 && NB === 1 && !two) w.chase({ x: who.px - 1.6 * SC, y: DECK + 1.3, z: 2.6 + 8 * SC, lx: who.px - 1.1 * SC, ly: DECK - 0.1, lz: 0, fov: 30 }, 9);
+        if (c > 0 && NB === 1 && !two) /* the name is written across the middle, so the face goes above it */ w.chase({ x: who.px - 1.3 * SC, y: DECK + 1.3, z: 2.6 + 9.2 * SC, lx: who.px - 0.8 * SC, ly: DECK - 0.72 * SC, lz: 0, fov: 30 }, 9);
         else w.chase({ x: zx, z: dist * (1 - zoom) * (1 - low * (NB === 1 ? 0.08 : 0)), y: cy + lerp(LOOK + 1, CENTRE, zoom) + low * 1.4, lx: zx, ly: cy + lerp(LOOK, CENTRE, fuse ? zoom * 1.6 : zoom * 0.4) - low * (LOOK - 3.1), lz: low * 1.2, fov: 30 }, phase === 'gather' ? 5 : phase === 'after' ? 6 : 40);
       }
     });
     let wave = false;
     /** down is over */
     function landed(r: Rider) {
-      r.y = soft ? WATER : WATER - 0.8 * SC; set(r, 'swim'); if (soft) { r.vy = 13.5 / r.p.body.heft; r.sw = (r.p.slot % 2 ? 1 : -1) * g.rng.range(5, 9); }
+      r.y = soft ? WATER : WATER - 0.8 * SC; set(r, 'swim'); if (soft) { r.vy = 10.5 / r.p.body.heft; r.sw = (r.p.slot % 2 ? 1 : -1) * g.rng.range(5, 9); }
       wet(r, NB === 1 ? 1.5 : NB === 2 ? 1.1 : 0.8); g.play(soft ? 'boing' : 'splash', { pan: r.x / 12, rate: 1.15 - r.p.body.heft * 0.15 }); w.shake(0.14); g.moment(r.p, 1 + r.falls); g.fx(r.p, { m: soft ? 'BOING!' : 'SPLOSH!', v: [90], s: 'thud', ms: 900 });
       g.up(r.p, soft ? { label: 'BOUNCE!', sub: 'Tap to bounce higher', tone: '#f0508e' } : { label: 'SPLASH!', sub: 'Soak somebody', tone: '#1f8fa3' }); if (fell <= 12) name(r, r.p.name, 1.8, fell > 7 ? 0.8 : 1); if (!soft && !hat && r.falls && phase === 'after') hat = r;
       // the whole last balloon arrives at once, and so does the pond
@@ -518,7 +518,10 @@ const pin: Round = {
     const order = g.rank(p => by.get(p)!.score), /* prizes go to people in the room, so a house robot in front is politely ignored */ first = order.map(o => o.filter(p => !isHouse(p))).find(o => o.length) ?? order[0]!, champ = by.get(first[0]!)!; g.rest('Look at the TV!'); g.sound.hurry(1);
     // the winner steps forward, wherever tonight has left them
     for (const q of all) { w.untag(q.u); if (q === champ) continue; q.mood = 'idle'; if (q.st === 'deck') q.tz = -1.5; }
-    champ.tx = Math.max(-2.4, Math.min(-0.6, Math.abs(rigs[0]!.px) - 3.4 * SC)); champ.tz = 0.35; // everybody else makes room on both sides, one place each
+    champ.tx = Math.max(-2.4, Math.min(-0.6, Math.abs(rigs[0]!.px) - 3.4 * SC)); champ.tz = 0.35;
+    // on the castle everybody else hops back on to the deck: they would bounce between the winner and the picture. There is more room on the left
+    if (soft) all.filter(q => q !== champ && q.st === 'swim').sort((a, b) => a.x - b.x).forEach((q, i, l) => { q.y = Math.max(q.y, DECK); q.vy = 7; q.tx = champ.tx + (i < l.length * 0.6 ? i - l.length : i + 1); q.tz = -1.5; set(q, 'deck'); });
+    // everybody else makes room on both sides, one place each
     for (const d of [-1, 1]) { const l = all.filter(q => q !== champ && q.st === 'deck' && (q.tx < champ.tx) === (d < 0)).sort((a, b) => Math.abs(a.tx - champ.tx) - Math.abs(b.tx - champ.tx)), room = (d < 0 ? 10.5 + champ.tx : Math.min(10.5, Math.abs(rigs[0]!.px) - 1.2 * SC) - champ.tx) - 1.9 * SC, gap = Math.min(1.9 * SC, room / Math.max(1, l.length - 1)); l.forEach((q, i) => { q.tx = champ.tx + d * (1.9 * SC + i * gap); if (l.length > 6 && i % 2) q.tz = -2; }); }
      if (champ.st !== 'deck') { if (champ.st === 'flat') champ.rig.cow.jolt(0.4); champ.y = Math.max(champ.y, DECK); champ.vy = 9; set(champ, 'deck'); }
     await g.hush(1.1); phase = 'end'; champ.mood = 'cheer';

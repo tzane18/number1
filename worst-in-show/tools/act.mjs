@@ -1,5 +1,5 @@
 // Plays one part of the evening that is not an event, with robots, and takes pictures of it.
-//   node tools/act.mjs --run=choice|trial|duel|opening|previously|record|traps|makeover|ceremony|encore|standings|verdict [--bots=10] [--for=20] [--every=0.8] [--out=DIR] [--yes] [--seed=1] [--draft] [--speed=0.4 to catch more pictures on a busy computer]
+//   node tools/act.mjs --run=choice|trial|duel|opening|previously|record|traps|makeover|ceremony|encore|standings|verdict|plain|house|again [--bots=10] [--for=20] [--every=0.8] [--out=DIR] [--yes] [--seed=1] [--draft] [--speed=0.4 to catch more pictures on a busy computer]
 // It honours WIS_OUT like the other tools, and waits in the same queue for a browser.
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
@@ -28,7 +28,7 @@ try {
       duel: async () => { await hud.close(); await acts.duel(g, by[by.length - 1], by[0]); }, opening: () => show.opening(), previously: () => { show.shows = 1; show.champ = by[0].slot; show.recap = show.remember(by[0], show.flop()); return show.opening(); },
       record: async () => { await hud.close(); const R = ROUNDS[0]; show.records[R.id] = { name: 'Ruth', n: 9.1, say: '9.1 metres' }; for (const p of P) p.marks[R.id] = 3; const m = { ...f, marks: { of: new Map(P.map((p, i) => [p, 12.4 - i])), say: n => n.toFixed(1) + ' metres' } }; await show.verdict(m, [], null, show.measure(R, m)); },
       traps: async () => { await hud.close(); show.at = 3; await show.standings(new Map(P.map(p => [p, p.score - p.gain * 6]))); },
-      makeover: () => show.makeover(), ceremony: () => show.ceremony(), standings: async () => { await hud.close(); await show.standings(new Map(P.map(p => [p, p.score - p.gain * 6]))); }, verdict: async () => { await hud.close(); await show.verdict(f, by.slice(-2)); }, encore: async () => { await show.ceremony(); await show.encore(); },
+      makeover: () => show.makeover(), ceremony: () => show.ceremony(), standings: async () => { await hud.close(); await show.standings(new Map(P.map(p => [p, p.score - p.gain * 6]))); }, verdict: async () => { await hud.close(); await show.verdict(f, by.slice(-2)); }, plain: async () => { await hud.close(); await show.verdict(f, []); }, house: async () => { await hud.close(); await show.verdict({ ...f, order: f.order.slice(1) }, [], by[0]); }, again: async () => { await hud.close(); await show.verdict({ ...f, best: 'Won it on appeal' }, [], null, {}, true); }, encore: async () => { await show.ceremony(); await show.encore(); },
     };
     if (!jobs[run]) console.error('no such act: ' + run);
     clock.wait(0.1).then(jobs[run]).then(() => { window.actDone = true; }, e => { console.error('act failed ' + (e?.stack ?? e)); window.actDone = true; });

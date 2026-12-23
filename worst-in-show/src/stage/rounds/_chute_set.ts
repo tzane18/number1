@@ -38,7 +38,7 @@ export function house(w: number, h: number, wall: string, roof: string): THREE.G
 }
 export function buildPlane(L: number): { all: THREE.Group; prop: THREE.Group } {
   const g = new THREE.Group(), red = '#d8392f', D = 5.4;
-  const body = slab(L, 3, D, red, { raw: true }); body.position.y = -3; g.add(body);
+  /* a little lower than the deck, or the two tops flicker */ const body = slab(L, 2.9, D, red, { raw: true }); body.position.y = -3; g.add(body);
   const roof = slab(L + 0.3, 0.25, D + 0.3, TINT.cream); roof.position.y = -0.25; g.add(roof);
   const side = poster(Math.min(L * 0.8, 17), 1.7, (c, W, Q) => { c.fillStyle = TINT.cream; c.fillRect(0, 0, W, Q); letter(c, 'WHEEZY JET', W / 2, Q * 0.55, W * 0.9, Q * 0.8, { font: 'Abril, Georgia, serif', weight: 400, colour: '#24305e' }); }, { px: 50 }); side.position.set(0, -2.35, D / 2 + 0.05); g.add(side);
   const nose = slab(4.6, 2.2, D * 0.9, '#c43027', { raw: true }); nose.position.set(L / 2 + 2.2, -3, 0); g.add(nose);

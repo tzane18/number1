@@ -148,6 +148,6 @@ export function rulerSet(g: Game): Truth {
   const bellY = top + (lanes - 1) * step * 0.55 + 2.75 * sc + 2.5 * bs + 0.15; w.add(bell, BX, bellY, -0.1);
   const d = (span + 1.2) / 0.985, vis = (span + 1.2) * 0.5625, ly = top + vis * 0.22;
   // the clouds where everybody hangs about, waiting to hear the worst
-  for (let i = 0; i < 9; i++) { const c = w.prop(CLOUD, 3 + ((i * 7) % 4) * 0.7, BX + mid + (i / 8 - 0.5) * span * 1.2, ly + UP - (i % 3 === 0 ? 8.6 : 5) + ((i * 5) % 7) * 0.9, i % 3 === 0 ? 2.2 : -4 - i * 0.2, { still: true }); c.mesh.castShadow = false; }
+  for (let i = 0; i < 9; i++) { const c = w.prop(CLOUD, 3 + ((i * 7) % 4) * 0.7, BX + mid + (i / 8 - 0.5) * span * 1.2, ly + UP - (i % 3 === 0 ? (g.players.length > 16 ? 11 : 8.6) : 5) + ((i * 5) % 7) * 0.9, i % 3 === 0 ? 2.2 : -4 - i * 0.2, { still: true }); c.mesh.castShadow = false; }
   return { W, top, sc, lanes, step, deep, bell, bellY, left, right, shot: { x: BX + mid, y: ly + d * 0.12 + lanes * 0.7, z: d, lx: BX + mid, ly, lz: 0, fov: 31 } };
 }

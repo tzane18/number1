@@ -37,7 +37,7 @@ body.idle { cursor: none; }
 /* commentary */
 .cap { position: absolute; left: 50%; bottom: calc(44*var(--u)); transform: translateX(-50%); display: flex; align-items: center; gap: calc(20*var(--u)); max-width: calc(1480*var(--u)); padding: calc(12*var(--u)) calc(38*var(--u)) calc(16*var(--u)) calc(14*var(--u)); font-size: calc(44*var(--u)); line-height: 1.12; font-weight: 700; z-index: 12; animation: rise .3s var(--in); }
 .cap .mug { width: calc(96*var(--u)); height: calc(96*var(--u)); flex: none; border-radius: 50%; background: var(--c, var(--gold)); display: grid; place-items: center; overflow: hidden; } .cap .mug canvas { max-width: 88%; max-height: 88%; } .cap.talk .mug canvas { animation: yap .17s infinite alternate; } @keyframes yap { to { transform: translateY(calc(-5*var(--u))) scale(1.04, .97); } }
-@keyframes rise { from { transform: translate(-50%, 60%); opacity: 0; } } .cap.bye { opacity: 0; transition: opacity .25s; } .cap.lifted { bottom: calc(116*var(--u)); }
+@keyframes rise { from { transform: translate(-50%, 60%); opacity: 0; } } .cap.bye { opacity: 0; transition: opacity .25s; } :has(> .encore) > .cap { bottom: calc(190*var(--u)); } .cap.lifted { bottom: calc(116*var(--u)); }
 
 /* curtain down: the judges lean in from the wings */
 .cap.grand { left: auto; right: auto; bottom: 0; transform: none; width: auto; max-width: 62vw; padding: 0; gap: 0; align-items: flex-end; font-size: calc(54*var(--u)); z-index: 32; animation: none; } .cap.grand.R { left: calc(-10*var(--u)); } .cap.grand.D { right: calc(-10*var(--u)); flex-direction: row-reverse; } .cap.grand.bye { opacity: 1; transition: transform .25s var(--out); transform: translateY(100%); }
@@ -95,6 +95,12 @@ body.idle { cursor: none; }
 .prize { width: calc(690*var(--u)); display: flex; flex-direction: column; align-items: center; gap: calc(8*var(--u)); padding: 0 calc(34*var(--u)) calc(36*var(--u)); text-align: center; animation: slam .46s var(--pop); } .prize:nth-child(odd) { rotate: -1.6deg; } .prize:nth-child(even) { rotate: 1.4deg; }
 .prize .ribbon { margin: calc(-34*var(--u)) 0 calc(12*var(--u)); padding: calc(8*var(--u)) calc(54*var(--u)) calc(16*var(--u)); background: var(--c); color: #fff; font-size: calc(76*var(--u)); line-height: 1; white-space: nowrap; box-shadow: 0 calc(5*var(--u)) 0 rgba(0,0,0,.25); clip-path: polygon(0 0, 100% 0, 96% 50%, 100% 100%, 0 100%, 4% 50%); }
 .prize .pic { height: calc(400*var(--u)); display: grid; place-items: center; } .prize .pic canvas { max-width: calc(560*var(--u)); max-height: calc(390*var(--u)); } .prize b { font-size: calc(74*var(--u)); line-height: 1; } .prize span { font-size: calc(44*var(--u)); font-weight: 700; line-height: 1.12; text-wrap: balance; }
+
+/* roses and tomatoes from the sofa */
+.prize { position: relative; } .toss { position: absolute; width: calc(120*var(--u)); height: calc(120*var(--u)); margin: calc(-60*var(--u)) 0 0 calc(-60*var(--u)); z-index: 6; pointer-events: none; animation: toss .43s cubic-bezier(.3,.7,.5,1) both; } .toss svg { width: 100%; height: 100%; display: block; }
+@keyframes toss { from { transform: translate(var(--x), 70vh) rotate(calc(var(--r) - 400deg)) scale(2.6); } 60% { opacity: 1; } to { transform: rotate(var(--r)) scale(1); } }
+.toss.hit { animation: slide 2.1s .35s ease-in both; } @keyframes slide { from { transform: rotate(var(--r)); } 70% { opacity: 1; } to { transform: translateY(calc(260*var(--u))) rotate(var(--r)); opacity: 0; } }
+.prize.fired { transition: transform .3s cubic-bezier(.6,-.3,.9,.5), opacity .3s; transform: translateX(120vw) rotate(40deg); }
 
 /* the underdog chooses */
 .board.choose { justify-content: flex-start; padding-top: calc(64*var(--u)); gap: calc(40*var(--u)); } .board.choose h3 { text-align: center; }

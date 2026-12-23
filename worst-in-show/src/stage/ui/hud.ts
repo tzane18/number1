@@ -4,6 +4,7 @@ import type { Clock } from '../clock';
 import type { Player } from '../players';
 import { papercut } from '../../shared/papercut';
 import type { Doodle } from '../../shared/doodle';
+import { ROSE, SPLAT, TOMATO } from '../../shared/art';
 
 type Kid = Node | string | number | null | undefined | false;
 /** h('div.card', { style: '...' }, child, 'text') */
@@ -101,6 +102,13 @@ export class Hud {
   title(name: string, how: string, no = '', o: { /** what is different this time */ twist?: string; /** tonight's record */ record?: string } = {}) { this.curtain.querySelector('.titlecard')?.remove(); this.curtain.append(h('div.titlecard', null, no ? h('div.no', null, no) : null, h('h2.show' + (name.length > 14 ? '.long' : ''), null, name), how ? h('p.card', null, how) : null, o.twist ? h('div.twist', null, h('b', null, 'This time: '), o.twist) : null, o.record ? h('div.rec', null, o.record) : null));
     // with a third line underneath there is no room for a name in two lines
     const big = this.curtain.querySelector<HTMLElement>('.titlecard h2'); if (big && o.twist) for (let s = name.length > 14 ? 165 : 230; s > 90 && big.offsetHeight > parseFloat(getComputedStyle(big).fontSize) * 1.3; s -= 9) big.style.fontSize = `calc(${s}*var(--u))`;
+  }
+  /** A rose or a tomato from the sofa, onto one of the cards in this box. `x` from -1 to 1 aims at the left or the right. Tomatoes land beside the face, never on it. */
+  toss(box: HTMLElement, what: 'rose' | 'tomato', x: number, hit: () => void) {
+    const l = [...box.children].filter((c): c is HTMLElement => c instanceof HTMLElement && !c.classList.contains('fired')); if (!l.length || box.querySelectorAll('.toss').length > 14) return;
+    const c = l[l.length > 1 ? (Math.abs(x) < 0.2 ? Math.floor(Math.random() * l.length) : x < 0 ? 0 : l.length - 1) : 0]!, red = what === 'tomato', turn = (Math.random() - 0.5) * 70;
+    const el = h('div.toss', { html: red ? TOMATO : ROSE, style: `left:${red ? (Math.random() < 0.5 ? 8 : 78) + Math.random() * 14 : 10 + Math.random() * 78}%;top:${(red ? 8 : 16) + Math.random() * 46}%;--x:${((Math.random() - 0.5) * 46).toFixed(0)}vw;--r:${turn.toFixed(0)}deg` }); c.append(el);
+    setTimeout(() => { if (!el.isConnected) return; hit(); el.classList.add('hit'); if (red) el.innerHTML = SPLAT; c.animate([{ transform: 'none' }, { transform: `rotate(${(Math.random() - 0.5) * 3}deg) translateY(1%)` }, { transform: 'none' }], { duration: 160 }); setTimeout(() => el.remove(), 2600); }, 430);
   }
   untitle() { this.curtain.querySelector('.titlecard')?.remove(); }
 

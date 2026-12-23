@@ -58,7 +58,7 @@ export interface Choice { t?: string; d?: Doodle; c?: string; e?: string; off?: 
 export interface PickPad { k: 'pick'; ask: string; opts: Choice[]; cols?: number; max?: number; /** may change their mind until the pad goes away */ change?: boolean; end?: number }
 
 /** Flick things at the TV. */
-export interface ThrowPad { k: 'throw'; ask: string; things: ('rose' | 'tomato' | 'cheer' | 'boo')[]; note?: string }
+export interface ThrowPad { k: 'throw'; ask: string; things: ('rose' | 'tomato' | 'cheer' | 'boo')[]; note?: string; /** tell the TV at most once in so many milliseconds. The phone itself always shows the throw */ gap?: number }
 
 /** Drag a fat slider. */
 export interface SlidePad { k: 'slide'; ask: string; lo: string; hi: string; v?: number; end?: number }

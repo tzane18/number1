@@ -36,7 +36,7 @@ const prance: Round = {
   lines: {
     'prance.title': [{ w: 'R', t: 'Dancing. The noblest form of falling over.' }, { w: 'D', t: 'I have been stretching since Tuesday!' }, { w: 'R', t: 'Straight backs. Pointed toes. Insured hips.' }, { w: 'R', t: 'I trained for this. In Paris. By post.' }],
     'prance.show': [{ w: 'R', t: 'Observe the master.' }, { w: 'D', t: 'Watch his little legs go!' }, { w: 'R', t: 'Like so. With dignity.' }, { w: 'D', t: 'Ooh, I love this one!' }, { w: 'R', t: 'I shall do this only once.' }],
-    'prance.domino': [{ w: 'R', t: 'That was a relative, {p}. Not a football.' }, { w: 'D', t: 'Down they go, like dominoes!' }, { w: 'R', t: 'Wrong foot, {p}. Wrong dance, too.' }, { w: 'R', t: 'All of this is the work of {p}.' }, { w: 'D', t: 'Oh, that is going to be a pile!' }],
+    'prance.domino': [{ w: 'R', t: 'That was a relative, {p}. Not a football.' }, { w: 'D', t: 'Down they go, like dominoes!' }, { w: 'R', t: 'Wrong foot, {p}. Wrong dance, too.' }, { w: 'R', t: 'All of this is the work of {p}.' }],
     'prance.wall': [{ w: 'R', t: 'Nothing moves {p}. Magnificent.' }, { w: 'D', t: 'Somebody stopped the dominoes!' }, { w: 'R', t: 'Solid as a sideboard, {p}.' }],
     'prance.dark': [{ w: 'R', t: 'I can hear dancing. And some furniture.' }, { w: 'D', t: 'I can only see shoes! Lovely shoes!' }, { w: 'R', t: 'Nobody move. Except everybody.' }],
     'prance.good': [{ w: 'R', t: 'They moved as one. I may weep.' }, { w: 'D', t: 'That was actually beautiful!' }, { w: 'R', t: 'Is this really the same family?' }, { w: 'D', t: 'I have got goosebumps!' }],
@@ -186,7 +186,7 @@ async function evening(g: Game) {
       for (let b = 0; b < bars; b++) cue(start + (b * 4 - 0.35) * gap, () => pattern.forEach((_, k) => S.star(k, 0)));
       for (const d of ds) if (d.p.bot) { const q = d.p.bot; d.plan = made.filter(b => !g.rng.chance(0.015 + (1 - q.skill) * 0.15 + (b.m === 'duck' ? 0.05 + (1 - q.nerve) * 0.14 : 0))).map(b => ({ t: b.t + d.lean + g.rng.bell() * (55 + (1 - q.skill) * 380) })).sort((a, b) => a.t - b.t); }
       const own = new Map(ds.map(d => [d.p, Math.round(lag + d.own)])), beats1 = [...pattern.map(x => x - 4), ...made.map(b => (b.t - start) / gap)];
-      g.pads(p => ({ k: 'beat', label: at < 3 ? NAMES[moves[0]!] : last.name, t0: start, gap, beats: beats1, lean: own.get(p) ?? 0 })); // the rings meet during the demonstration too: practice that nobody marks
+      g.pads(p => ({ k: 'beat', label: at === 0 ? 'Tap when the rings meet!' : at < 3 ? NAMES[moves[0]!] : last.name, t0: start, gap, beats: beats1, lean: own.get(p) ?? 0 })); // the rings meet during the demonstration too: practice that nobody marks
       return made;
     };
     const show = (moves: Move[], pattern: number[], start: number) => { pattern.forEach((x, k) => { const t = start + x * gap, m = moves[k % moves.length]!; onBeat(t, 'drum', { vol: 0.9 }); onBeat(t, 'clap', { vol: 0.5 }); cue(t, () => { S.star(k, 1); teach.forEach((l, i) => l.strike(m, (k % 2 ? -1 : 1) * (i ? -1 : 1), (gap / 1000) * 0.6)); }); }); };
@@ -244,11 +244,11 @@ async function evening(g: Game) {
     }
 
     // ------------------------------------------------ the mirror ball comes loose
-    phase = 'react'; const drop = g.now; g.sound.dip(0.1, 0.1); g.play('creak'); let y0 = S.ball.position.y; const ballZ = 0.75 * sc;
+    phase = 'react'; g.sound.dip(0.1, 0.1); g.play('creak'); let y0 = S.ball.position.y; const ballZ = 0.75 * sc, seenAt = P.d * 0.557 - 1.1 - S.R * 0.95; /* all of it inside the picture, or nobody knows what came loose */
     w.look({ ...W, ly: W.ly + P.d * 0.035, y: W.y + P.d * 0.03 }, 0.5); S.sign('Uh oh', [], 4, '#1d1a26');
-    await g.loop((_, t) => { S.hang(Math.sin(t * 14) * 0.25 * t, y0 - (t > 0.75 ? (t - 0.75) * 6 : 0), lerp(-1, ballZ, clamp(t))); S.ball.rotation.z = Math.sin(t * 14) * 0.2; return t > 1.05; });
-    g.play('gasp'); g.play('crack'); void g.say('prance.ball', { now: true }).catch(() => {}); y0 = S.ball.position.y; names(3); const A = P.wide / 2 + S.R + 5; void drop;
-    await g.loop((_, t) => { const k = smooth(t / 0.6); S.hang(-A * k * swing, lerp(y0, (1.62 + P.lift) * sc + S.R + 5, k), ballZ); return k >= 1; });
+    await g.loop((_, t) => { S.hang(Math.sin(t * 14) * 0.25 * t, lerp(y0, seenAt, clamp((t - 0.6) / 0.22) ** 2), lerp(-1, ballZ, clamp(t))); S.ball.rotation.z = Math.sin(t * 14) * 0.2; return t > 1.65; });
+    g.play('gasp'); g.play('crack'); void g.say('prance.ball', { now: true }).catch(() => {}); y0 = S.ball.position.y; names(3); const A = P.wide / 2 + S.R + 5;
+    await g.loop((_, t) => { const k = smooth(t / 0.9); S.hang(-A * k * swing, lerp(y0, (1.62 + P.lift) * sc + S.R + 5, k), ballZ); return k >= 1; });
     w.look(W, 0.6); g.sound.dip(1, 0.1); await band(base * 1.17); start = downbeat(g.ms + 900);
     { const pat = [0, 1, 2], mv = last.mv, bars = 4, go = start + 4 * gap, end = go + bars * 4 * gap; t0 = start; nextPulse = start; phase = 'ball'; S.sign(last.name, pat, 4, '#d8392f'); headOn = true;
       const made = perform(mv, pat, bars, go, 3); show(mv, pat, start); for (const x of [0, 1, 2, 3]) onBeat(start + x * gap, 'drum', { vol: 0.8 });
@@ -272,23 +272,26 @@ async function evening(g: Game) {
     // ------------------------------------------------ the best three get the floor
     for (const d of ds) { d.pct = mark(d); d.u.mood = d.st === 'down' ? 'dizzy' : 'idle'; }
     const order = g.rank(p => Math.round(of.get(p)!.pct * 10) - of.get(p)!.falls * 0.001), flat = order.flat().map(p => of.get(p)!), stars = [...flat.filter(d => g.people.includes(d.p)), ...flat.filter(d => !g.people.includes(d.p))].slice(0, Math.min(3, n));
+    /** when two stars would show the same number, the decimals say who won */ const percent = (d: Dancer) => (stars.some(q => q !== d && Math.round(q.pct) === Math.round(d.pct)) ? d.pct.toFixed(1) : `${Math.round(d.pct)}`);
     g.pads(p => (stars.some(d => d.p === p) ? { k: 'btn', mode: 'tap', label: 'SHOW OFF!', sub: 'The spotlight is yours', tone: '#d79a1c' } : { k: 'throw', ask: 'Throw something at the stars!', things: ['rose', 'tomato'] }));
+    if (n <= 7) for (const d of ds) w.untag(d.u); // from here on only the stars carry a label
     S.lamps('dim'); g.play('thud', { rate: 0.6 }); S.sign('And the stars are', [], 4, '#14182e'); w.look({ x: 0, y: 3.2, z: P.d * 0.85, lx: 0, ly: (2.1 + P.lift) * sc, lz: 1, fov: 30 }, 1); await g.wait(0.7); g.sound.hurry(1); g.sound.dip(0.7, 0.2);
+    const podium = { x: 0, y: 3.2 * sc, z: 13.5 * sc + 0.5 + P.lift * 2.4, lx: 0, ly: (1.75 + P.lift * 0.8) * sc, lz: 3.1 * sc + 0.5, fov: 30 };
     for (let i = stars.length - 1; i >= 0; i--) {
-      const d = stars[i]!, sx = i === 0 ? 0 : (i === 1 ? -1 : 1) * 3.2 * sc, z = 3.1 * sc + (i ? 0 : 0.5); if (i === 0) { S.sign('And the best is', [], 4, '#14182e'); await g.hush(1.3); }
+      const d = stars[i]!, sx = i === 0 ? 0 : (i === 1 ? -1 : 1) * 3.2 * sc, z = 3.1 * sc + (i ? 0 : 0.5); if (i) S.boards('away'); else { w.look(podium, 0.45); g.later(0.45, () => { S.boards('crown', podium); S.sign('And the best is', [], 4, '#14182e'); }); await g.hush(1.5); }
       d.l.release(); landed = q => { q.x = q.tx; q.y = q.ty; q.z = q.tz; home(q); q.st = 'star'; q.u.mood = 'cheer'; q.u.punch(-0.35); hats.back(q.u); solo(q); };
       fly(d, sx, 0.06, z, 0.5, 6.3 * (i ? 1 : -1)); for (const q of ds) if (q !== d && q.st === 'down' && Math.abs(q.x + q.dir * 0.6 - sx) < 1.7 * sc) fly(q, clamp(q.x + Math.sign(q.x - sx || 1) * 3 * sc, -P.wide / 2, P.wide / 2), 0.05, q.z - 0.6, 0.4);
       await g.wait(0.5); starNow = d; S.spot(i, sx, 0.05, z, true); landed = q => { if (q === d) return; q.x = q.tx; q.y = q.ty; q.z = q.tz; q.st = 'down'; q.tx = q.fx = 0; q.u.mood = 'dizzy'; };
-      w.look({ x: sx * 0.7, y: 2.6 + P.lift, z: z + (i ? 9.5 : 8.6) * sc + P.lift * 2.6, lx: sx, ly: (1.35 + P.lift * 0.8) * sc, lz: z, fov: 30 }, 0.4); g.spot(d.p, `${d.p.name}: ${Math.round(d.pct)} percent`, 9); g.play(i ? 'cheer' : 'win'); g.play('clap');
+      if (i) w.look({ x: sx * 0.7, y: 2.6 + P.lift, z: z + 9.5 * sc + P.lift * 2.6, lx: sx, ly: (1.35 + P.lift * 0.8) * sc, lz: z, fov: 30 }, 0.4); g.spot(d.p, `${d.p.name}: ${percent(d)} percent`, 9); g.play(i ? 'cheer' : 'win'); g.play('clap');
       if (i === 0) { g.hit({ x: sx, y: 0, z: z - 1.2, tall: 2.4 * sc }, 3, d.p.c); w.bits.confetti(0, 7, z, 12, 160); g.play('cheer'); void g.say('prance.star', { p: d.p, now: true }).catch(() => {}); S.sign(d.p.name + '!', [], 4, '#c03262'); }
-      for (let k = 0; k < (i ? 2 : 3); k++) { await g.wait(0.5); solo(d); if (i === 0 && k === 1) { w.look({ x: 0, y: 3.2 * sc, z: z + 10.4 * sc + P.lift * 2.4, lx: 0, ly: (1.75 + P.lift * 0.8) * sc, lz: z, fov: 30 }, 0.9); for (const q of ds) if (q.st === 'line') q.u.mood = 'cheer'; } } 
+      for (let k = 0; k < (i ? 2 : 3); k++) { await g.wait(0.5); solo(d); if (i === 0 && k === 1) { for (const q of ds) if (q.st === 'line') q.u.mood = 'cheer'; } } 
     }
     await g.wait(1.1); for (const d of ds) d.l.release(); for (const d of stars) w.tag(d.u, d.p.name, { c: d.p.c, secs: 0.05 }); for (const l of teach) l.release();
-    S.sign('Once more, slowly', [], 4, '#1d1a26'); S.lamps('lit'); for (const i of [0, 1, 2]) S.spot(i, 0, 0, 0, false);
+    S.boards('up'); S.sign('Once more, slowly', [], 4, '#1d1a26'); S.lamps('lit'); for (const i of [0, 1, 2]) S.spot(i, 0, 0, 0, false);
 
     // ------------------------------------------------ prizes
     const real = (d: Dancer) => g.people.includes(d.p), champs = new Set([...order[0]!, stars[0]!.p]), shame = (d: Dancer) => d.best * 1.2 + d.felled * 0.5 + d.rides * 1.4 + d.falls * 0.12, bad = ds.filter(d => !champs.has(d.p) && shame(d) > 0).sort((a, b) => Number(real(b)) - Number(real(a)) || shame(b) - shame(a))[0];
-    const top = stars[0]!, pc = Math.round(top.pct), why = (d: Dancer) => d.rides >= 2 ? `Rode the mirror ball ${times(d.rides)}` : d.best >= 3 && d.rides ? `Flattened ${d.best} relatives, then left by mirror ball` : d.best >= 3 ? `Flattened ${d.best} relatives with one kick` : d.rides ? 'Left the floor on a mirror ball' : d.felled ? `Kicked over ${plural(d.felled, 'innocent dancer')}` : `Fell over ${times(d.falls)}, beautifully`;
+    const top = stars[0]!, pc = percent(top), why = (d: Dancer) => d.rides >= 2 ? `Rode the mirror ball ${times(d.rides)}` : d.best >= 3 && d.rides ? `Flattened ${d.best} relatives, then left by mirror ball` : d.best >= 3 ? `Flattened ${d.best} relatives with one kick` : d.rides ? 'Left the floor on a mirror ball' : d.felled ? `Kicked over ${plural(d.felled, 'innocent dancer')}` : `Fell over ${times(d.falls)}, beautifully`;
     g.finish({ order, best: `${pc} percent in step${top.falls ? `, fell over ${times(top.falls)}` : ' and never fell over'}`, worst: bad ? { p: bad.p, why: why(bad) } : undefined, marks: { of: new Map(ds.map(d => [d.p, Math.round(d.pct)])), say: k => `${Math.round(k)} percent in step` } });
 }
 const times = (k: number) => (k === 1 ? 'once' : k === 2 ? 'twice' : `${k} times`);

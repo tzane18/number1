@@ -1,5 +1,6 @@
 import type { Edition, Game, Round } from '../game';
 import type { Player } from '../players';
+import { SIGN } from '../signs';
 import { h, pic } from '../ui/hud';
 
 const COLOURS = ['#d8392f', '#2563d9', '#23994a'];
@@ -18,7 +19,7 @@ export async function choose(g: Game, who: Player, from: Round[], o: { twist?: (
   g.hud.root.append(wrap);
   try {
     g.rest(`${who.name} is choosing`, g.all.filter(p => p !== who), 'Shout your advice!');
-    g.pad(who, { k: 'pick', ask: 'What happens next?', cols: 1, opts: from.map((r, i) => ({ t: name(r), c: COLOURS[i] })), end: g.ms + 9000 });
+    g.pad(who, { k: 'pick', ask: 'What happens next?', cols: 1, opts: from.map((r, i) => ({ t: name(r), c: COLOURS[i], e: SIGN[r.id] })), end: g.ms + 9000 });
     g.fx(who, { m: 'YOU CHOOSE!', v: [80, 40, 80], s: 'chime', ms: 900 }); g.play('drum');
     from.forEach((_, i) => g.play('paper', { delay: 0.15 + i * 0.12, rate: 0.9 + i * 0.1 }));
     void g.say('choose', { p: who, now: true }).catch(() => {});

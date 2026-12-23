@@ -53,7 +53,9 @@ export const sling: Make<SlingPad> = (pad, ctx) => {
 
 /** Rings close in on a drum. Hit it when they meet. Entirely judged here, on this phone's clock. */
 export const beat: Make<BeatPad> = (pad, ctx) => {
-  const el = h('div.pad.beat', { style: 'justify-content:flex-start' }, h('div.big', { style: 'position:relative;pointer-events:none' }, pad.label));
+  const head = h('div.big', { style: 'position:relative;pointer-events:none' }, pad.label), el = h('div.pad.beat', { style: 'justify-content:flex-start' }, head);
+  // beats before the start are for practice: nobody marks them, so nobody is told off
+  const lesson = () => pad.beats[0]! < 0 && ctx.now() < pad.t0 - pad.gap / 2;
   const { c, size } = stage(el);
   const times = pad.beats.map(b => pad.t0 + b * pad.gap), res: (number | null)[] = times.map(() => null), hits: { t: number; e: number | null }[] = [];
   let hit = 0, word = '', wordT = 0, sentN = -1;
@@ -62,10 +64,11 @@ export const beat: Make<BeatPad> = (pad, ctx) => {
     e.preventDefault(); const t = ctx.now(); hit = 1;
     let best = -1, be = 1e9;
     times.forEach((b, i) => { const d = t - b; if (res[i] === null && Math.abs(d) < Math.abs(be) && Math.abs(d) < 320) { be = d; best = i; } });
-    if (best >= 0) { res[best] = Math.round(be); const l = be - (pad.lean ?? 0), g = Math.abs(l); word = g < 70 ? 'PERFECT!' : g < 150 ? 'Good!' : l < 0 ? 'Early!' : 'Late!'; ctx.play(g < 150 ? 'down' : 'no'); ctx.buzz(g < 70 ? 25 : 10); } else { word = 'Oops!'; ctx.play('no'); }
+    if (best >= 0) { res[best] = Math.round(be); const l = be - (pad.lean ?? 0), g = Math.abs(l); word = g < 70 ? 'PERFECT!' : g < 150 ? 'Good!' : lesson() ? '' : l < 0 ? 'Early!' : 'Late!'; ctx.play(g < 150 || lesson() ? 'down' : 'no'); ctx.buzz(g < 70 ? 25 : 10); } else if (lesson() || !times.some(b => Math.abs(t - b) < pad.gap)) { word = ''; ctx.play('down'); } else { word = 'Oops!'; ctx.play('no'); }
     wordT = 1; hits.push({ t, e: best >= 0 ? be : null }); ctx.send({ w: 'hit', x: best >= 0 ? Math.round(be) : 999, t });
   });
   frames(el, dt => {
+    const say = lesson() ? 'Just practice!' : pad.label; if (head.textContent !== say) head.textContent = say;
     const [w, H] = size(), x = w / 2, y = H * 0.56, R = Math.min(w, H) * 0.24, t = ctx.now(); hit = Math.max(0, hit - dt * 6); wordT = Math.max(0, wordT - dt * 1.6);
     times.forEach((b, i) => { const d = b - t; if (d < -250 || d > pad.gap * 2.2 || (res[i] !== null && d < 60)) return; const k = Math.max(0, d / (pad.gap * 2.2)); c.strokeStyle = `rgba(255,255,255,${1 - k * 0.8})`; c.lineWidth = 8 + (1 - k) * 8; c.beginPath(); c.arc(x, y, R * (1 + k * 2.1), 0, 7); c.stroke(); });
     c.fillStyle = '#fffdf6'; c.strokeStyle = '#1d1a26'; c.lineWidth = 9; c.beginPath(); c.arc(x, y, R * (0.94 - hit * 0.1), 0, 7); c.fill(); c.stroke();
