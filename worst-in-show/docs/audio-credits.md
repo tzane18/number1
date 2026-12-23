@@ -34,13 +34,14 @@ The effects are CC0 recordings, with the licence checked at each source, plus so
 
 ### Rights to the music
 
-Checked on 23 December 2026. Please read this before any public or commercial release.
+Checked on 23 December 2026. Fine for a family evening. Please read this before any commercial release.
 
 * **Confirmed inside the file itself (3):** Pickled Pink (CC0), My Giant Bunny Friend and Drunken Party (both dedicated to the public domain).
 * **Tagged as FreePD music, no licence text (3):** Silly Boy, Creepy Comedy, Hopeful.
 * **No licence note in the file (12):** all the others. Their public domain status rests only on being in the FreePD catalogue. Five of them (Maple Leaf Rag, Still Pickin, Circus of Freaks, Holiday Weasel, Royal Coupling) are tagged "Royalty Free", which is not the same thing as public domain.
 * **Needs a second look:** Running Fanfare, the overture. Its tag names incompetech.com, the site where Kevin MacLeod normally asks for credit under a Creative Commons Attribution licence. Showing his name in the game credits would be a sensible precaution for all his tracks.
-* The archive.org copy is an anonymous upload with no licence field, and freepd.com could not be reached when this file was written, so the catalogue terms were not confirmed at first hand.
+* The archive.org copy is an anonymous upload with no licence field. The catalogue's own site, freepd.com, has closed; its farewell page, read on 23 December 2026, describes everything it offered from 2008 to 2025 as "free-to-use, Public Domain music downloads". That is the first hand statement this game relies on.
+* As a precaution every composer is named on the host page of the game, with the credit line Kevin MacLeod asks for where a piece is under a Creative Commons Attribution licence.
 * Tracks from the same catalogue whose tags name another licence were left out.
 
 ## Effects, file by file
