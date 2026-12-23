@@ -10,6 +10,7 @@ export class Clock {
   now = 0;
   speed = 1;
   paused = false;
+  /** told how much time was lost whenever the computer stopped for more than a second */ onSlip: ((ms: number) => void) | null = null;
   private last = performance.now();
   private waits: { at: number; bg: boolean; ok: () => void; no: (e: unknown) => void }[] = [];
   private loops: { fn: (dt: number, t: number) => boolean | void; t: number; bg: boolean; ok: () => void; no: (e: unknown) => void }[] = [];
@@ -21,9 +22,10 @@ export class Clock {
   tick(): number {
     const n = performance.now();
     // a long gap means the laptop slept or the tab was hidden: treat it as a pause
-    const real = Math.min(1, (n - this.last) / 1000);
+    const gone = (n - this.last) / 1000, real = Math.min(1, gone);
     this.last = n;
     if (this.paused) return 0;
+    if (gone > 1) this.onSlip?.((gone - 1) * 1000 * this.speed);
     const dt = real * this.speed;
     this.now += dt;
     for (const w of this.waits.filter(w => w.at <= this.now)) { this.waits.splice(this.waits.indexOf(w), 1); w.ok(); }

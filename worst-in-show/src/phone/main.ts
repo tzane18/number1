@@ -202,6 +202,7 @@ function connect() {
       else if (m.t === 'host') { hostCan = m.can; hostNote = m.note ?? ''; hostList = m.list ?? []; if (free !== !!m.free) { free = !!m.free; chrome(); } }
       else if (m.t === 'ask') { if (!joined) { if (m.who.length) askWho(m.who); else askName(); } }
       else if (m.t === 'hold') hold(m.on, m.b);
+      else if (m.t === 'slip') { offset -= m.ms; for (const s of samples) s.off -= m.ms; }
       else if (m.t === 'gone') { joined = false; me = null; askName(); }
     },
   });

@@ -20,7 +20,7 @@ body.idle { cursor: none; }
 .join.away { transform: translateY(calc(-220*var(--u))); }
 
 /* prompt and clock */
-.prompt { position: absolute; left: 50%; top: calc(34*var(--u)); transform: translateX(-50%); max-width: calc(1250*var(--u)); padding: calc(20*var(--u)) calc(46*var(--u)) calc(26*var(--u)); text-align: center; font-size: calc(92*var(--u)); line-height: .98; text-wrap: balance; animation: drop .45s var(--in); z-index: 4; }
+.prompt { position: absolute; left: 50%; top: calc(34*var(--u)); transform: translateX(-50%); width: max-content; max-width: calc(1250*var(--u)); padding: calc(20*var(--u)) calc(46*var(--u)) calc(26*var(--u)); text-align: center; font-size: calc(92*var(--u)); line-height: .98; text-wrap: balance; animation: drop .45s var(--in); z-index: 4; }
 .prompt small { display: block; font-size: calc(44*var(--u)); line-height: 1.1; font-weight: 700; margin-top: calc(8*var(--u)); opacity: .8; }
 .prompt.slim { font-size: calc(56*var(--u)); padding: calc(12*var(--u)) calc(34*var(--u)) calc(16*var(--u)); }
 @keyframes drop { from { transform: translate(-50%, -130%) rotate(-2deg); } }

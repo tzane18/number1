@@ -20,7 +20,8 @@ export const pick: Make<PickPad> = (pad, ctx) => {
     });
   });
   const n = pad.opts.length, cols = pad.cols ?? (n <= 3 ? (pad.opts.some(o => o.d) && n === 2 ? 1 : 1) : n > 12 ? 3 : 2);
-  const grid = h('div.grid', { style: `grid-template-columns:repeat(${cols},minmax(0,1fr))` }, ...btns);
+  // pictures share the screen between them, so nobody has to scroll to find theirs
+  const grid = h('div.grid' + (pad.opts.some(o => o.d) && Math.ceil(n / cols) <= 5 ? '.pics' : ''), { style: `grid-template-columns:repeat(${cols},minmax(0,1fr))` }, ...btns);
   return { el: h('div.pad.pick', null, h('div.mid', null, pad.ask), grid) };
 };
 

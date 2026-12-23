@@ -41,7 +41,7 @@ try {
     if (s.now !== last) { heap.push(`${s.now} ${s.geo}/${s.tex}`); if (last) parts.push([last, +(s.t - part).toFixed(1)]); part = s.t; last = s.now; say(`${((Date.now() - t0) / 1000).toFixed(0)}s  > ${s.now}`); }
     n++; const name = String(n).padStart(3, '0');
     if (!a.nopics) { await page.screenshot({ path: join(out, name + '.png') }); for (let i = 0; i < phones.length; i++) await phones[i].screenshot({ path: join(out, `${name}-phone${i}.png`) }); }
-    if (s.now === 'done' || (Date.now() - t0) / 1000 > secs) { say('results: ' + JSON.stringify(s.hist)); if (s.errors.length) { bad += s.errors.length; say('SHOW ERRORS: ' + s.errors.join('\n')); } break; }
+    if (s.now === 'done' || (Date.now() - t0) / 1000 > secs) { say('results: ' + JSON.stringify(s.hist)); if (s.now === 'done' && !s.hist.length) { bad++; say('NOTHING WAS PLAYED: too few or too many players for this event?'); } if (s.errors.length) { bad += s.errors.length; say('SHOW ERRORS: ' + s.errors.join('\n')); } break; }
     await page.waitForTimeout(Math.max(30, n * every * 1000 - (Date.now() - t0)));
   }
   say('parts: ' + parts.map(p => p.join(' ')).join(', '));

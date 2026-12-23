@@ -98,6 +98,8 @@ export type ToPhone =
   | { t: 'clk'; a: number; b: number }
   /** the host paused the show at TV time b, or it carries on from b */
   | { t: 'hold'; on: boolean; b: number }
+  /** the TV stopped for a while and its clock fell behind by this much */
+  | { t: 'slip'; ms: number }
   | { t: 'gone' };
 
 export type FromPhone =

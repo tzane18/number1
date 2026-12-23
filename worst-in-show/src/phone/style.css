@@ -84,6 +84,7 @@ button { border: 0; background: none; padding: 0; touch-action: manipulation; }
 .grid { display: grid; gap: 12px; width: 100%; max-width: 760px; }
 .opt { position: relative; min-height: 88px; padding: 10px 12px 12px; font-size: clamp(21px, 6vw, 32px); line-height: 1.05; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; transition: transform .1s var(--pop); overflow: hidden; }
 .opt canvas { max-width: 100%; height: clamp(84px, 21vh, 220px); object-fit: contain; }
+.grid.pics { flex: 1 1 0; min-height: 0; max-height: 860px; grid-auto-rows: minmax(0, 1fr); } .pics .opt { min-height: 0; padding: 6px 10px 9px; font-size: max(17px, min(5vw, 28px)); } .pics .opt canvas { flex: 1 1 0; min-height: 0; height: auto; }
 .opt .em { font-size: 1.9em; line-height: 1; }
 .opt.dn { transform: scale(.95); } .opt.on { outline: 7px solid var(--gold); transform: scale(1.02) rotate(-.6deg); } .grid.set .opt:not(.on) { opacity: .42; }
 .opt[disabled] { opacity: .3; }

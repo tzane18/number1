@@ -31,7 +31,7 @@ function frame() {
 
 async function begin() {
   await Promise.all([document.fonts.load('400 40px Abril'), document.fonts.load('800 40px Shantell')]).catch(() => {});
-  show = new Show(clock, world, hud, sound, opt);
+  show = new Show(clock, world, hud, sound, opt); clock.onSlip = ms => show.slipped(ms);
   Object.assign(window, { wis: { show, clock, world, sound, hud, acts: { choose, trial, duel }, ROUNDS } });
   hud.shut = true; const curtain = document.querySelector('.curtain')!; curtain.classList.add('shut', 'moving');
   requestAnimationFrame(frame);

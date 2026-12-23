@@ -68,5 +68,5 @@ export const puff: Make<PuffPad> = (pad, ctx) => {
     el.classList.toggle('low', down && !lock && out <= 0 && air < 0.24);
     if (out <= 0 && !lock) label.textContent = down && air < 0.24 ? 'LET GO!' : pad.label;
   });
-  return { el, update(u) { if ('lock' in u) { lock = !!u.lock; el.classList.toggle('lock', lock); if (!lock) { air = 1; ctx.play('chime'); ctx.buzz(30); if (down) ctx.send({ v: 1, t: ctx.now() }); } } if ('label' in u) { pad.label = String(u.label); label.textContent = pad.label; } }, close() { removeEventListener('blur', up); if (down) ctx.send({ v: 0, t: ctx.now() }); } };
+  return { el, update(u) { if ('lock' in u) { lock = !!u.lock; el.classList.toggle('lock', lock); if (!lock) { air = 1; ctx.play('chime'); ctx.buzz(30); if (down) ctx.send({ v: 1, t: ctx.now() }); } } if ('label' in u) { pad.label = String(u.label); label.textContent = pad.label; } if ('rest' in u || 'sub' in u) { pad.rest = String(u.rest ?? u.sub ?? ''); if (out <= 0) sub.textContent = pad.rest; } }, close() { removeEventListener('blur', up); if (down) ctx.send({ v: 0, t: ctx.now() }); } };
 };

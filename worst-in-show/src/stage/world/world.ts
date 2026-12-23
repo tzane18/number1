@@ -49,7 +49,7 @@ export class World {
   /** skip the drawing itself, for fast automated games */
   blind = false;
   // replay tape: the last few seconds of everybody
-  private tape: { t: number; s: Snap[] }[] = []; private tapeAt = 0; private wanted: { p: Player; u: Puppet; at: number; how: number }[] = [];
+  private tape: { t: number; s: Snap[]; o: PropSnap[] }[] = []; private films: THREE.Object3D[] = []; private tapeAt = 0; private wanted: { p: Player; u: Puppet; at: number; how: number }[] = [];
   readonly moments = new Map<Player, Moment>();
   replaying = false;
 
@@ -135,9 +135,11 @@ export class World {
   // ------------------------------------------------------------ instant replay
   /** Something glorious is happening to this player right now. */
   moment(p: Player, how = 1) { const u = this.byPlayer.get(p); if (!u || this.replaying) return; const old = this.moments.get(p); if (old && old.how > how) return; this.wanted = this.wanted.filter(w => w.p !== p); this.wanted.push({ p, u, at: this.t, how }); }
+  /** Let replays show these things too, wherever they were at the time: the knife, the parcel, the wave. At most 24, and give the outer object only. */
+  film(...o: THREE.Object3D[]) { for (const x of o) if (!this.films.includes(x)) this.films.push(x); if (this.films.length > 24) this.films.splice(0, this.films.length - 24); }
   private record() {
     if (this.replaying || this.t - this.tapeAt < 1 / 32) return; this.tapeAt = this.t;
-    this.tape.push({ t: this.t, s: this.crew.puppets.map(u => ({ u, x: u.x, y: u.y, z: u.z, vx: u.vx, vy: u.vy, vz: u.vz, spin: u.spin, turn: u.turn, scale: u.scale, face: u.face, mood: u.mood, visible: u.visible })) });
+    this.tape.push({ t: this.t, s: this.crew.puppets.map(u => ({ u, x: u.x, y: u.y, z: u.z, vx: u.vx, vy: u.vy, vz: u.vz, spin: u.spin, turn: u.turn, scale: u.scale, face: u.face, mood: u.mood, visible: u.visible })), o: this.films.map(o => ({ o, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(), v: o.visible && !!o.parent })) });
     while (this.tape.length && this.tape[0]!.t < this.t - 3.2) this.tape.shift();
     for (const w of [...this.wanted]) if (this.t > w.at + 0.95) this.keepMoment(w);
   }
@@ -164,6 +166,7 @@ export class World {
     this.replaying = true; const f = m.frames, a = f[0]!.t, b = f[f.length - 1]!.t; let i = 0;
     const seen = new Set(f.flatMap(q => q.s.map(z => z.u)));
     for (const u of this.crew.puppets) if (!seen.has(u)) u.visible = false;
+    const filmed = new Set(f.flatMap(q => q.o.map(z => z.o))); for (const o of filmed) { if (!o.parent) this.set.add(o); o.visible = false; } // out of the way while we look for a place to stand
     const from = this.vantage(m);
     // the camera follows a smoothed copy of the path, so it glides without ever falling behind, whatever the frame rate
     const path = f.map(q => q.s.find(z => z.u === m.u)).map((z, i, l) => z ?? l.find(y => y) ?? { x: 0, y: 0, z: 0 });
@@ -172,6 +175,7 @@ export class World {
       const t = a + (b - a) * clamp(k); while (i < f.length - 2 && f[i + 1]!.t < t) i++;
       const p = f[i]!, q = f[i + 1]!, h = clamp((t - p.t) / Math.max(1e-3, q.t - p.t));
       for (const z of p.s) { const n = q.s.find(y => y.u === z.u) ?? z, u = z.u; u.x = lerp(z.x, n.x, h); u.y = lerp(z.y, n.y, h); u.z = lerp(z.z, n.z, h); u.vx = z.vx * 0.45; u.vy = z.vy * 0.45; u.vz = z.vz * 0.45; u.spin = lerp(z.spin, n.spin, h); u.turn = z.turn; u.scale = z.scale; u.face = z.face; u.mood = z.mood; u.visible = z.visible && (u === m.u || !(u.z > m.u.z + 0.9 && Math.abs(u.x - m.u.x) < 5)); }
+      for (const z of p.o) { const n = q.o.find(y => y.o === z.o) ?? z; z.o.position.lerpVectors(z.p, n.p, h); z.o.quaternion.slerpQuaternions(z.q, n.q, h); z.o.scale.lerpVectors(z.s, n.s, h); z.o.visible = z.v; }
       const big = Math.max(0.8, m.u.scale), c = glide[i]!, d = glide[i + 1] ?? c, x = lerp(c.x, d.x, h), y = lerp(c.y, d.y, h), z = lerp(c.z, d.z, h);
       this.chase({ x: x + from.x * big, y: y + from.y * big, z: z + from.z * big, lx: x, ly: y + 1.15 * big, lz: z, fov: 30 }, 1000);
     };
@@ -192,7 +196,7 @@ export class World {
     this.set.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !(m.geometry.userData.keep)) m.geometry.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; for (const k of Array.isArray(mat) ? mat : mat ? [mat] : []) if (!k.userData.keep) { (k as THREE.MeshStandardMaterial).map?.dispose?.(); k.dispose(); } });
     this.set.removeFromParent();
     this.set = new THREE.Group(); this.scene.add(this.set);
-    this.slow = 1; this.trauma = 0; this.stop = 0; this.tape = []; this.wanted = []; this.moments.clear(); this.replaying = false;
+    this.slow = 1; this.trauma = 0; this.stop = 0; this.tape = []; this.films = []; this.wanted = []; this.moments.clear(); this.replaying = false;
   }
 
   /** Screen position in pixels of a point in the world, for DOM overlays. */
@@ -226,7 +230,8 @@ export class World {
   private asp = 0;
 }
 interface Snap { u: Puppet; x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number; turn: number; scale: number; face: Puppet['face']; mood: Puppet['mood']; visible: boolean }
-export interface Moment { p: Player; u: Puppet; how: number; at: number; frames: { t: number; s: Snap[] }[] }
+interface PropSnap { o: THREE.Object3D; p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3; v: boolean }
+export interface Moment { p: Player; u: Puppet; how: number; at: number; frames: { t: number; s: Snap[]; o: PropSnap[] }[] }
 const V = new THREE.Vector3();
 const BLANK: Doodle = { s: [{ c: 0, w: 26, p: [340, 260, 660, 260, 700, 740, 300, 740, 340, 260] }, { c: 0, w: 30, p: [440, 420, 500, 360, 560, 420, 500, 500, 500, 560] }, { c: 0, w: 34, p: [500, 640, 502, 642] }], e: [[400, 330, 1], [600, 330, 1]] };
 

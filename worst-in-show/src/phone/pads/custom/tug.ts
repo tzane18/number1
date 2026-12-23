@@ -2,12 +2,12 @@ import { h } from '../../dom';
 import type { CustomPad } from '../../../shared/proto';
 import { frames, type Make } from '../types';
 
-interface TugPad extends CustomPad { /** when to shout, TV ms */ beats: number[]; tone: string; team: string }
+interface TugPad extends CustomPad { /** when to shout, TV ms */ beats: number[]; tone: string; team: string; /** tonight the captain may only mouth it */ quiet?: boolean }
 
 /** Only the captain sees this: a drum that swells and then goes BANG. The captain shouts, the family pulls. */
 const tug: Make<TugPad> = (pad, ctx) => {
-  const top = h('div.big', { style: 'position:relative;pointer-events:none' }, 'YOU ARE THE CAPTAIN!');
-  const foot = h('div.mid', { style: 'position:relative;pointer-events:none;min-height:2.4em' }, 'Shout PULL! and hit the drum when it goes BANG');
+  const top = h('div.big', { style: 'position:relative;pointer-events:none' }, pad.quiet ? 'CAPTAIN! NOT A SOUND!' : 'YOU ARE THE CAPTAIN!');
+  const foot = h('div.mid', { style: 'position:relative;pointer-events:none;min-height:2.4em' }, pad.quiet ? 'Mouth it. No noise. Hit the drum when it goes BANG' : 'Shout PULL! and hit the drum when it goes BANG');
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
   const el = h('div.pad', { style: `touch-action:none;justify-content:space-between;background:${pad.tone};color:#fff` }, cv, top, foot);
   const c = cv.getContext('2d')!;

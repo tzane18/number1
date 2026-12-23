@@ -92,3 +92,11 @@ Checklist before you report:
 - [ ] The first ten seconds make sense to somebody who did not read the title card.
 - [ ] No more than about 450 draw calls and 500 thousand triangles with 30 players (`see.mjs` prints it). Share geometry and materials, merge what never moves, make no new objects every frame.
 - [ ] At least one moment that made you laugh. If there is none, it is not finished.
+
+## Later additions to the toolbox
+
+* `g.world.film(object, ...)`: replays show only creatures. Give the important props here (the knife, the parcel, the wave: the outer object, 24 at most) and the replay shows them where they were. Do not teleport anybody within one second before `g.moment`.
+* House contestants (`isHouse(p)`) play, but they never win a prize. If one of them comes first the show crowns the best real person with a neutral reason, so write your reasons for the best and worst of `g.people` when you can.
+* `g.sound.hasMusic('name')` tells you whether there is a recording. The tracks are in public/audio/bank.json, with their tempo.
+* The puff pad can change its small line too: `g.up(p, { sub: 'The judges are looking' })`.
+* Test runs: `--draft` for everything but the last beauty check, `--edition=<id>` for a return visit, `--venue=0..4`, and for the final `--traps=goose,jelly,piano --played=derby,cake`.

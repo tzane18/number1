@@ -1,0 +1,381 @@
+import * as THREE from 'three';
+import { DOT, REGINALD, CLOUD } from '../../content/cast';
+import { clamp, damp, lerp, plural } from '../../shared/rng';
+import { Pen } from '../../content/sketch';
+import type { Game, Round } from '../game';
+import type { Player } from '../players';
+import { FONT, hill, letter, paint, poster, rope, slab, TINT } from '../world/kit';
+import type { Puppet } from '../world/puppet';
+import { haul, type ParcelPad } from './_parcel';
+
+/**
+ * Pass the Parcel. An attic full of relatives, a postman with no conscience, and parcels that tick.
+ * Holding one earns coins, faster and faster. When it blows, whoever has it goes through the roof.
+ */
+interface Guy {
+  p: Player; u: Puppet; x: number; y: number; z: number; boxes: Box[];
+  pocket: number; lost: number; worstLoss: number; booms: number; steals: number; gets: number;
+  state: 'home' | 'dive' | 'flat' | 'back' | 'sky' | 'fall'; t: number; fx: number; fy: number; fz: number; tx: number; ty: number; tz: number; aim: Box | null;
+  cool: number; hole: THREE.Group | null; soot: number; tag: Name; pad: string; padAt: number; to: Guy[]; toFor: number; sent: Set<number>; lastLoss: number; from: Guy | null;
+  hop: number; bt: number; bplan: number; bwant: number;
+}
+interface Box {
+  id: number; o: THREE.Group; skin: THREE.MeshStandardMaterial; label: Label; mult: number; size: number;
+  state: 'fly' | 'hold' | 'doomed'; at: Guy | null; by: Guy | null; age: number; fuse: number; fib: number; since: number; graces: number;
+  k: number; T: number; x0: number; y0: number; z0: number; dest: Guy; arc: number; spin: number; beat: number; kick: number; doom: number; grabs: { g: Guy; t: number }[]; grabAt: number; shown: number;
+}
+
+/** Writing on the front of a parcel. */
+class Label {
+  readonly mesh: THREE.Mesh; private c = document.createElement('canvas'); private t: THREE.CanvasTexture; private was = '';
+  constructor() {
+    this.c.width = 320; this.c.height = 200; this.t = new THREE.CanvasTexture(this.c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.anisotropy = 4;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.6), new THREE.MeshBasicMaterial({ map: this.t }));
+  }
+  write(a: string, b = '') {
+    if (a + '|' + b === this.was) return; this.was = a + '|' + b; const g = this.c.getContext('2d')!;
+    g.fillStyle = '#fffdf6'; g.fillRect(0, 0, 320, 200); g.strokeStyle = TINT.ink; g.lineWidth = 10; g.strokeRect(5, 5, 310, 190);
+    letter(g, a, 160, b ? 76 : 106, 284, b ? 92 : 124); if (b) letter(g, b, 160, 154, 280, 52, { colour: '#8d1f3c' }); this.t.needsUpdate = true;
+  }
+}
+/** A name that floats over somebody all the time, with their coins when there is room for it. The richest is on gold. */
+class Name {
+  readonly s: THREE.Sprite; private c = document.createElement('canvas'); private t: THREE.CanvasTexture; private was = ''; private a = 2; private pop = 0;
+  constructor(private name: string, private colour: string, private big: number, private rich: boolean) {
+    this.c.width = 420; this.c.height = 150; this.t = new THREE.CanvasTexture(this.c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.generateMipmaps = false; this.t.minFilter = THREE.LinearFilter;
+    this.s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.t, transparent: true, alphaTest: 0.3 })); this.s.renderOrder = 40; this.s.center.set(0.5, 0);
+  }
+  write(coins: number, first: boolean) {
+    const k = coins + (first ? '!' : ''); if (k === this.was) return; if (this.was) this.pop = 1; this.was = k; const g = this.c.getContext('2d')!, two = this.rich;
+    g.clearRect(0, 0, 420, 150); g.font = `800 56px ${FONT.hand}`; const money = coins.toLocaleString('en'), a = g.measureText(this.name).width, b = two ? g.measureText(money).width + 64 : 0, w = Math.min(410, a + b + 48), sq = Math.min(1, (w - 48) / (a + b)), x = 210 - w / 2;
+    g.fillStyle = first ? '#ffd23e' : '#fffdf6'; g.strokeStyle = this.colour; g.lineWidth = 9; g.beginPath(); g.roundRect(x + 5, 40, w - 10, 92, 26); g.fill(); g.stroke();
+    if (first) { g.fillStyle = '#f5b52e'; g.strokeStyle = TINT.ink; g.lineWidth = 5; g.beginPath(); for (const [i, j] of [[-40, 44], [-46, 6], [-20, 24], [0, 0], [20, 24], [46, 6], [40, 44]] as const) g.lineTo(210 + i, j + 3); g.closePath(); g.fill(); g.stroke(); }
+    g.save(); g.translate(x + 24, 89); g.scale(sq, 1); g.fillStyle = TINT.ink; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(this.name, 0, 0);
+    if (two) { g.fillStyle = '#e09a10'; g.beginPath(); g.arc(a + 38, -2, 19, 0, 7); g.fill(); g.fillStyle = '#ffe28a'; g.beginPath(); g.arc(a + 38, -2, 11, 0, 7); g.fill(); g.fillStyle = TINT.ink; g.fillText(money, a + 64, 0); }
+    g.restore(); this.t.needsUpdate = true;
+  }
+  place(x: number, y: number, z: number, dt: number) { this.pop = Math.max(0, this.pop - dt * 4); const h = this.big * (1 + Math.sin(this.pop * Math.PI) * 0.25); this.s.position.set(x, y, z); this.s.scale.set(h * 2.8, h, 1); }
+}
+
+/** A pigeon who was asleep on the roof. It does not know what is going on either. */
+const PIGEON = new Pen(7, 71).scrub(10, 80, 330, 480, 640, 680, 5).oval(0, 24, 490, 570, 210, 150).oval(10, 70, 690, 360, 60, 60).oval(0, 24, 690, 350, 115, 110).line(4, 40, 610, 470, 720, 470).line(2, 40, 800, 350, 890, 385, 800, 400).line(0, 22, 300, 540, 130, 470, 170, 560, 110, 610, 300, 640).line(0, 20, 400, 530, 500, 640, 600, 540).eyes([665, 325, 50], [740, 320, 44]).done();
+
+const TILT = 0.44, SKY = '#9fdcf2', SOOT = '#241f2b', GOLD = '#ffc61a', KRAFT = '#cf9c62';
+let S = 1, H = 9, homes: { x: number; y: number; z: number }[] = [], roof: THREE.Group, roofY0 = 6, roofZ0 = -4, half = 8, top = 5, REG: Puppet, DOTTY: Puppet, BIRD: Puppet, shot = { x: 0, y: 4, z: 18, lx: 0, ly: 4, lz: 0, fov: 30 }, tagSize = 0.6;
+const roofAt = (z: number) => roofY0 + (z - roofZ0) * Math.tan(TILT);
+
+/** Wrapping paper in a few patterns, painted on the front of the giant presents everybody stands on. */
+function wrap(w: number, h: number, a: string, b: string, kind: number) {
+  return poster(w, h, (g, W, H) => {
+    g.fillStyle = a; g.fillRect(0, 0, W, H); g.fillStyle = b; const u = H / Math.max(1, Math.round(h / 0.55));
+    if (kind === 0) for (let x = -H; x < W; x += u * 1.5) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.lineTo(x + H + u * 0.6, 0); g.lineTo(x + u * 0.6, H); g.fill(); }
+    else if (kind === 1) for (let j = 0; j * u < H + u; j++) for (let x = (j % 2) * u * 0.6; x < W + u; x += u * 1.2) { g.beginPath(); g.arc(x, (j + 0.5) * u, u * 0.24, 0, 7); g.fill(); }
+    else for (let j = 0; j * u < H + u; j++) for (let x = (j % 2) * u * 0.8; x < W + u; x += u * 1.6) { g.beginPath(); for (let i = 0; i < 10; i++) { const q = i % 2 ? u * 0.14 : u * 0.34, t = (i / 10) * Math.PI * 2 - Math.PI / 2; g.lineTo(x + Math.cos(t) * q, (j + 0.5) * u + Math.sin(t) * q); } g.fill(); }
+  }, { px: 60, depth: 0.1 });
+}
+
+const parcel: Round = {
+  id: 'parcel', name: 'Pass the Parcel', how: 'Keep it for money. Pass it before it blows.', mood: 'chaos', thumb: 'pick', min: 2, max: 40, secs: 68, music: 'chaos', light: 'theatre',
+  lines: {
+    'parcel.title': [{ w: 'R', t: 'I packed these parcels myself. Badly.' }, { w: 'D', t: 'Ooh, presents! Why are they ticking?' }, { w: 'R', t: 'The insurance people have asked us not to.' }, { w: 'D', t: 'It is the thought that counts. And the fuse.' }],
+    'parcel.bang': [{ w: 'R', t: '{p} has left through the roof.' }, { w: 'R', t: 'Signed for by {p}.' }, { w: 'R', t: 'That one was for {p}.' }, { w: 'D', t: 'Straight through the ceiling! Again!' }, { w: 'D', t: 'I can see their shoes. Just their shoes.' }],
+    'parcel.thanks': [{ w: 'R', t: '{p} is airborne. Kind regards, {q}.' }, { w: 'R', t: '{p} exploded. Do write and thank {q}.' }, { w: 'R', t: '{p} will remember this, {q}.' }],
+    'parcel.greedy': [{ w: 'R', t: 'Greed is a terrible thing, {p}.' }, { w: 'D', t: 'They just would not let go!' }, { w: 'R', t: 'One more second, thought {p}.' }],
+    'parcel.steal': [{ w: 'R', t: 'Stolen, by {p}!' }, { w: 'D', t: 'They stole a bomb. On purpose!' }, { w: 'R', t: 'In broad daylight, {p}.' }, { w: 'D', t: 'That is not sharing, sweetheart.' }],
+    'parcel.gold': [{ w: 'R', t: 'Gold ones pay double. They also explode.' }, { w: 'D', t: 'Ooh, the fancy ones are here!' }, { w: 'R', t: 'First class post. Shorter fuses.' }],
+    'parcel.last': [{ w: 'R', t: 'One left. I could not lift it.' }, { w: 'D', t: 'Reginald, that one is enormous!' }, { w: 'R', t: 'The last parcel. Please stand very close.' }],
+    'parcel.after': [{ w: 'D', t: 'Well. That lets the light in.' }, { w: 'R', t: 'I shall need a new roof.' }, { w: 'D', t: 'Is everybody still here? Ish?' }],
+  },
+
+  set(g) {
+    const w = g.world, n = g.players.length, rows = n <= 4 ? 1 : n <= 14 ? 2 : n <= 24 ? 3 : 4, per = Math.ceil(n / rows), dx = n <= 4 ? 2.75 : n <= 14 ? 2.4 : 2; S = n <= 4 ? 1.5 : n <= 14 ? 1.3 : 1.12; const rd = 1.5, rh = 1.5 * S, y0 = 0.6;
+    w.light('theatre', { sky: SKY, spread: 16 });
+    homes = []; for (let i = 0; i < n; i++) { const r = Math.floor(i / per), c = i % per, m = Math.min(per, n - r * per); const x = (c - (m - 1) / 2) * dx + (rows > 1 && m === per ? (r % 2 ? 0.25 : -0.25) * dx : 0); homes.push({ x, y: y0 + r * rh, z: -r * rd }); }
+    const wide = per * dx; half = wide / 2 + 2.6; top = y0 + (rows - 1) * rh; roofZ0 = -(rows - 1) * rd - 1.6; roofY0 = top + 3.45 * S;
+    H = Math.max((half * 2 + 0.6) * 9 / 16, roofY0 + 1.7); const d = H / (2 * Math.tan((15 * Math.PI) / 180)), cy = H * 0.5 - 0.42; shot = { x: 0, y: cy + 0.9, z: d, lx: 0, ly: cy, lz: 0, fov: 30 }; w.look(shot, 0); w.spread(Math.max(11, half + 3)); tagSize = H * (n <= 12 ? 0.09 : 0.08);
+    const W = Math.max(half, H * 16 / 18) * 1.25 + 2;
+    // ---- outside, for later
+    w.add(hill(W * 7, 7, '#93cf96', 3, 4), 0, -2, roofZ0 - 24); w.add(hill(W * 6, 5, '#7cc26a', 7, 5), 4, -2, roofZ0 - 17);
+    for (let i = 0; i < 6; i++) { const c = w.prop(CLOUD, 3 + (i % 3), (i - 2.5) * W * 0.55, roofY0 + 1 + (i % 2) * 3, roofZ0 - 18 + i * 0.3, { still: true }); c.mesh.castShadow = false; }
+    // ---- the room
+    const floor = new THREE.Group(), fn = 26; for (let i = 0; i < fn; i++) { const p = slab((W * 2.4) / fn - 0.05, 0.4, 22, i % 3 === 0 ? '#9c6a45' : i % 3 === 1 ? '#8f5f3d' : '#a8744c', { raw: true }); p.position.set((i - (fn - 1) / 2) * ((W * 2.4) / fn), -0.4, 5); p.castShadow = false; floor.add(p); } w.set.add(floor); w.add(slab(W * 2.6, 0.1, 24, '#5a3a26', { raw: true }), 0, -0.55, 5);
+    const wall = poster(W * 2.4, roofY0 + 0.6, (c, a, b) => {
+      c.fillStyle = '#2f7f86'; c.fillRect(0, 0, a, b); const s = b / 7; for (let x = 0; x < a; x += s) { c.fillStyle = '#38909a'; c.fillRect(x, 0, s * 0.5, b); c.fillStyle = '#f2c879'; for (let y = s * 0.5; y < b; y += s) { c.beginPath(); c.ellipse(x + s * 0.75, y, s * 0.07, s * 0.15, 0, 0, 7); c.fill(); c.beginPath(); c.arc(x + s * 0.75, y - s * 0.2, s * 0.05, 0, 7); c.fill(); } }
+    }, { px: 34, depth: 0.3 }); wall.castShadow = false; w.add(wall, 0, 0, roofZ0 - 0.2);
+    // round attic window
+    const pane = poster(2.3, 2.3, (c, a) => { c.fillStyle = '#f3e3bd'; c.fillRect(0, 0, a, a); c.fillStyle = '#bfeaf7'; c.fillRect(a * 0.1, a * 0.1, a * 0.8, a * 0.8); c.fillStyle = '#fff'; for (const [x, y, r] of [[0.3, 0.4, 0.1], [0.42, 0.36, 0.13], [0.55, 0.42, 0.1]] as const) { c.beginPath(); c.arc(a * x, a * y, a * r, 0, 7); c.fill(); } c.fillStyle = '#8fcf8a'; c.beginPath(); c.arc(a * 0.6, a * 1.05, a * 0.4, Math.PI, 0); c.fill(); c.fillStyle = '#f3e3bd'; c.fillRect(a * 0.46, 0, a * 0.08, a); c.fillRect(0, a * 0.46, a, a * 0.08); });
+    for (const s of [-1, 1]) { const p = s < 0 ? pane : pane.clone(); w.add(p, s * (half * 0.8 + 0.4), Math.max(2.2, roofY0 - 3.2), roofZ0 + 0.05); }
+    // giant presents to stand on
+    const papers: [string, string, number][] = [['#f08a9b', '#fff0d0', 0], ['#5a4b9c', '#f5b52e', 2], ['#f2b13d', '#fff6de', 1], ['#c8443f', '#ffd9b8', 0]];
+    for (let r = 0; r < rows; r++) {
+      const [a, b, k] = papers[r % 4]!, h = y0 + r * rh, L = wide + 1 + (rows > 1 ? dx * 0.5 : 0), lid = slab(L, 0.16, rd + (r === rows - 1 ? 0.1 : 0), b); w.add(lid, 0, h - 0.16, -r * rd - 0.05);
+      const f = wrap(L, h - 0.16, a, b, k); w.add(f, 0, 0, -r * rd + rd / 2 - 0.16);
+      for (const s of [-1, 1]) { const e = slab(0.14, h - 0.16, rd, a, { raw: true }); w.add(e, s * (L / 2 - 0.07), 0, -r * rd - 0.05); }
+    }
+    // ---- the roof: a sloping plane of planks with rafters, hinged on the back wall
+    roof = new THREE.Group(); roof.position.set(0, roofY0, roofZ0); roof.rotation.x = -TILT; w.set.add(roof);
+    const L = (shot.z * 0.62 - roofZ0) / Math.cos(TILT), RW = W * 2.6, pn = Math.ceil(L / 0.8);
+    for (let i = 0; i < pn; i++) { const p = slab(RW, 0.2, 0.77, TINT.card, { raw: true }); p.material = glow(i % 3 === 0 ? '#c98f58' : i % 3 === 1 ? '#bd8450' : '#d49b63', 0.32); p.position.set(0, 0, i * 0.8); p.castShadow = false; roof.add(p); }
+    for (let i = -5; i <= 5; i++) { const b = slab(0.34, 0.36, L, '#8a5733', { raw: true }); b.material = glow('#8a5733', 0.22); b.position.set(i * (half / 3.3), -0.36, L / 2); b.castShadow = false; roof.add(b); }
+    w.add(slab(RW, 0.4, 0.4, '#7a4b2b', { raw: true }), 0, roofY0 - 0.42, roofZ0 + 0.2).castShadow = false;
+    // things people keep in attics
+    const lampX = half * 0.66; for (const s of [-1, 1]) { const x = s * lampX, lz = 2.6, y = roofAt(lz) - 0.3, l = rope([[x, y, lz], [x, y - 0.5, lz]], 0.03); w.set.add(l); const sh = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.45, 20, 1, true), paint('#e5574b')); sh.position.set(x, y - 0.6, lz); (sh.material as THREE.Material).side = THREE.DoubleSide; roof.attach(l); w.set.add(sh); roof.attach(sh); const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), new THREE.MeshBasicMaterial({ color: '#fff3c0' })); bulb.position.set(x, y - 0.84, lz); w.set.add(bulb); roof.attach(bulb); }
+    // ---- the post office
+    REG = w.extra(REGINALD, '#1d1a26'); REG.scale = S * 1.12; REG.place(-half + 1, 0, 1.3); REG.face = 1;
+    DOTTY = w.extra(DOT, '#e5342b'); DOTTY.scale = S * 1.05; DOTTY.place(half - 1, 0, 1.3); DOTTY.face = -1;
+    for (const [i, x, y, s] of [[0, -half - 0.9, 0, 1.3], [1, -half - 0.6, 1.05, 0.95], [2, half + 0.7, 0, 1.2], [3, half + 1, 1, 0.9]] as const) { const b = slab(s * 1.2, s * 0.8, s, KRAFT, { raw: true }); b.rotation.y = 0.3 - i * 0.2; w.add(b, x, y, 0.3); const t = slab(s * 0.16, s * 0.82, s * 1.02, i % 2 ? '#2563d9' : '#e5342b', { raw: true }); t.rotation.y = b.rotation.y; w.add(t, x, y, 0.3); }
+    BIRD = w.extra(PIGEON, '#ff8a1f'); BIRD.scale = 0.62 * S; BIRD.place(0, H * 2, 0);
+    g.players.forEach((p, i) => { const h = homes[i]!, u = g.puppet(p); u.scale = S; u.face = h.x < 0 ? 1 : -1; u.place(h.x, h.y, h.z); });
+  },
+
+  async play(g) {
+    const bird: { on: Guy | null; t: number } = { on: null, t: 0 };
+    const w = g.world, n = g.players.length, K = Math.max(1, Math.floor(n / 3)), crowd = n > 14;
+    const order = g.rng.shuffle(g.players.map((_, i) => i));
+    const guys: Guy[] = g.players.map((p, i) => {
+      const h = homes[i]!, u = g.puppet(p), tag = new Name(p.name, p.c, tagSize * (n > 24 ? 0.86 : 1), n <= 12); w.set.add(tag.s); tag.write(0, false);
+      return { p, u, x: h.x, y: h.y, z: h.z, boxes: [], pocket: 0, lost: 0, worstLoss: 0, booms: 0, steals: 0, gets: 0, state: 'home', t: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0, aim: null, cool: 0, hole: null, soot: 0, tag, pad: '', padAt: 0, to: [], toFor: -1, sent: new Set(), lastLoss: 0, from: null, hop: 0, bt: 0, bplan: -1, bwant: 1 };
+    });
+    void order; const of = new Map(guys.map(q => [q.p, q])), bySlot = new Map(guys.map(q => [q.p.slot, q]));
+    let boxes: Box[] = [], ids = 0, pending = 0, open = false, finale = false, over = false, stage = 0, lastSay = -9, bangs = 0, leader: Guy | null = null, victim: Guy | null = null, huge = null as unknown as Box, tickAt = 0, thinkAt = 0, longest = 0, calm = g.now + 10, shouts = 0, booms1 = true;
+    const speak = (k: string, o: { p?: Player; q?: Player } = {}, gap = 5) => { if (g.now - lastSay < gap) return; lastSay = g.now; void g.say(k, o).catch(() => {}); };
+    const swell = (b: Box) => clamp(b.age / (b.fuse * b.fib)), room = (q: Guy) => q.state === 'home' || q.state === 'back';
+    const boxSize = (b: Box) => b.size * (1 + swell(b) * (b === huge ? 0.35 : 0.5));
+
+    /** who sent whom through the roof, in big letters up among the rafters where nothing else happens */
+    const shout = (text: string, colour: string, x: number) => {
+      const c = document.createElement('canvas'), q = c.getContext('2d')!, F = `800 64px ${FONT.hand}`; q.font = F; const W = Math.ceil(q.measureText(text).width) + 60, a = W / 100; c.width = W; c.height = 100;
+      q.font = F; q.fillStyle = '#fffdf6'; q.strokeStyle = colour; q.lineWidth = 9; q.beginPath(); q.roundRect(6, 6, W - 12, 88, 28); q.fill(); q.stroke(); q.fillStyle = TINT.ink; q.textBaseline = 'middle'; q.fillText(text, 30, 53);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false })); s.renderOrder = 45; s.scale.setScalar(0.001); w.set.add(s);
+      const h = H * 0.078, lim = Math.max(0, half * 0.8 - (h * a) / 2), row = shouts++ % (crowd ? 3 : 2); s.position.set(clamp(x, -lim, lim), H * (0.82 - row * 0.085), 1);
+      g.during((_, t2) => { const k = Math.min(1, t2 * 6), o = clamp((1.9 - t2) * 6), z = h * k * (1 + Math.sin(k * Math.PI) * 0.35) * o; s.scale.set(Math.max(0.001, z * a), Math.max(0.001, z), 1); if (t2 > 1.95) { s.removeFromParent(); t.dispose(); return true; } });
+    };
+    // ------------------------------------------------------------ parcels
+    const make = (mult: number, size: number, fuse: number): Box => {
+      const o = new THREE.Group(), skin = new THREE.MeshStandardMaterial({ color: mult > 1 ? GOLD : KRAFT, roughness: mult > 1 ? 0.45 : 0.95 }), body = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.92, 0.9), skin); body.castShadow = true; o.add(body);
+      const ribbon = paint(mult > 1 ? '#d31b8f' : ['#e5342b', '#2563d9', '#23994a'][ids % 3]!); for (const [a, b, c] of [[0.2, 0.96, 0.94], [1.28, 0.96, 0.2]] as const) o.add(new THREE.Mesh(new THREE.BoxGeometry(a, b, c), ribbon));
+      for (const s of [-1, 1]) { const bow = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.065, 8, 16), ribbon); bow.scale.set(1.35, 0.9, 1); bow.position.set(s * 0.21, 0.58, 0); bow.rotation.z = s * 0.4; o.add(bow); }
+      const label = new Label(); label.mesh.position.set(0, -0.02, 0.48); o.add(label.mesh); o.scale.setScalar(0.01); w.set.add(o);
+      const b: Box = { id: ++ids, o, skin, label, mult, size, state: 'fly', at: null, by: null, age: 0, fuse, fib: g.rng.range(0.86, 1.22), since: 0, graces: 0, k: 0, T: 1, x0: 0, y0: 0, z0: 0, dest: guys[0]!, arc: 2, spin: 0, beat: 0, kick: 0, doom: 0, grabs: [], grabAt: 0, shown: -1 };
+      boxes.push(b); return b;
+    };
+    const lob = (b: Box, dest: Guy, x: number, y: number, z: number, from: string) => {
+      const far = Math.hypot(dest.x - x, dest.y - y); Object.assign(b, { state: 'fly', at: null, dest, k: 0, T: clamp(0.62 + far * 0.035, 0.7, 1.05) * (b === huge ? 1.25 : 1), x0: x, y0: y, z0: z, spin: (dest.x > x ? -1 : 1) * Math.PI * 2, grabs: [], grabAt: 0 });
+      b.arc = Math.max(0.6, roofY0 + (n <= 4 ? -0.4 : 0.7) - (y + dest.y + 2.4) / 2 - b.size * 0.6); b.label.write('To ' + dest.p.name, from); g.play('whoosh', { vol: crowd ? 0.35 : 0.6, pan: clamp(x / half, -1, 1) * 0.6 });
+    };
+    const spare = (not: Guy[] = [], calm = false): Guy => {
+      let l = guys.filter(q => !not.includes(q) && room(q) && (q.p.on || !!q.p.bot) && !q.boxes.length && !boxes.some(b => b.state === 'fly' && b.T < 100 && b.dest === q));
+      if (!l.length) l = guys.filter(q => !not.includes(q) && (q.p.on || !!q.p.bot) && room(q)); if (!l.length) l = guys.filter(q => !not.includes(q)); if (!l.length) l = guys;
+      if (calm) { const m = Math.min(...l.map(q => q.gets)); l = l.filter(q => q.gets <= m); } return g.rng.pick(l);
+    };
+    const deliver = (mult = 1, size = crowd ? 1 : S, fuse?: number) => {
+      const b = make(mult, size, fuse ?? (stage === 0 ? g.rng.range(7.5, 12) : g.rng.range(6, 9.5))); REG.punch(0.35); REG.jolt(0.3); REG.mood = 'cheer'; g.later(0.5, () => { REG.mood = 'idle'; });
+      lob(b, spare([], true), REG.x + 0.6, 2.6 * REG.scale, REG.z, mult > 1 ? 'pays ' + (mult > 2 ? 'triple' : 'double') : 'love, Reginald'); return b;
+    };
+    const take = (b: Box, q: Guy) => {
+      b.at = q; b.state = 'hold'; b.since = g.ms; b.shown = -1; b.grabs = []; b.grabAt = 0; q.boxes.push(b); q.gets++; q.bplan = -1; q.toFor = -1;
+      // whoever catches a very old parcel always gets a fair chance to throw it on, a little less each time
+      const left = b.fuse - b.age, least = Math.max(0.9, (finale ? 2 : 1.7) - b.graces * 0.25); if (left < least) { b.fuse = b.age + least; b.graces++; }
+      q.u.punch(-0.32); g.play('land', { vol: crowd ? 0.3 : 0.55 }); w.bits.burst('puff', q.u.x, q.u.y + q.u.tall, q.u.z + 0.3, 3, { speed: 2 }); choices(q); sync(q, true); g.fx(q.p, { v: [70, 30, 70] });
+    };
+    const bank = (b: Box, at = g.ms) => { const q = b.at!; const s = (at - b.since) / 1000, c = haul(s, b.mult); longest = Math.max(longest, s); q.pocket += c; q.boxes.splice(q.boxes.indexOf(b), 1); b.at = null; if (c > 20) { w.bits.burst('coin', q.u.x, q.u.y + q.u.tall, q.u.z + 0.4, clamp(Math.round(c / 25), 2, crowd ? 5 : 10), { colours: [GOLD, '#ffe28a'], speed: 3, up: 4, size: 0.3, floor: q.y }); g.play('coin', { vol: 0.4 }); } return c; };
+    const toss = (q: Guy, b: Box, to: Guy, at: number) => {
+      const x = q.u.x, y = q.u.y + q.u.tall + 0.4, z = q.u.z + 0.2; bank(b, at); b.by = q; q.cool = g.ms + 1300; q.u.punch(0.4); q.u.jolt(to.x > q.x ? 0.3 : -0.3); q.u.face = to.x > q.x ? 1 : -1; to.from = q; lob(b, to, x, y, z, 'love, ' + q.p.name);
+      g.fx(to.p, { v: [30, 40, 30], m: 'INCOMING!', sub: 'from ' + q.p.name, ms: 650 }); sync(q, true);
+    };
+    const choices = (q: Guy) => {
+      const l = guys.filter(o => o !== q && (o.p.on || !!o.p.bot)), busy = (o: Guy) => (o.state === 'sky' || o.state === 'fall' ? 9 : 0) + o.boxes.length * 3 + (boxes.some(b => b.state === 'fly' && b.dest === o) ? 3 : 0);
+      const pool = (l.length ? l : guys.filter(o => o !== q)).map(o => ({ o, v: busy(o) + o.gets * 0.45 + g.rng.next() * 2.2 - (o === q.boxes[0]?.by ? 1 : 0) - (o === leader ? 0.6 : 0) })).sort((a, b) => a.v - b.v).slice(0, 4).map(e => e.o);
+      q.to = g.rng.shuffle(pool);
+    };
+    const dig = (q: Guy) => { // a hole in the roof, in the shape of enthusiasm
+      const lx = q.u.x, lz = (q.u.z - roofZ0) / Math.cos(TILT);
+      if (q.hole) { q.hole.scale.multiplyScalar(1.18); } else {
+        const h = new THREE.Group(), jag = (r: number, k: number) => { const s = new THREE.Shape(); for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2, e = r * (i % 2 ? 0.76 + k * 0.1 : 1.05 + 0.18 * Math.sin(i * 2.7 + q.p.slot)); s.lineTo(Math.cos(a) * e, Math.sin(a) * e * 1.05); } return new THREE.ShapeGeometry(s); };
+        for (const [r, c, d] of [[1.12, '#f3d3a0', 0], [0.92, '#6b4022', 0.02], [0.82, '#b9ecfb', 0.04]] as const) { const m = new THREE.Mesh(jag(r, d), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })); m.position.z = d; h.add(m); }
+        h.rotation.x = Math.PI / 2; h.position.set(lx, -0.42, lz); roof.add(h); q.hole = h;
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.25, 9, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#fff6c8', transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false })); const y = roofAt(q.u.z); beam.position.set(lx, y - 4.8, q.u.z - 0.4); w.set.add(beam); if (crowd) (beam.material as THREE.MeshBasicMaterial).opacity = 0.07;
+      }
+      w.bits.burst('paper', lx, roofAt(q.u.z) - 0.6, q.u.z, crowd ? 8 : 18, { colours: ['#d49b63', '#8a5733', '#f3d3a0'], speed: 5, up: 1, size: 0.42, gravity: 11, floor: q.y }); g.play('crack', { vol: 0.8 }); w.shake(crowd ? 0.12 : 0.25);
+    };
+    const launch = (q: Guy, v = 21) => { q.state = 'sky'; q.t = 0; q.u.vy = v; q.u.mood = 'flail'; q.soot = 1; q.u.flashColour.set(SOOT); q.u.flash = 0.9; };
+    const blow = (b: Box) => {
+      const q = b.at!, u = q.u, big = b === huge, got = bank(b, b.doom); bangs++; boxes = boxes.filter(o => o !== b); b.o.removeFromParent();
+      const loss = Math.ceil(q.pocket / 2); q.pocket -= loss; q.lost += loss; q.lastLoss = loss; q.worstLoss = Math.max(q.worstLoss, loss); q.booms++;
+      for (const o of [...q.boxes]) { q.boxes.splice(q.boxes.indexOf(o), 1); o.at = null; lob(o, spare([q]), u.x, u.y + u.tall, u.z, 'sorry about this'); }
+      const y = u.y + u.tall + 0.3, z = u.z + 0.6; w.bits.burst('bang', u.x, y, z, 1, { colours: ['#fff3b0'], size: big ? 14 : 4.6, speed: 0, up: 0, life: 0.2, gravity: 0 }); w.bits.burst('bang', u.x, y, z, 2, { colours: ['#ff7f1f', '#ffc61a'], size: big ? 9 : 3.2, speed: 1, up: 0, life: 0.26, gravity: 0 });
+      w.bits.burst('puff', u.x, y, z, crowd ? 9 : 16, { colours: ['#3a3440', '#5a5262', '#8b8292'], speed: 6, size: 0.95, life: 1.3 }); w.bits.burst('paper', u.x, y, z, crowd ? 8 : 16, { colours: [KRAFT, '#e5342b', '#fffdf6'], speed: 7, size: 0.4 });
+      w.bits.burst('coin', u.x, y, z, clamp(Math.round(loss / 14), 3, crowd ? 8 : 20), { colours: [GOLD, '#ffe28a', '#e09a10'], speed: 6, up: 8, size: 0.36, floor: 0.05, life: 2.4 });
+      g.play('bang', { vol: crowd ? 0.75 : 1, pan: clamp(u.x / half, -1, 1) * 0.5 }); w.shake(big ? 0.9 : crowd ? 0.22 : 0.42); w.hitstop(big ? 0.14 : 0.06); if (!crowd || bangs % 3 === 1) w.punch(0.7);
+      const who = b.by; if (!big) { launch(q); g.moment(q.p, 1 + loss / 1000); if (bangs === 1) { w.slow = 0.3; g.later(0.5, () => { w.slow = 1; }); g.play('gasp', { delay: 0.35 }); } }
+      q.p.spot++; if (!big) shout(who && who !== q ? `${q.p.name}, thanks to ${who.p.name}` : `Goodbye, ${q.p.name}`, q.p.c, u.x);
+      DOTTY.mood = 'flail'; DOTTY.punch(0.3); g.later(0.7, () => { if (!over) DOTTY.mood = 'idle'; });
+      g.fx(q.p, { m: 'BOOM!', sub: loss ? `You lost ${loss} coins` : 'Nothing to lose, luckily', f: '#ff7f1f', v: [200, 60, 120], s: 'hurt', ms: 1100 }); if (who && who !== q) g.fx(who.p, { m: 'Delivered!', sub: q.p.name + ' says thank you', v: [30], ms: 900 });
+      // the neighbours get a fright
+      for (const o of guys) if (o !== q && o.state === 'home' && Math.hypot(o.x - q.x, (o.y - q.y) * 1.2) < 3.2) { o.u.jolt(o.x > q.x ? 0.45 : -0.45); o.u.punch(-0.3); o.soot = Math.max(o.soot, 0.45); o.u.flashColour.set(SOOT); }
+      if (!big) { if (got > 230 * b.mult) speak('parcel.greedy', { p: q.p }); else if (who && who !== q && g.rng.chance(0.6)) speak('parcel.thanks', { p: q.p, q: who.p }); else speak('parcel.bang', { p: q.p }); }
+      for (const o of guys) if (o.boxes.length) { choicesIfStale(o, q); } sync(q, true); return q;
+    };
+    const choicesIfStale = (o: Guy, gone: Guy) => { if (guys.length > 5 && o.to.includes(gone)) { const i = o.to.indexOf(gone), alt = spare([o, ...o.to]); if (!o.to.includes(alt) && alt !== o) o.to[i] = alt; } };
+
+    // ------------------------------------------------------------ phones
+    const loose = (b: Box) => b.state === 'hold' && !!b.at && b.at.state === 'home' && (g.ms - b.since) / 1000 > (finale ? 1.5 : g.now < calm ? 4 : 2.4) * b.at.p.body.grip;
+    const target = (q: Guy) => { let best: Box | null = null, bd = 1e9; for (const b of boxes) if (loose(b) && b.at !== q) { const d = Math.hypot(b.at!.x - q.x, (b.at!.y - q.y) * 1.3); if (d < bd) { bd = d; best = b; } } return best; };
+    const sync = (q: Guy, now = false) => {
+      const b = q.boxes[0], sky = q.state === 'sky' || q.state === 'fall', mode = b ? 'hold' : sky ? 'sky' : 'grab', t = mode === 'grab' ? target(q) : null; q.aim = q.state === 'dive' ? q.aim : t;
+      const key = b ? `h${b.id}:${q.boxes.length}:${b.graces}:${q.to.map(o => o.p.slot).join()}` : mode + (sky ? '' : `${t?.at?.p.slot ?? ''}:${Math.round(q.cool)}`) + ':' + q.pocket;
+      if (key === q.pad || (!now && g.ms - q.padAt < 280)) return; q.pad = key; q.padAt = g.ms;
+      const up: Record<string, unknown> = { mode, pocket: q.pocket, cool: q.cool, lost: q.lastLoss, from: t?.at ? { s: t.at.p.slot, n: t.at.p.name, c: t.at.p.c } : null, box: null };
+      if (b) { up.to = q.to.map(o => o.p.slot); up.box = { id: b.id, at: b.since, mult: b.mult, n: q.boxes.length, from: b.by?.p.name ?? '', s0: +(swell(b)).toFixed(2), s1: +(1 / (b.fuse * b.fib)).toFixed(3) }; const fresh: ParcelPad['who'] = {}; for (const o of q.to) if (!q.sent.has(o.p.slot)) { q.sent.add(o.p.slot); fresh[o.p.slot] = { n: o.p.name, c: o.p.c, d: q.p.bot ? null : o.p.look ?? o.p.d }; } up.who = fresh; }
+      // keep every face in the pad the TV remembers, so a phone that reconnects gets them all again
+      const all = q.p.pad?.k === 'custom' ? { ...(q.p.pad.who as object), ...((up.who as object) ?? {}) } : {}; g.up(q.p, up); if (q.p.pad?.k === 'custom') q.p.pad.who = all;
+    };
+    g.pads(() => ({ k: 'custom', kind: 'parcel', mode: 'grab', pocket: 0, from: null, cool: 0, box: null, to: [], who: {}, lost: 0 }));
+
+    g.onInput = (p, i) => {
+      const q = of.get(p); if (!q || over) return; const t = i.t ?? g.ms;
+      if (typeof i.to === 'number') {
+        const b = q.boxes.find(o => o.id === i.b), to = bySlot.get(i.to as number); if (!b || !to || to === q) return;
+        if (b.state === 'doomed' && t > b.doom) return; if (b.grabAt && b.grabs.some(e => e.t < t)) return;
+        for (const e of b.grabs) if (e.g.aim === b) e.g.aim = null; toss(q, b, to, Math.min(t, g.ms)); return;
+      }
+      if (q.state === 'sky' || q.state === 'fall') { w.bits.burst('feather', q.u.x, Math.min(q.u.y, roofAt(q.z) - 0.8), q.z + 0.3, 2, { colours: ['#ffffff', q.p.c], speed: 2, up: 0, gravity: 3 }); g.play('squeak', { vol: 0.25 }); return; }
+      if (q.boxes.length || q.state !== 'home') return;
+      if (typeof i.g === 'number' && i.g >= 0 && t >= q.cool - 50) {
+        const h = bySlot.get(i.g as number), b = h?.boxes.find(o => o.state !== 'fly'); q.state = 'dive'; q.t = 0; q.fx = q.u.x; q.fy = q.u.y; q.fz = q.u.z; q.aim = b ?? null; const o = h ?? q; q.tx = o.x + (q.x < o.x ? -0.55 : 0.55); q.ty = o.y; q.tz = o.z + 0.5; q.u.face = o.x > q.x ? 1 : -1; q.u.mood = 'air'; q.u.punch(0.35); g.play('jump', { vol: 0.4 });
+        if (b) { b.grabs.push({ g: q, t }); if (!b.grabAt) b.grabAt = g.now + 0.34; }
+      } else if (typeof i.g === 'number' && q.hop <= 0) { q.u.punch(0.22); q.hop = 0.32; }
+    };
+
+    // ------------------------------------------------------------ everything that moves
+    const home = (q: Guy) => { q.state = 'back'; q.t = 0; q.fx = q.u.x; q.fy = q.u.y; q.fz = q.u.z; q.u.spin = 0; };
+    const step = (dt: number) => {
+      dt *= w.slow;
+      for (const b of [...boxes]) {
+        const s = boxSize(b), sw = swell(b); b.beat -= dt; b.kick = damp(b.kick, 0, 9, dt);
+        if (b.state === 'fly') {
+          b.k += dt / b.T; const k = clamp(b.k), e = b.dest, ey = e.y + e.u.tall + 0.35, bulge = Math.sin(k * Math.PI);
+          b.o.position.set(lerp(b.x0, e.x, k), lerp(b.y0, ey, k) + bulge * b.arc, lerp(b.z0, e.z + 0.25, k) + bulge * 1.9); b.o.rotation.z = Math.sin(k * Math.PI * 2) * 0.32 * Math.sign(b.spin); b.o.rotation.x = 0; b.o.scale.setScalar(s * (1 + bulge * (b === huge ? 0.12 : 0.42)) * Math.min(1, b.k * 5 + 0.3)); b.age += dt * 0.4;
+          if (Math.random() < dt * (crowd ? 9 : 22)) w.bits.burst(b.mult > 1 ? 'star' : 'puff', b.o.position.x, b.o.position.y, b.o.position.z - 0.3, 1, { speed: 0.6, up: 0.4, size: 0.3, life: 0.5, colours: b.mult > 1 ? [GOLD] : undefined });
+          if (b.k >= 1) { if (!room(e) || over) { const o = spare([e]); g.play('boing', { vol: 0.5 }); lob(b, o, b.o.position.x, b.o.position.y, b.o.position.z, 'nobody home'); } else take(b, e); }
+          continue;
+        }
+        const q = b.at!, u = q.u, slot = q.boxes.indexOf(b); if (b.state === 'hold') b.age += dt;
+        const jx = b.state === 'doomed' ? 0 : Math.sin(g.now * 47 + b.id) * 0.05 * sw * sw; u.x += jx * 0.35;
+        const held = (g.ms - b.since) / 1000; b.o.position.set(u.x + jx * 2, u.y + u.tall + 0.12 + 0.46 * s + slot * 1.1 * S, u.z + 0.25); b.o.rotation.set(0, 0, b.state === 'doomed' ? 0 : Math.sin(g.now * (3 + sw * 22)) * (0.04 + sw * 0.09)); b.o.scale.set(s * (1 + b.kick * 0.16), s * (1 + b.kick * 0.16), s); 
+        b.skin.color.set(b.mult > 1 ? GOLD : KRAFT).lerp(RED, clamp((sw - 0.35) * 1.2)); b.skin.emissive.set('#ff3a1a'); b.skin.emissiveIntensity = b.kick * sw * 0.8;
+        if (b.state === 'hold') {
+          const m = haul(held, b.mult), st = m < 100 ? 1 : 5, show = Math.floor(m / st) * st; if (show !== b.shown && g.ms - b.doom > 110) { b.shown = show; b.doom = g.ms; b.label.write('+' + show); }
+          if (Math.random() < dt * (1 + held * 1.8) * (crowd ? 0.5 : 1)) w.bits.burst('coin', b.o.position.x, b.o.position.y + 0.4 * s, b.o.position.z, 1, { colours: [GOLD, '#ffe28a'], speed: 1.6, up: 4, size: 0.28, life: 0.8 });
+          if (sw > 0.55 && Math.random() < dt * 16 * sw) w.bits.burst('spark', b.o.position.x, b.o.position.y + 0.5 * s, b.o.position.z, 1, { colours: ['#fff3b0', '#ff7f1f'], speed: 2.4, up: 3, size: 0.3, life: 0.45 });
+          if (b.beat <= 0) { b.beat = lerp(0.72, 0.11, sw); b.kick = 1; if (g.now - tickAt > 0.07 && !boxes.some(o => o !== b && o.state === 'hold' && swell(o) > sw + 0.05)) { tickAt = g.now; g.play(b.id % 2 ? 'tick' : 'tock', { vol: 0.35 + sw * 0.5, rate: 0.9 + sw * 0.5 }); } }
+          if (!q.p.on && !q.p.bot && held > 1.5) { choices(q); toss(q, b, q.to[0]!, g.ms); continue; }
+          if (b.age >= b.fuse && !b.grabAt) { if (b === huge) g.later(0.2, () => { if (b.at === q) g.moment(q.p, 5); }); b.state = 'doomed'; b.doom = g.ms; b.kick = 0; u.mood = 'freeze'; b.label.write('uh oh'); }
+        } else if (g.ms - b.doom > (b === huge ? 900 : 380) && !b.grabAt) { if (b === huge) victim = q; blow(b); continue; }
+        // a robbery: the earliest thumb wins, everybody else meets the floor
+        if (b.grabAt && g.now >= b.grabAt) {
+          const l = b.grabs.filter(e => e.g.state === 'dive').sort((x, y) => x.t - y.t), win = l[0]?.g; b.grabAt = 0; b.grabs = [];
+          if (win) { const from = q.p.name; b.state = 'hold'; bank(b); b.by = q; q.u.jolt(win.x < q.x ? 0.5 : -0.5); q.u.mood = 'idle'; win.steals++; win.cool = g.ms + 6000; win.from = q; take(b, win); g.fx(q.p, { m: 'Robbed!', sub: 'by ' + win.p.name, s: 'no', v: [40, 30, 40], ms: 800 }); g.fx(win.p, { m: 'YOINK!', sub: 'from ' + from, ms: 600 }); sync(q, true); if (crowd) w.tag(win.u, 'Yoink!', { c: win.p.c, secs: 0.9, size: 0.8 }); else shout(`${win.p.name} robs ${from}!`, win.p.c, win.x); g.play('zap', { vol: 0.35 }); if (win.steals === 1 || !crowd) speak('parcel.steal', { p: win.p }, 9); }
+        }
+      }
+      for (const q of guys) {
+        const u = q.u; q.t += dt; q.soot = Math.max(over ? q.soot : 0, q.soot - dt * 0.16); u.flash = clamp(q.soot * 1.15, 0, 0.9);
+        if (q.soot > 0.3 && Math.random() < dt * 3 * q.soot) w.bits.burst('puff', u.x, u.y + u.tall, u.z, 1, { colours: ['#6d6575'], speed: 0.4, up: 1, size: 0.4 });
+        if (q.state === 'home') {
+          u.x = damp(u.x, q.x, 14, dt); q.hop -= dt; u.y = q.y + (q.hop > 0 ? Math.sin((q.hop / 0.32) * Math.PI) * 0.55 : 0); u.z = q.z; u.vx = u.vz = 0; u.spin = damp(u.spin, 0, 10, dt);
+          const hot = q.boxes.length ? 1 : 0, inc = boxes.find(b => b.state === 'fly' && b.dest === q); if (hot) { if (q.boxes[0]!.state !== 'doomed') u.mood = 'float'; }
+          else if (inc) { u.mood = inc.k > 0.25 ? 'cheer' : 'idle'; u.face = inc.o.position.x > u.x ? 1 : -1; }
+          else { let near: Box | null = null, d = 1e9; for (const b of boxes) { const e = Math.abs(b.o.position.x - q.x) + Math.abs(b.o.position.y - q.y - 2) * 0.7; if (e < d) { d = e; near = b; } } u.mood = near && d < 3.4 && near.state !== 'fly' && swell(near) > 0.6 ? 'brace' : (g.ms < q.cool || !open) ? 'idle' : 'idle'; if (near) u.face = near.o.position.x > q.x ? 1 : -1; }
+        } else if (q.state === 'dive') {
+          const k = clamp(q.t / 0.32); u.x = lerp(q.fx, q.tx, k); u.y = lerp(q.fy, q.ty, k) + Math.sin(k * Math.PI) * 1; u.z = lerp(q.fz, q.tz, k) + Math.sin(k * Math.PI) * 0.9; u.vx = (q.tx - q.fx) / 0.32; u.vy = 2; u.spin = -u.face * k * 0.9;
+          if (q.boxes.length) { home(q); } else if (q.t > 0.5) { q.state = 'flat'; q.t = 0; q.cool = g.ms + 2400; u.punch(-0.5); u.vx = u.vy = 0; g.play('thud', { vol: 0.45 }); w.bits.burst('puff', u.x, u.y + 0.3, u.z + 0.3, 4); sync(q, true); }
+        } else if (q.state === 'flat') { u.mood = 'dizzy'; u.spin = damp(u.spin, (u.face > 0 ? -1 : 1) * 1.45, 16, dt); if (q.t > (q.soot > 0.6 ? 1 : 0.8)) home(q); }
+        else if (q.state === 'back') { const T = 0.42 / q.p.body.stride, k = clamp(q.t / T); u.x = lerp(q.fx, q.x, k); u.y = lerp(q.fy, q.y, k) + Math.sin(k * Math.PI) * 0.9; u.z = lerp(q.fz, q.z, k); u.vx = (q.x - q.fx) / T; u.mood = q.boxes.length ? 'float' : 'air'; if (Math.abs(u.vx) > 0.5) u.face = u.vx > 0 ? 1 : -1; if (k >= 1) { q.state = 'home'; u.vx = 0; u.punch(-0.25); sync(q, true); } }
+        else if (q.state === 'sky') {
+          const was = u.y; if (finaleBang) u.vy += 34 * dt; u.y = Math.min(u.y + u.vy * dt, H * 1.35); u.spin += dt * 9 * -u.face; const ry = roofAt(u.z) - 0.8; if (was < ry && u.y >= ry && roof.visible) dig(q);
+          if (q.t > (finaleBang ? 2.35 : 1.5)) { q.state = 'fall'; q.t = 0; u.y = finaleBang ? shot.ly * 2 + 3 : roofAt(u.z) + 1.6; u.vy = -4; u.spin = Math.PI; if (!over && !bird.on && BIRD.y > roofY0 + 2 && (booms1 || g.rng.chance(0.6))) { booms1 = false; bird.on = q; bird.t = 0; } g.play('wind', { vol: 0.3 }); w.bits.burst('feather', u.x, roofAt(u.z) - 0.9, u.z, 6, { speed: 2, up: 0, gravity: 2.4, colours: ['#fff', '#e8e2d8'] }); }
+        } else if (q.state === 'fall') {
+          u.vy -= 34 * dt; u.y += u.vy * dt; u.spin = damp(u.spin, 1.5 * u.face, 3, dt); if (u.y <= q.y) { u.y = q.y; u.vy = 0; q.state = 'flat'; q.t = 0; u.punch(-0.7); g.play(finaleBang ? 'crash' : 'thud', { vol: 0.8 }); w.shake(crowd ? 0.08 : 0.18); w.bits.burst('puff', u.x, u.y + 0.2, u.z + 0.3, 10, { colours: ['#3a3440', '#8b8292'], speed: 4 }); q.cool = g.ms + 900; sync(q, true); }
+        }
+        const topY = q.boxes.length ? u.tall + 0.2 + boxSize(q.boxes[0]!) * 0.98 + (q.boxes.length - 1) * 1.1 * S : u.tall + 0.1; q.tag.s.visible = q.state !== 'sky' && q.state !== 'fall' && !over; q.tag.place(u.x, u.y + topY, u.z + 0.4, dt);
+      }
+      // the pigeon comes down with somebody, sits on whatever is on top of them, and leaves when it has had enough
+      if (!over) {
+        bird.t += dt; const q = bird.on;
+        if (q) { const topY = q.boxes.length ? q.u.tall + 0.1 + boxSize(q.boxes[0]!) * 1.05 : q.u.tall - 0.12; BIRD.x = q.u.x; BIRD.z = q.u.z + 0.05; BIRD.y = q.u.y + topY; BIRD.spin = q.state === 'flat' ? 0 : damp(BIRD.spin, 0, 8, dt); BIRD.mood = q.state === 'fall' ? 'flail' : 'idle'; if (Math.random() < dt * 1.3) { BIRD.face *= -1; BIRD.punch(0.2); } if (bird.t > 8 || q.state === 'sky') { bird.on = null; BIRD.vy = q.state === 'sky' ? 22 : 7; g.play('squeak', { vol: 0.3 }); } }
+        else { BIRD.mood = 'flail'; BIRD.y = Math.min(H * 2, BIRD.y + BIRD.vy * dt); BIRD.x += dt * 2 * BIRD.face; }
+      }
+      if (g.now > thinkAt) { thinkAt = g.now + 0.12; const best = [...guys].sort((a, b) => b.pocket - a.pocket)[0]!; leader = best.pocket > 0 ? best : null; for (const q of guys) { q.tag.write(q.pocket, q === leader); if (!over) sync(q); } if (REG.mood === 'idle') REG.face = 1; }
+    };
+    let finaleBang = false; g.during(dt => { step(dt); });
+
+    // ------------------------------------------------------------ robots with opinions
+    g.botPlay = (p, dt, send) => {
+      const q = of.get(p), m = p.bot!; if (!q || over) return true; q.bt -= dt; const b = q.boxes[0];
+      if (b) {
+        if (q.bplan !== b.id) { q.bplan = b.id; q.bt = g.rng.range(0.5, 1) + (1 - m.speed) * 0.7; q.bwant = lerp(0.42, 1.02, m.nerve) + g.rng.bell() * 0.3 * (1.2 - m.skill); }
+        const held = (g.ms - b.since) / 1000; if (q.bt <= 0 && b.state === 'hold' && (swell(b) > q.bwant || held > lerp(2.4, 7, m.nerve))) { const to = leader && q.to.includes(leader) && g.rng.chance(0.3 + m.skill * 0.3) ? leader : g.rng.pick(q.to); q.bt = 0.4; send({ to: to.p.slot, b: b.id, t: g.ms }); }
+      } else if (q.state === 'home' && g.ms > q.cool) {
+        const a = q.aim; if (a?.at && loose(a) && swell(a) < 0.3 + m.nerve * 0.5) { if (g.rng.chance(dt * (finale ? 0.35 : 0.5) * (0.4 + m.speed) / Math.max(1, n / K / 3))) send({ g: a.at.p.slot, t: g.ms }); } else if (g.rng.chance(dt * 0.12)) send({ g: -1, t: g.ms });
+      } else if (q.state === 'sky' && g.rng.chance(dt * 5)) send({ f: 1, t: g.ms });
+      return true;
+    };
+
+    // ------------------------------------------------------------ the running order
+    g.hud.prompt('Keep it for money. Pass it before it blows!', undefined, true); g.play('go', { vol: 0.6 }); await g.wait(1.1);
+    open = true; const until = g.now + 38; g.hud.timer(until);
+    for (let i = 0; i < K; i++) { deliver(1, crowd ? 1 : S, g.rng.range(5, 8)); await g.wait(clamp(2.4 / K, 0.16, 0.8)); }
+    g.later(5, () => g.hud.prompt(null));
+    const keep = () => { while (boxes.length + pending < K && open) { pending++; g.later(g.rng.range(0.5, 1.1), () => { pending--; if (open) deliver(stage && g.rng.chance(0.6) ? 2 : 1); }); } };
+    await g.loop(() => { keep(); return g.now > until - 19; });
+    // halfway: the good post arrives, one parcel more than there was before
+    stage = 1; g.sound.hurry(1.12); g.play('fanfare', { vol: 0.7 }); void g.hud.big('GOLD PAYS DOUBLE!', { secs: 1.2, c: GOLD }).catch(() => {}); lastSay = -9; speak('parcel.gold'); deliver(2, 1.15 * S);
+    await g.loop(() => { keep(); return g.now > until - 3; });
+    open = false; for (const b of boxes) b.fuse = Math.min(b.fuse, b.age + g.rng.range(1.2, 3.6));
+    await g.loop((_, t) => (!boxes.length && !pending && guys.every(q => q.state !== 'sky' && q.state !== 'fall')) || t > 7.5);
+    g.hud.timer(null); for (const b of [...boxes]) { if (b.at) bank(b); b.o.removeFromParent(); } boxes = []; for (const q of guys) sync(q, true);
+
+    // ------------------------------------------------------------ the last parcel
+    finale = true; REG.mood = 'brace'; w.look({ x: -half * 0.42, y: shot.y * 0.8, z: shot.z * 0.62, lx: -half * 0.42, ly: shot.ly * 0.75, lz: 0 }, 0.8); lastSay = -9; speak('parcel.last'); g.hud.prompt('THE LAST PARCEL', 'It pays triple', false);
+    huge = make(3, S * 1.6, g.rng.range(7, 10)); huge.state = 'fly'; huge.k = 0; huge.T = 1e6; huge.x0 = REG.x; huge.y0 = 3; huge.label.write('To', 'somebody nice');
+    const show = { on: true }; g.during(() => { if (!show.on) return true; huge.k = 0; huge.o.position.set(REG.x, REG.tall + 0.9 + Math.sin(g.now * 30) * 0.02, REG.z + 0.2); huge.o.scale.setScalar(huge.size); });
+    await g.hush(2.1); show.on = false; REG.mood = 'cheer'; REG.punch(0.6); w.look(shot, 0.7); g.sound.hurry(1.28); g.play('horn', { vol: 0.6 }); lob(huge, spare([], true), REG.x, REG.tall + 0.9, REG.z, 'pays triple'); g.later(1.8, () => g.hud.prompt(null)); g.later(0.6, () => { REG.mood = 'idle'; });
+    let quiet = false; await g.loop((_, t) => {
+      const q = huge.at ?? huge.dest, k = huge.state === 'doomed' ? 0.5 : 0.28; w.chase({ x: q.x * k, y: shot.y, z: shot.z * (1 - k * 0.3), lx: q.x * k, ly: lerp(shot.ly, q.y + 2, k), lz: 0 }, huge.state === 'doomed' ? 7 : 2.2);
+      if ((huge.state === 'doomed') !== quiet) { quiet = !quiet; g.sound.dip(quiet ? 0.02 : 1, 0.05); } if (t > 26 && huge.state === 'hold') huge.fuse = Math.min(huge.fuse, huge.age); return !!victim;
+    });
+    // ---- everybody, and the roof
+    const v = victim as unknown as Guy; over = true; finaleBang = true; g.pads({ k: 'wait', msg: 'KABOOM!', sub: 'Look at the TV!', up: true }); g.fx(g.players, { f: '#ff7f1f', v: [300, 80, 200], s: 'thud', ms: 500 });
+    g.hit(v.u, 3, GOLD); launch(v, 13); w.slow = 0.4; g.play('crash'); w.look({ ...shot, z: shot.z * 1.06, y: shot.y + 0.4 }, 0.5);
+    for (const q of guys) if (q !== v) { q.soot = 1; q.u.flashColour.set(SOOT); q.u.punch(-0.6); q.u.jolt(q.x > v.x ? 0.6 : -0.6); }
+    for (const u of [REG, DOTTY]) { u.flashColour.set(SOOT); u.flash = 0.9; u.punch(-0.5); u.mood = 'freeze'; }
+    w.bits.burst('puff', v.u.x, v.y + 2, 1.5, 26, { colours: ['#3a3440', '#5a5262', '#8b8292'], speed: 15, size: 1.3, life: 0.9 });
+    let rv = 15, ra = 0; g.during((dt, t) => { const k = dt * w.slow; rv -= 5 * k; ra += k; roof.position.y += rv * k; roof.position.z -= 7 * k; roof.rotation.z = Math.sin(ra * 1.3) * 0.5; roof.rotation.x = -TILT - ra * 0.5; if (t > 3.4) { roof.visible = false; return true; } });
+    g.later(0.5, () => { w.slow = 1; w.light('day', { sky: SKY, spread: Math.max(11, half + 3) }); });
+    // nobody moves. nobody speaks. a pigeon arrives.
+    let sat = false; await g.loop((_, t) => {
+      for (const q of guys) if (q !== v) q.u.mood = 'freeze'; const k = clamp((t - 1) / 0.9), ty = REG.y + REG.tall - 0.15; BIRD.face = -1; BIRD.x = lerp(REG.x + 7, REG.x, k); BIRD.z = REG.z + 0.1; BIRD.y = lerp(H * 1.1, ty, k * k) + Math.abs(Math.sin(k * 12)) * (1 - k) * 0.6; BIRD.vx = -4 * (1 - k); BIRD.spin = 0; BIRD.mood = k < 1 ? 'flail' : 'idle';
+      if (k >= 1 && !sat) { sat = true; REG.punch(-0.35); BIRD.punch(-0.4); g.play('squeak', { vol: 0.8 }); w.bits.burst('feather', REG.x, ty + 0.6, REG.z + 0.3, 4, { colours: ['#cfd5de', '#ffffff'], speed: 1.5, up: 2, gravity: 2 }); } return t > 2.7;
+    });
+    for (const q of guys) if (q !== v) { q.u.mood = 'sad'; }
+    await g.loop((_, t) => { for (const q of guys) if (q !== v) q.u.mood = 'sad'; return (v.state === 'flat' && v.t > 0.1) || t > 3; });
+    g.sound.dip(1, 0.4); lastSay = -9; speak('parcel.after'); await g.loop((_, t) => { for (const q of guys) if (q !== v) q.u.mood = 'dizzy'; return t > 1.1; });
+
+    // ------------------------------------------------------------ counting the money
+    const list = g.rank(p => of.get(p)!.pocket), champ = of.get(list[0]![0]!)!, sad = [...guys].filter(q => q !== champ && !list[0]!.includes(q.p));
+    g.during(() => { champ.u.mood = 'cheer'; champ.u.spin = 0; champ.soot = damp(champ.soot, 0, 3, 0.03); for (const q of guys) if (q !== champ && q.state === 'home') q.u.mood = list[0]!.includes(q.p) ? 'cheer' : 'idle'; });
+    w.look({ x: champ.x * 0.7, y: champ.y + 2.4, z: champ.z + shot.z * 0.55, lx: champ.x * 0.7, ly: champ.y + 1.6, lz: champ.z }, 0.8); g.play('win'); g.play('cheer'); w.bits.burst('coin', champ.x, champ.y + 7, champ.z + 0.8, 60, { colours: [GOLD, '#ffe28a', '#e09a10'], speed: 3, up: 1, size: 0.42, life: 3, floor: champ.y + 0.05, gravity: 9 }); w.bits.confetti(champ.x, champ.y + 7, champ.z + 2, 12, 90);
+    w.tag(champ.u, `${champ.p.name}: ${plural(champ.pocket, 'coin')}`, { c: champ.p.c, size: 1.4 }); await g.wait(2);
+    const worst = sad.includes(v) ? v : sad.sort((a, b) => b.booms * 150 + b.lost - (a.booms * 150 + a.lost))[0], times = ['', 'once', 'twice', 'three times', 'four times', 'five times'];
+    // the replay has no parcels of its own: lend it one, and let it go off again
+    if (worst?.booms) { const again = make(worst === v ? 4 : 1, worst === v ? S * 2 : S * 1.4, 9), ho = again.o; ho.visible = false; again.label.write('uh oh'); let gone = false; boxes = []; w.every(() => { if (!w.replaying || gone) return; const u = worst.u; if (u.y > worst.y + 0.25 && u.vy > 1) { gone = true; ho.visible = false; const y = u.y + u.tall; w.bits.burst('bang', u.x, y, u.z + 0.6, 1, { colours: ['#ffc61a'], size: 6, speed: 0, up: 0, life: 0.5, gravity: 0 }); w.bits.burst('bang', u.x, y, u.z + 0.7, 2, { colours: ['#ff7f1f'], size: 4, speed: 1, up: 0, life: 0.6, gravity: 0 }); w.bits.burst('puff', u.x, y, u.z + 0.5, 14, { colours: ['#3a3440', '#8b8292'], speed: 5, size: 1, life: 1 }); g.play('bang'); } else { ho.visible = true; ho.position.set(u.x, u.y + u.tall + 0.7 * S, u.z + 0.25); ho.scale.setScalar(again.size); } }); }
+    g.finish({
+      order: list, best: champ.booms === 0 ? `Pocketed ${champ.pocket} coins and kept both eyebrows` : champ.steals > 2 ? `${champ.pocket} coins, mostly stolen from relatives` : `${champ.pocket} coins, only slightly on fire`,
+      worst: worst && { p: worst.p, why: worst === v ? (v.lastLoss > 20 ? `Lost ${v.lastLoss} coins and the entire roof` : 'Signed for the parcel that removed the roof') : worst.booms ? `Through the roof ${times[Math.min(5, worst.booms)]}, ${worst.lost} coins lighter` : 'Never exploded. Never got rich either' },
+    });
+  },
+};
+/** wood that is lit a little from inside, because the underside of a roof never sees the sun */
+const glow = (hex: string, k: number) => { const m = paint(hex).clone(); m.userData = {}; m.map = null; m.emissive.set(hex); m.emissiveIntensity = k; return m; };
+const RED = new THREE.Color('#e5342b');
+export default parcel;
