@@ -82,8 +82,11 @@ const ctx: PadCtx = {
 let hopped = 0;
 let queue: FromPhone[] = [];
 
+/** a pad that arrived before we knew who we are */
+let early: [number, Pad] | null = null;
 function mount(id: number, pad: Pad) {
   if (id === padId) return; // the TV repeats the current pad after a reconnect
+  if (!me) { early = [id, pad]; return; }
   if (selfie) {
     if (pad.k === 'wait') return; // nothing is happening yet, so let them finish drawing
     const s = selfie; selfie = null; s.close?.(); // the show is starting: take whatever is on the paper
@@ -142,7 +145,7 @@ function askCode(err = '') {
 const SILLY = ['Sir Wobbles', 'Big Mavis', 'Turbo Nan', 'Captain Gravy', 'Biscuit', 'Lord Socks', 'Pickle', 'Disco Ken', 'Aunty Chaos', 'Spud', 'Doctor Noodle', 'Princess Bus'];
 function askName() {
   const box = h<HTMLInputElement>('input.field', { type: 'text', maxLength: 14, value: name, autocomplete: 'off', autocapitalize: 'words', spellcheck: false, placeholder: 'Your name', enterKeyHint: 'go', 'aria-label': 'your name' });
-  const go = () => { const n = cleanName(box.value); if (!n) { play('no'); box.focus(); return; } name = n; store.set('name', n); box.blur(); scrollTo(0, 0); joined = true; hello(); play('chime'); setTimeout(askDoodle, 180); };
+  const go = () => { const n = cleanName(box.value); if (!n) { play('no'); box.focus(); return; } name = n; store.set('name', n); box.blur(); scrollTo(0, 0); joined = true; selfie = { el: h('div') }; hello(); play('chime'); setTimeout(askDoodle, 180); };
   box.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   show(h('div.join', null, logo(true), h('div.mid', null, 'What should the announcer call you?'), box, press(h('button.btn.go', null, 'That is me'), go), press(h('button.btn.pale', null, 'Give me a silly one'), () => { box.value = SILLY[Math.floor(Math.random() * SILLY.length)]!; play('pop'); }), h('div.small', null, 'Tip: use your real first name and the TV will say it out loud.')), 'plain');
   if (!name) setTimeout(() => box.focus(), 80);
@@ -176,7 +179,7 @@ function hello() { tell({ t: 'hi', v: PROTO, n: joined ? name : undefined, d: jo
 // ---------------------------------------------------------------- connection
 function connect() {
   link?.stop();
-  me = null; padId = -1;
+  me = null; padId = -1; early = null;
   show(h('div.join', null, logo(), h('div.mid', null, 'Finding the room…')), 'plain');
   link = new Link(() => `${wsBase()}/ws/${code}?role=phone&pid=${pid}`, {
     open() { hello(); syncClock(); },
@@ -191,7 +194,7 @@ function connect() {
       if (raw[0] === 'W') { const w = JSON.parse(raw.slice(1)) as { slot: number; stage: boolean }; slot = w.slot; if (location.pathname.slice(1).toUpperCase() !== code) history.replaceState(null, '', '/' + code + '#s=' + pid); return; }
       let m: ToPhone; try { m = JSON.parse(raw) as ToPhone; } catch { return; }
       if (m.t === 'clk') clocked(m.a, m.b);
-      else if (m.t === 'me') { me = m.me; joined = true; name = me.name; if (me.d) doodle = me.d; chrome(); flushQueue(); }
+      else if (m.t === 'me') { me = m.me; joined = true; name = me.name; if (me.d) doodle = me.d; chrome(); flushQueue(); if (early) { const [i, p] = early; early = null; mount(i, p); } }
       else if (m.t === 'pad') mount(m.id, m.pad);
       else if (m.t === 'up') { if (m.id === padId) widget?.update?.(m.up); }
       else if (m.t === 'fx') fx(m.fx);

@@ -135,7 +135,7 @@ export class Show {
       p.late = this.phase === 'show'; this.onNew?.(p);
       this.sound.play('join'); if (this.phase === 'show') this.hud.toast(`${p.name} has arrived!`, p.c);
       if (this.phase === 'lobby') void this.talk.say('join', { p });
-      this.welcome(p);
+      this.sendMe(p); this.welcome(p);
       this.electHost();
     } else if (name && name !== p.name) { p.name = this.unique(name, p); this.onRename?.(); if (this.phase === 'lobby') this.welcome(p); }
     if (d && inkBox(d)) { const first = !p.d; if (first || JSON.stringify(d) !== JSON.stringify(p.d)) { p.d = d; redress(p); this.onDrawn?.(p, first); } }
