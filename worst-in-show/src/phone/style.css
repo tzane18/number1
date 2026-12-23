@@ -115,7 +115,7 @@ a.btn { text-decoration: none; }
 @keyframes boom { from { transform: scale(.3) rotate(-8deg); } } @keyframes fade { to { opacity: 0; } }
 .veil { position: absolute; inset: 0; z-index: 60; background: rgba(20,16,26,.72); display: flex; align-items: flex-end; justify-content: center; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); animation: veil .2s; } @keyframes veil { from { opacity: 0; } }
 .host { width: min(560px, 100%); max-height: calc(100% - 44px); overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 9px; } .host > * { flex: none; } .host .btn { width: 100%; padding-top: 9px; padding-bottom: 12px; }
-.host .who { display: flex; justify-content: space-between; align-items: baseline; }
+.host .who { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px; } .host .who .mid { font-size: 21px; } .host .who .small { font-size: 16px; }
 .host .row { display: flex; gap: 10px; } .host .row .btn { padding: 8px 6px 10px; font-size: 20px; }
 .lost { position: absolute; left: 14px; right: 14px; top: calc(66px + env(safe-area-inset-top)); z-index: 50; padding: 12px 16px; font-size: 19px; text-align: center; animation: in .3s; }
 @media (orientation: landscape) and (max-height: 560px) {
