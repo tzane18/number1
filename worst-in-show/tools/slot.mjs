@@ -1,5 +1,6 @@
 // Browsers are heavy on a machine without a graphics card, so tests queue for them: first come, first served.
 // A ticket is an empty file named after the time and the process, so a crashed test never blocks the queue.
+// WIS_FIRST=1 goes ten minutes ahead in the queue.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
@@ -9,7 +10,7 @@ const alive = f => { try { process.kill(Number(f.split('-')[1]), 0); return true
 /** Resolves when it is your turn. `light` is for runs that draw nothing. Returns a function that gives the place back. */
 export async function slot({ light = false, say = console.log } = {}) {
   const dir = '/tmp/wis-queue' + (light ? '-light' : ''), places = Number(process.env.WIS_SLOTS || 4); mkdirSync(dir, { recursive: true });
-  const me = `${String(Date.now()).padStart(15, '0')}-${process.pid}`, ticket = join(dir, me); writeFileSync(ticket, '');
+  const me = `${String(Date.now() - (process.env.WIS_FIRST ? 6e5 : 0)).padStart(15, '0')}-${process.pid}`, ticket = join(dir, me); writeFileSync(ticket, '');
   const free = () => rmSync(ticket, { force: true });
   process.on('exit', free); for (const e of ['SIGINT', 'SIGTERM']) process.on(e, () => { free(); process.exit(2); });
   for (let told = false; ;) {

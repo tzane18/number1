@@ -76,10 +76,10 @@ try {
   await page.waitForFunction(n => window.wis.show.players.filter(p => p.d).length >= n, N, { timeout: 15000 }).catch(() => {}); let s = await errors(); say(`${s.who} players on the green, ${s.on} connected`); if (s.who < N) { bad++; say(`ONLY ${s.who} OF ${N} GOT IN`); }
   const before = { ...count }; let last = performance.now(); const beat = setInterval(() => { const n = performance.now(), dt = ((n - last) / 1000) * speed; last = n; for (const p of phones) p.live(Math.min(dt, 0.5)); }, 40);
   (phones.find(p => p.host) ?? phones[0]).tell({ t: 'host', do: 'start' });
-  const t0 = Date.now(); let was = '', reloaded = !a.reload, nextDrop = 6000; const el = () => (Date.now() - t0) / 1000;
+  const t0 = Date.now(); let was = '', mark = [0, 0, 0], reloaded = !a.reload, nextDrop = 6000; const parts = []; const el = () => (Date.now() - t0) / 1000;
   if (a.chaos) { phones[1].sleepy = true; setTimeout(() => { const p = phones[2]; p.want = false; p.ws?.close(); say(`   (${p.p.name} goes home for good)`); }, 15000); setTimeout(() => { const p = new Phone(N); phones.push(p); p.connect(); say(`   (${p.p.name} arrives late)`); }, 30000); }
   for (;;) {
-    s = await errors(); if (s.now !== was) { say(`${el().toFixed(0)}s > ${s.now}`); was = s.now; }
+    s = await errors(); if (s.now !== was) { if (was) parts.push([was, Math.round((el() - mark[0]) * speed), count.phones - mark[1], s.sent - mark[2]]); mark = [el(), count.phones, s.sent]; say(`${el().toFixed(0)}s > ${s.now}`); was = s.now; }
     if (a.chaos && Date.now() - t0 > nextDrop) { nextDrop += 1500 + Math.random() * 3500; const p = phones[3 + Math.floor(Math.random() * (N - 3))]; if (p?.ws && p.want) { count.lost++; const w = p.ws; if (Math.random() < 0.5) w.terminate(); else { p.want = false; w.close(); setTimeout(() => { p.want = true; p.back = 250; p.ws = null; p.connect(); }, 1500 + Math.random() * 12000); } } }
     if (!reloaded && el() > +a.reload) { reloaded = true; const at = s.at; const t = await enter(); say(`   (the TV was reloaded during "${was}", event number ${at}; the page says: ${t.slice(0, 150)})`); await page.waitForTimeout(1500); s = await errors(); say(`   after the reload: ${s.who} players, ${s.on} connected, event number ${s.at}`); if (s.who < N) { bad++; say('PEOPLE WERE LOST IN THE RELOAD'); } (phones.find(p => p.host) ?? phones[0]).tell({ t: 'host', do: 'start' }); }
     if (el() > secs) break; await page.waitForTimeout(250);
@@ -87,6 +87,7 @@ try {
   clearInterval(beat); s = await errors(); if (s.errors.length) { bad += s.errors.length; say('SHOW ERRORS ' + s.errors.join('\n')); }
   const min = el() * speed / 60, fromPhones = count.phones - before.phones; say('events: ' + s.hist.map(h => `${h.id} ${h.secs}s`).join(', ')); say(`${phones.filter(p => p.ws?.readyState === 1).length} of ${phones.length} phones connected at the end, ${count.lost} drops, pads per phone ${(phones.reduce((x, p) => x + p.pads, 0) / phones.length).toFixed(0)}, slowest thumb sent ${Math.min(...phones.filter(p => !p.sleepy && p.want).map(p => p.sent))}`);
   say(`relay: ${fromPhones} messages from phones (${(fromPhones / min).toFixed(0)} a minute of show, ${(fromPhones / min / N).toFixed(1)} each), ${s.sent} from the TV${a.reload ? ' since the reload' : ''} (${(s.sent / min).toFixed(0)} a minute, ${Math.round(s.big / 1024)} KB); a show of ten minutes needs about ${Math.round((fromPhones + s.sent) / min * 10)}`);
+  say('messages per part (seconds, from phones, from the TV):\n' + parts.sort((x, y) => y[2] + y[3] - x[2] - x[3]).slice(0, 24).map(p => `  ${p[0].padEnd(20)} ${String(p[1]).padStart(4)}s ${String(p[2]).padStart(6)} ${String(p[3]).padStart(6)}`).join('\n'));
   say('by kind: ' + Object.entries(count.kinds).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} ${n}`).join(', '));
 } catch (e) { bad++; say('TOOL ERROR ' + String(e.stack || e).slice(0, 700)); } finally { await browser?.close(); srv?.kill(); free(); for (const p of phones) { p.want = false; p.ws?.terminate(); } }
 if (a.out) { mkdirSync(a.out, { recursive: true }); writeFileSync(join(a.out, 'log.txt'), log.join('\n')); }

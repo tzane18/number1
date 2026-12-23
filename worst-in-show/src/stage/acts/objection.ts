@@ -60,7 +60,7 @@ export async function trial(g: Game, p: Player): Promise<boolean> {
   await Promise.all([g.gather({ secs: 13, who: jury, done: q => q.choice >= 0 }), g.wait(8)]);
   await g.wait(0.35); const no = jury.filter(q => q.choice === 1).length, yes = jury.filter(q => q.choice === 0).length, won = no > yes;
   g.rest('The judge has decided', g.all); g.hud.prompt(null); w.look({ x: 2.4, y: 4.4, z: 12.5, lx: 2.6, ly: 4, lz: 0 }, 1.4); await g.hush(1.7);
-  await outcome(g, p, u, won, `${no} said no, ${yes} said yes`); return won;
+  await outcome(g, p, u, won, won ? `${no} to ${yes}: it did not count` : `${yes} to ${no}: it counted`); return won;
 }
 
 const FIVE = 5000;

@@ -62,7 +62,7 @@ export const beat: Make<BeatPad> = (pad, ctx) => {
     e.preventDefault(); const t = ctx.now(); hit = 1;
     let best = -1, be = 1e9;
     times.forEach((b, i) => { const d = t - b; if (res[i] === null && Math.abs(d) < Math.abs(be) && Math.abs(d) < 320) { be = d; best = i; } });
-    if (best >= 0) { res[best] = Math.round(be); const g = Math.abs(be); word = g < 70 ? 'PERFECT!' : g < 150 ? 'Good!' : be < 0 ? 'Early!' : 'Late!'; ctx.play(g < 150 ? 'down' : 'no'); ctx.buzz(g < 70 ? 25 : 10); } else { word = 'Oops!'; ctx.play('no'); }
+    if (best >= 0) { res[best] = Math.round(be); const l = be - (pad.lean ?? 0), g = Math.abs(l); word = g < 70 ? 'PERFECT!' : g < 150 ? 'Good!' : l < 0 ? 'Early!' : 'Late!'; ctx.play(g < 150 ? 'down' : 'no'); ctx.buzz(g < 70 ? 25 : 10); } else { word = 'Oops!'; ctx.play('no'); }
     wordT = 1; hits.push({ t, e: best >= 0 ? be : null }); ctx.send({ w: 'hit', x: best >= 0 ? Math.round(be) : 999, t });
   });
   frames(el, dt => {
