@@ -62,16 +62,16 @@ const tug: Round = {
     { id: 'whisper', name: 'The Whisper Match', note: 'Captains may only mouth it. No noise!' },
   ],
   lines: {
-    'tug.title': [{ w: 'R', t: 'Tug of War. How families settled things before lawyers.' }, { w: 'D', t: 'I love this one. Somebody always eats mud.' }, { w: 'R', t: 'One rope. Two teams. No dignity.' }, { w: 'R', t: 'At school, I was the rope.' }],
+    'tug.title': [{ w: 'R', t: 'Tug of War. How families settled things before lawyers.' }, { w: 'D', t: 'I love this one. Somebody always eats mud.' }, { w: 'R', t: 'I have packed a spare pair of trousers.' }, { w: 'R', t: 'At school, I was the rope.' }],
     'tug.captain': [{ w: 'R', t: '{p} will now shout at {q}.' }, { w: 'R', t: '{p} has been given power. Heaven help us.' }, { w: 'D', t: 'I would follow that captain anywhere. Nearly.' }, { w: 'R', t: 'Orders today will be shouted by {p}.' }],
-    'tug.fall': [{ w: 'R', t: 'Pulling the ground there, {p}.' }, { w: 'D', t: 'So keen! So early!' }, { w: 'R', t: 'The rope was over there, {p}.' }, { w: 'D', t: 'That is not the rope, sweetheart!' }],
+    'tug.fall': [{ w: 'R', t: 'Pulling the ground there, {p}.' }, { w: 'D', t: 'So keen! So early!' }, { w: 'R', t: 'The rope was over there, {p}.' }, { w: 'D', t: 'They just lay down for a little nap!' }],
     'tug.wrong': [{ w: 'R', t: '{p} is obeying the enemy.' }, { w: 'D', t: 'Wrong captain! Wrong captain!' }, { w: 'R', t: 'I smell treason. It is {p}.' }],
     'tug.goose': [{ w: 'D', t: 'That goose is not a captain!' }, { w: 'R', t: 'I repeat. Ignore the goose.' }, { w: 'R', t: 'The goose has opinions.' }],
     'tug.parrot': [{ w: 'D', t: 'That parrot has been practising!' }, { w: 'R', t: 'Nobody listens to a parrot. Surely.' }],
     'tug.cow': [{ w: 'R', t: 'A cow. On the rope. With views.' }, { w: 'D', t: 'She is heavier than she looks!' }],
     'tug.goosed': [{ w: 'R', t: 'Taking orders from livestock, {p}.' }, { w: 'D', t: 'They listened to an animal!' }, { w: 'R', t: '{p} has changed employer.' }],
     'tug.mud': [{ w: 'R', t: 'And into the mud. All of them.' }, { w: 'D', t: 'Oh, that is a lovely big heap!' }, { w: 'R', t: 'Like washing. Dirty, dirty washing.' }, { w: 'D', t: 'The pigs look so pleased!' }],
-    'tug.last': [{ w: 'R', t: 'One pull each. This is what training is for.' }, { w: 'D', t: 'They both want it! I can tell by the eyebrows!' }, { w: 'R', t: 'The deciding pull. Nobody breathe on it.' }],
+    'tug.last': [{ w: 'R', t: 'One pull each. This is what training is for.' }, { w: 'D', t: 'They both want it! I can tell by the eyebrows!' }, { w: 'R', t: 'The deciding pull. The pigs are standing by.' }],
     'tug.nobody': [{ w: 'R', t: 'Nobody pulled. The rope is embarrassed.' }, { w: 'D', t: 'Hello? Is anybody holding that?' }],
     'tug.dive': [{ w: 'D', t: 'And down goes the captain!' }, { w: 'R', t: 'A good captain sinks with the team.' }, { w: 'R', t: 'Promoted to the mud, {p}.' }],
   },
@@ -89,7 +89,7 @@ const tug: Round = {
   async play(g) {
     const w = g.world, rng = g.rng, stat = new Map<Player, Stat>(g.players.map(p => [p, { hit: 0, chance: 0, goose: 0, wrong: 0, twice: 0, early: 0, late: 0, led: [], err: 0, off: 0, offs: 0, by: '' }]));
     const hand = (p: Player | null, u: Puppet, side: 0 | 1, heft: number): Hand => ({ p, u, side, heft, cap: false, hx: 0, hy: 0, hz: 0, row: 0, col: 0, seed: rng.next(), state: 'rope', t: 0, wait: 0, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0, slip: 0, slipFor: 1, heave: 0, last: -1e9, mud: 0, spin: 0, silly: 0 });
-    const team = (side: 0 | 1, name: string, c: string, veg: Team['veg'], hands: Hand[], isHouse: boolean): Team => { const s = ED === 'whisper' ? new Shout('psst!', c, SC * 0.72) : new Shout('PULL!', c, SC * 1.0), z = new Shout('HEAVE!', c, SC * 1.15); z.m.renderOrder = 55; w.set.add(s.m, z.m); return { side, dir: side ? 1 : -1, name, c, veg, hands, cap: hands[0]!, wins: 0, beats: [], taps: [], given: [], fired: [], capHit: [], at: 0, missed: 0, auto: 0, house: isHouse, led: new Set(), shout: s, huzzah: z }; };
+    const team = (side: 0 | 1, name: string, c: string, veg: Team['veg'], hands: Hand[], isHouse: boolean): Team => { const s = ED === 'whisper' ? new Shout('psst!', c, SC * 0.72) : new Shout('PULL!', c, SC * 1.0), z = new Shout('HEAVE!', c, Math.min(1.32, SC * 1.15)); z.m.renderOrder = 55; w.set.add(s.m, z.m); return { side, dir: side ? 1 : -1, name, c, veg, hands, cap: hands[0]!, wins: 0, beats: [], taps: [], given: [], fired: [], capHit: [], at: 0, missed: 0, auto: 0, house: isHouse, led: new Set(), shout: s, huzzah: z }; };
     const folk = (ps: Player[], side: 0 | 1) => ps.map(p => { const u = w.puppet(p); u.scale = SC; return hand(p, u, side, 0.5 + p.body.heft * 0.5); });
     const A = team(0, house ? 'You Lot' : 'Carrots', CARROT, 'CARROT', folk(sideOf[0]!, 0), false);
     const B = house
@@ -101,7 +101,7 @@ const tug: Round = {
     const horn = (hex: string) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.09, 0.72, 18, 1, true), paint(hex).clone()); (m.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; m.castShadow = true; w.set.add(m); return m; };
     const horns = [horn(A.c), horn(B.c)], gooseHorn = horn('#d8392f'); gooseHorn.scale.setScalar(0.8);
     const visitors = drawer(g, house ? GUESTS.slice(0, 2) : GUESTS, q => q.id).slice(0, 2).map(q => { const u = w.extra(q.d, q.c); u.scale = SC * q.scale; u.legLen = q.leg; u.visible = false; return { ...q, u }; }), straws = drawer(g, Y.straws, (_, i) => 'straw' + i);
-    let guest = visitors[0]!; const honk = new Shout('PULL!', '#d8392f', SC * 0.95); w.set.add(honk.m); gooseHorn.visible = false;
+    let guest = visitors[0]!; const honk = new Shout('PULL!', '#d8392f', SC * 0.95); honk.m.renderOrder = 56; w.set.add(honk.m); gooseHorn.visible = false;
     w.film(Y.line.g, ...horns, gooseHorn);
     let gx = 0, gy = 14, gState: 'away' | 'in' | 'on' | 'off' = 'away', honks: number[] = [], honkAt = 0, fooled = 0;
 
@@ -155,7 +155,7 @@ const tug: Round = {
         }
       }
       teams.forEach((T, i) => {
-        T.huzzah.update(dt, T.dir * (W + 1.6) + P, 2.6 * SC + (ROWS[T.side]! - 1) * 0.5, 1.6, -T.dir * 0.1);
+        T.huzzah.update(dt, T.dir * (W - 0.1) + P, 2.6 * SC + (ROWS[T.side]! - 1) * 0.5, 1.6, -T.dir * 0.1);
         const c = T.cap.u, on = T.cap.state === 'box', m = horns[i]!, f = -T.dir; m.visible = on && ED !== 'whisper'; m.position.set(c.x + f * 0.62 * SC, c.y + c.tall * 0.52, c.z + 0.35); m.rotation.z = -f * (1.45 + Math.sin(g.now * 30) * T.cap.heave * 0.08); m.scale.setScalar(SC * (1 + T.cap.heave * 0.4));
         T.shout.update(dt, c.x + f * 1.5 * SC, c.y + c.tall * 0.9, c.z + 0.6, f * 0.12);
       });
@@ -173,6 +173,8 @@ const tug: Round = {
 
     // ------------------------------------------------------------ pulling
     let said = -9; const speak = (key: string, o: { p?: Player; q?: Player } = {}, gap = 4.5) => { if (g.now - said < gap) return; said = g.now; void g.say(key, o).catch(() => {}); };
+    // a card at the top that leaves again by itself, so that it never sits on the captains for long
+    let shown = 0; const flash = (text: string, secs: number) => { const k = ++shown; g.hud.prompt(text, undefined, true); g.later(secs, () => { if (k === shown) g.hud.prompt(null); }); };
     const name = (T: Team) => T.cap.p?.name ?? 'Sir Reginald';
     const shout = (T: Team) => { T.cap.heave = 1; T.cap.u.punch(0.3); T.shout.pop(); };
     const why = (h: Hand, t: number): Why => {
@@ -189,7 +191,7 @@ const tug: Round = {
       w.tag(h.u, y === 'goose' && g.players.length <= 12 ? `${p.name} obeyed the ${guest.id}` : p.name, { c: p.c, secs: g.players.length <= 12 ? Infinity : 1.3, size: g.players.length > 16 ? 0.85 : 1 });
       if (y === 'goose' && g.players.length <= 12) g.later(1.3, () => w.tag(h.u, p.name, { c: p.c }));
       // in a crowd one total says it better than ten labels
-      else if (y === 'goose' && !fooled++) g.later(0.8, () => { if (fooled > 2) g.hud.toast(`${fooled} people obeyed the ${guest.id}`, '#d8392f', 2.2); fooled = 0; });
+      else if (y === 'goose' && !fooled++) g.later(0.8, () => { if (fooled > 2) flash(`${fooled} people obeyed the ${guest.id}`, 2); fooled = 0; });
       g.fx(p, { m: y === 'goose' ? `THAT WAS A ${guest.id.toUpperCase()}!` : y === 'wrong' ? 'WRONG CAPTAIN!' : y === 'twice' ? 'ONE pull!' : y === 'late' ? 'Too late!' : 'Too soon!', sub: y === 'twice' ? 'One per shout' : `Listen to ${name(T)}`, v: [90, 40, 40], s: 'hurt', ms: 950 });
       if (y === 'goose') speak('tug.goosed', { p }, 3.5); else if (y === 'wrong') speak('tug.wrong', { p }, 6); else speak('tug.fall', { p }, 7);
     };
@@ -315,7 +317,7 @@ const tug: Round = {
         }
         if (pull && gState === 'away' && honks.length && now > honks[0]! - 2100) { gState = 'in'; guest.u.visible = gooseHorn.visible = true; gx = rng.chance(0.5) ? -9 : 9; gy = 11; guest.u.face = gx < 0 ? -1 : 1; guest.u.place(gx, gy, 0.1); seen.add(guest.id); g.play('gasp', { vol: 0.5 }); said = -9; speak(`tug.${guest.id}`); }
         while (honkAt < honks.length && now >= honks[honkAt]!) { honkAt++; guest.u.face = rng.chance(0.5) ? 1 : -1; guest.u.punch(0.5); honk.pop(); g.play('horn', { rate: guest.rate, vol: 0.8 }); }
-        if (!warned && now > end - 4300) { warned = true; g.hud.prompt('Last heaves! Double strength!', undefined, true); g.play('bell'); g.sound.hurry(1.18 + pull * 0.05); }
+        if (!warned && now > end - 4300) { warned = true; flash('Last heaves! Double strength!', 1.7); g.play('bell'); g.sound.hurry(1.18 + pull * 0.05); }
         Y.line.taut(clamp(Math.abs(P) / D - 0.2) * 0.7); const lead = P * 0.3; w.chase({ x: lead, lx: lead, z: far() * (0.96 - Math.min(0.1, Math.abs(P) * 0.045)) }, 2.4);
         return Math.abs(goal) >= D || now > end;
       });
@@ -323,10 +325,11 @@ const tug: Round = {
       // ------------------------------------------------------------ somebody goes in
       const nobody = teams.every(T => T.house || T.hands.every(h => h.last === -1e9 || h.cap)), hf = (T: Team) => T.hands.reduce((s, h) => s + h.heft, 0) / T.hands.length + rng.next() * 0.02;
       const win = Math.abs(goal) > 0.12 ? (goal > 0 ? B : A) : hf(A) >= hf(B) ? A : B, lose = win === A ? B : A, decider = win.wins === 1;
-      phase = 'ready'; honks = []; g.hud.prompt(null); g.sound.hurry(1); champs = win; win.wins++;
+      phase = 'ready'; honks = []; shown++; g.hud.prompt(null); g.sound.hurry(1); champs = win; win.wins++;
       if (nobody) speak('tug.nobody', {}, 0);
       // the brink. Heels in the mud, nobody breathes, and then something very small lands on the rope
       const line = lose.hands.filter(h => !h.cap).sort((a, b) => Math.abs(a.u.x) - Math.abs(b.u.x)), front = line[0]!;
+      if (gState !== 'away') gState = 'off'; // the visitor leaves, so that the very small thing has the rope to itself
       phase = 'brink'; goal = win.dir * Math.max(0.9 * SC, Math.min(D, Math.abs(P))); for (const h of all) { h.slip = 0; if (!h.cap) h.heave = 0.9; }
       g.rest(decider ? 'Nobody breathe.' : 'Hold on...'); g.sound.dip(0.02, 0.15); g.play('stretch', { vol: 0.8, rate: 0.7 }); g.play('gasp', { delay: 0.1 });
       const edge = front.hx + goal; w.look({ x: edge * 0.7, y: 2.1 + SC, z: 6.2 + 3.4 * SC, lx: edge * 0.72 + lose.dir * 0.4, ly: 1.15 * SC, lz: 0 }, decider ? 0.7 : 0.4);
@@ -335,7 +338,6 @@ const tug: Round = {
       // silence
       Y.line.taut(1); g.play('ding', { vol: 0.35, rate: 1.7 }); await g.wait(decider ? 0.55 : 0.25);
       straw.mesh.visible = false; goal = win.dir * (D + 0.5); phase = 'ready'; g.sound.dip(1, 0.3); g.play('crack'); g.play('bang', { vol: 0.5 }); if (ED === 'trousers') { g.play('paper', { rate: 0.6 }); g.play('gasp', { delay: 0.2 }); w.bits.burst('paper', P, 1.6 * SC, 0.6, 22, { speed: 5, up: 5 }); } Y.line.snap(win.dir, F); w.punch(1.2);
-      if (gState !== 'away') gState = 'off';
       g.pads(p => { const T = teams[byP.get(p)!.side]!; return T === win ? { k: 'btn', mode: 'tap', label: 'CHEER!', sub: 'They are in the mud', tone: T.c, note: '' } : { k: 'btn', mode: 'tap', label: 'MUD BATH!', sub: 'Tap to wriggle', tone: '#6d4225', note: '' }; });
       const m = line.length, layers = m > 9 ? 3 : m > 4 ? 2 : 1, per = Math.ceil(m / layers), step = Math.min(0.13, 1.1 / m);
       droop = 1; slideTo = win.dir * 3.2; g.play('whoosh'); g.play('slide', { delay: 0.1 });
@@ -352,6 +354,8 @@ const tug: Round = {
       if (decider) { g.sound.dip(0.1, 0.1); g.play('creak', { rate: 0.6 }); }
       const box = Y.crates[lose.side]!; g.during((_, t) => { box.rotation.z = Math.sin(t * 38) * 0.07 * Math.max(0, 1 - t / 0.75); return t > 0.75; }); await g.wait(0.55);
       c.state = 'tumble'; c.t = 0; c.wait = 0; c.fx = c.u.x; c.fy = c.u.y; c.fz = c.u.z; c.tx = lose.dir * 0.3; c.tz = 0.5; c.ty = F - low(c) + layers * 0.66 * SC + 0.05; c.slip = 0; g.play('boing'); if (c.p) g.moment(c.p, 1);
+      // the landing is the picture: the heap in the middle, above the captions
+      if (!cliff) w.look({ x: lose.dir * 1.2, y: 4.4, z: near * 1.06, lx: lose.dir * 0.3, ly: 2, lz: 0 }, 0.6);
       if (decider) { g.later(0.22, () => { w.slow = 0.4; }); g.later(0.85, () => { w.slow = 1; }); }
       await g.loop(() => { if (cliff && c.t > 0.25) w.chase({ x: c.u.x * 0.5, y: Math.max(F + 3.6, c.u.y + 2), z: near, lx: c.u.x * 0.6, ly: Math.max(F + 1.6, c.u.y), lz: 0 }, 9); return c.state === 'heap'; }); w.slow = 1; g.sound.dip(1, 0.4);
       if (cliff) { w.look({ x: lose.dir * 1.2, y: F + 3.6, z: near, lx: 0, ly: F + 1.8, lz: 0 }, 0.3); w.bits.burst('star', c.tx, F + 2.5, 1.5, 18, { colours: [win.c, '#fff', '#ffc61a'], speed: 9, floor: F + 0.02 }); w.shake(decider ? 0.6 : 0.3); w.hitstop(decider ? 0.12 : 0.06); } else g.hit({ x: c.tx, y: 0.6, z: 0.6 }, decider ? 3 : 2, win.c); for (const h of line) { h.heave = 1; h.u.punch(-0.3); }
@@ -377,7 +381,8 @@ const tug: Round = {
     w.look({ x: cx * 0.7, y: 3.2, z: Math.max(13, 8.5 + mates.length * 0.55), lx: cx, ly: 2.05 * SC, lz: 0 }, 0.6); w.bits.confetti(cx, 9, 1, 14); g.play('fanfare'); g.play('cheer');
     if (vt.p) g.spot(vt.p, vt.p.name, 3); g.later(0.45, () => g.play('clap')); await g.wait(1.5); w.bits.confetti(cx, 9, 2, 10); g.play('cheer', { vol: 0.7 }); await g.wait(1.3);
     const of = new Map<Player, number>(); for (const p of g.people) { const s = stat.get(p)!; if (s.offs >= 6 && s.off / s.offs < 330) of.set(p, Math.round(s.off / s.offs) / 1000); }
-    g.finish({ order, best: asCap ? 'Shouted, and relatives actually obeyed' : ss.hit ? `In time with the team ${ss.hit} times out of ${ss.chance}` : 'Leaned on a rope, magnificently', worst: clown ? { p: clown, why: sad } : undefined, marks: of.size ? { of, less: true, say: n => `${n.toFixed(3)} seconds out` } : undefined });
+    if (ED === 'trousers') Y.line.fresh(Math.min(pull, 2)); // the replay shows people pulling, so they need something to pull
+    g.finish({ order, best: asCap ? `${ED === 'whisper' ? 'Never made a sound' : 'Shouted'}, and relatives actually obeyed` : ss.hit ? `In time with the team ${ss.hit} times out of ${ss.chance}` : 'Leaned on a rope, magnificently', worst: clown ? { p: clown, why: sad } : undefined, marks: of.size ? { of, less: true, say: n => `${n.toFixed(3)} seconds out` } : undefined });
   },
 };
 /** how far back the camera has to stand to see both ends of the rope */

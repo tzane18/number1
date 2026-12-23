@@ -48,10 +48,24 @@ let gate = 0;
 let sink = 0;
 /** height of the custard at each person's worst moment, so that the replay is not under water */
 let gooThen = new Map<Player, number>();
+/** things that fall or fly into people. The replay has to show them, or somebody is flattened by nothing at all */
+let foes = new Set<Puppet>(), tidied = false;
+/** once, when the replay starts */
+function tidyReplay(g: Game) {
+  // the replay takes off anything well in front of the star, which here is the very fridge that hits them
+  const p = g.result?.worst?.p, m = p && g.world.moments.get(p); if (m) for (const q of m.frames) { const me = q.s.find(z => z.u === m.u); if (!me) continue;
+    // in a crowd the star stands in the front row, for once
+    for (const z of q.s) if (foes.has(z.u)) z.z = Math.min(z.z, me.z + 0.4); else if (z.u !== m.u && !judgesU.includes(z.u)) z.z = Math.min(z.z, me.z - 0.12);
+    for (const z of q.o) if (z.o === bal && z.p.z > me.z + 0.9) z.v = false; }
+  // only the star wears a name in the replay, not whoever won
+  if (p && m) { for (const q of g.players) { const u = g.world.puppet(q); if (u !== m.u) g.world.untag(u); } g.world.tag(m.u, p.name, { c: p.c, size: 1 }); }
+  // and when it takes away the body of a ledge, the rest goes too: a cow is more than her spots
+  for (const l of plats) { let big: THREE.Mesh | null = null, size = 0; l.o.traverse(o => { const q = o as THREE.Mesh; if (!q.isMesh) return; if (!q.geometry.boundingSphere) q.geometry.computeBoundingSphere(); const d = q.geometry.boundingSphere!.radius; if (d > size) { size = d; big = q; } }); if (big && !(big as THREE.Mesh).visible) l.o.visible = false; }
+}
 
 const shotAt = (mid: number, h: number, x = 0) => ({ x: x * 0.6, y: mid + Math.sin(TILT) * DIST, z: Math.cos(TILT) * DIST, lx: x, ly: mid, lz: 0, fov: (Math.atan(h / 2 / DIST) * 360) / Math.PI });
 /** the person who sent a trap, riding on it */
-const rider = (g: Game, p: Player, sc: number) => { const u = g.world.extra((p.look ?? p.d ?? GOOSE) as Doodle, p.c); u.scale = sc; u.mood = 'cheer'; u.visible = false; return u; };
+const rider = (g: Game, p: Player, sc: number) => { const u = g.world.extra((p.look ?? p.d ?? GOOSE) as Doodle, p.c); u.scale = sc; u.mood = 'cheer'; u.visible = false; foes.add(u); return u; };
 
 const climb: Round = {
   id: 'climb', name: 'The Climb', how: 'Tap to jump. The custard is rising!', mood: 'chaos', thumb: 'btn', min: 2, max: 40, secs: 60, music: 'finale', light: 'day',
@@ -73,7 +87,7 @@ const climb: Round = {
     D.venue = v; D.STEP = n > 20 ? 3 : n > 12 ? 3.25 : n > 6 ? 3.5 : 3.7; D.SC = n > 20 ? 1.08 : n > 12 ? 1.16 : n > 6 ? 1.24 : 1.34; D.VIEW = D.STEP * 4.85;
     // on the moon everybody jumps twice as high and takes twice as long about it
     const h1 = D.STEP * 1.38, moon = v === 4, h = moon ? h1 * 2 : h1; D.G = h1 * (moon ? 3.1 : 8); D.VJ = Math.sqrt(2 * D.G * h); D.AIR = D.VJ / D.G + Math.sqrt((2 * (h - D.STEP * (moon ? 2 : 1))) / D.G); D.GLIDE = moon ? 0.52 : 1; D.FALL = moon ? 10 : 21;
-    goo = -0.7; gate = sink = 7.5; gooThen = new Map(); waves = []; judgesU = []; lumps = []; slots = []; chevrons = []; arrows = []; beam = sock = null;
+    goo = -0.7; gate = sink = 7.5; gooThen = new Map(); foes = new Set(); tidied = false; waves = []; judgesU = []; lumps = []; slots = []; chevrons = []; arrows = []; beam = sock = null;
     backdrop(w, v, r, levelY(TOP));
 
     // ---- the tower: a ground floor, five blocks out of the drawer, a last ledge, a step and a throne
@@ -120,10 +134,10 @@ const climb: Round = {
     duck = w.extra(DUCK, '#ff7f1f'); duck.scale = 0.8; duck.mood = 'sit'; pot = w.prop(TEAPOT, 1.7, 0, -5, 2.6, { still: true });
 
     // ---- the judges, and the things they were asked not to bring
-    bal = balloon(); bake(bal); w.set.add(bal); string = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), paint(TINT.ink)); string.position.y = -1.3; bal.add(string);
+    bal = balloon(); bake(bal); w.set.add(bal); w.film(bal); string = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), paint(TINT.ink)); string.position.y = -1.3; bal.add(string);
     for (const [d, c] of [[REGINALD, '#24305e'], [DOT, '#f56fae']] as const) { const u = w.extra(d, c); u.scale = 1.05; u.mood = 'idle'; judgesU.push(u); }
     const things = r.shuffle([[PIANO, 'grand piano', 'PLONK!', 'Help'], [FRIDGE, 'fridge', 'CLONK!', 'Brrr'], [SAFE, 'safe', 'CLANG!', 'Perfectly safe']] as const);
-    cargo = things.map(([d, name, word, tag]) => { const u = w.extra(d as Doodle, '#c0392b'); u.scale = 1.2; u.mood = 'float'; u.visible = false; return { u, name, word, tag }; }); pianoAt = cargo.findIndex(q => q.name === 'grand piano');
+    cargo = things.map(([d, name, word, tag]) => { const u = w.extra(d as Doodle, '#c0392b'); u.scale = 1.2; u.mood = 'float'; u.visible = false; foes.add(u); return { u, name, word, tag }; }); pianoAt = cargo.findIndex(q => q.name === 'grand piano');
 
     // ---- what is different about this place
     if (v === 3) { beam = new THREE.Group(); const m = new THREE.MeshBasicMaterial({ color: '#fff6d0', transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }), c = new THREE.Mesh(new THREE.CircleGeometry(2.1, 40), m), cone = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-2.1, 0), new THREE.Vector2(2.1, 0), new THREE.Vector2(0.35, 26), new THREE.Vector2(-0.35, 26)])), m.clone()); (cone.material as THREE.MeshBasicMaterial).opacity = 0.1; beam.add(c, cone); beam.visible = false; w.set.add(beam); }
@@ -141,6 +155,7 @@ const climb: Round = {
       bg.lerpColors(cs[i]!, cs[i + 1]!, smooth((q - sky[i]![1]) / (sky[i + 1]![1] - sky[i]![1]))); w.sun.color.lerpColors(day, late, clamp(q * 1.4));
       // the sun follows the camera only part of the way up, so slide its shadow window the rest
       dir.subVectors(w.sun.position, w.sun.target.position).normalize(); const up = ly * 0.6 * Math.sqrt(Math.max(0, 1 - dir.y * dir.y)), c = w.sun.shadow.camera, R = 21; c.left = -R; c.right = R; c.bottom = up - R * 0.62; c.top = up + R * 0.62; c.near = 1; c.far = 120; c.updateProjectionMatrix();
+      if (w.replaying && !tidied) { tidied = true; tidyReplay(g); }
       const worst = g.result?.worst?.p, y = w.replaying && worst ? (gooThen.get(worst) ?? goo) : goo; sea.position.y = y + Math.sin(t * 1.3) * 0.06;
       waves.forEach((m, j) => { const len = m.userData.len as number; m.position.x = ((t * (j ? 1.5 : -1.1)) % len); });
       shine.rotation.z += dt * 0.25; pot.mesh.position.set(9 - ((t * 0.4) % 26), y - 0.9 + Math.sin(t * 1.7) * 0.12, 2.6); pot.mesh.rotation.z = Math.sin(t * 1.2) * 0.2;
@@ -239,7 +254,7 @@ const climb: Round = {
       if (v === 1) { // the county: a wind that carries everybody
         if (live && !over) gust -= dt; const blow = gust < 0 && gust > -2.2, warn = gust < 1 && gust > 0; wind = damp(wind, blow ? gustDir * 3 : 0, 5, dt); if (gust < 1 && gust + dt >= 1) g.play('whistle', { rate: 0.6, vol: 0.35 }); if (gust < 0 && gust + dt >= 0) { g.play('wind', { vol: 0.9 }); g.play('whoosh', { rate: 0.6 }); } if (gust < -2.2) { gust = r.range(4, 6); if (r.chance(0.6)) gustDir = -gustDir; }
         if (blow && r.chance(dt * 34)) w.bits.burst('leaf', -gustDir * halfW(), camMid + r.range(-0.5, 0.5) * camH, r.range(-1, 3), 1, { colours: ['#e8c35a', '#f3dc8a', '#a7b95a'], dx: gustDir, speed: 16, up: 0, spread: 0.1, gravity: 0.6, drag: 0.2, size: 0.4, life: 1.8 });
-        const hold = sock?.parent; if (hold) { hold.position.set(halfW() - 3.6, camMid - camH * 0.12, 2.4); sock!.rotation.set(0, wind + (warn ? gustDir : 0) < -0.2 ? Math.PI : 0, -(1 - clamp(Math.abs(wind) / 2.4 + (warn ? 0.35 : 0))) * 1.25 + Math.sin(g.now * 14) * 0.06); }
+        const hold = sock?.parent; if (hold) { hold.position.set(halfW() - 3.6, camMid - camH * 0.12, -1.9); sock!.rotation.set(0, wind + (warn ? gustDir : 0) < -0.2 ? Math.PI : 0, -(1 - clamp(Math.abs(wind) / 2.4 + (warn ? 0.35 : 0))) * 1.25 + Math.sin(g.now * 14) * 0.06); }
       } else if (v === 3 && beam) { // the Nationals: stand in the light and you simply have to pose
         const up = fs.filter(f => f.st === 'run' && f.y > goo + 1 && seen(f.y)); lamp.t -= dt; if (live && !over && phase === 'climb' && lamp.t < 0 && up.length) { lamp.on = up.sort((a, b) => a.posed - b.posed)[0]!; lamp.t = 3.4; } beam.visible = live && !!lamp.on && phase === 'climb'; const f = lamp.on; if (f && beam.visible) { lamp.x = damp(lamp.x, f.x, 4, dt); lamp.y = damp(lamp.y, f.y + 1.1, 4, dt); beam.position.set(lamp.x, lamp.y, -1.05); beam.children[1]!.rotation.z = -lamp.x * 0.03;
           if (lamp.t < 2.2) { const hit = fs.filter(q => q.st === 'run' && Math.hypot(q.x - lamp.x, q.y + 1 - lamp.y) < 1.9 && clock > q.posed); for (const q of hit) { q.pose = 0.9; q.posed = clock + 6; q.u.punch(0.4); g.fx(q.p, { m: 'POSE!', sub: 'You are on television', f: '#ffffff', v: [30], ms: 700 }); } if (hit.length) { g.play('ding', { vol: 0.4 }); g.play('tick'); w.bits.burst('spark', lamp.x, lamp.y + 0.6, 2.2, 8, { colours: ['#ffffff', '#fff3c4'], speed: 5, gravity: 0 }); } } }
@@ -315,7 +330,7 @@ const climb: Round = {
     };
     const goose = (o: { by?: Player; hunt?: boolean; label?: string }) => {
       const few = fs.filter(f => (f.st === 'run' || f.st === 'air') && f.p !== o.by).sort((a, b) => b.y - a.y), t = few[o.hunt ? 0 : Math.min(few.length - 1, r.int(0, 2))]; if (!t || geese.length > 3) return false;
-      const mine = !!o.by || !!o.hunt, u = w.extra(mine ? GOOSE : place.bird, '#ff7f1f'), dir = r.chance(0.5) ? 1 : -1; u.scale = o.by ? 1.15 : 0.95; u.mood = 'flail'; u.face = dir;
+      const mine = !!o.by || !!o.hunt, u = w.extra(mine ? GOOSE : place.bird, '#ff7f1f'), dir = r.chance(0.5) ? 1 : -1; u.scale = o.by ? 1.15 : 0.95; u.mood = 'flail'; u.face = dir; foes.add(u);
       const q: Goose = { u, x: -dir * (halfW() - 1.4), y: Math.max(levelY(Math.max(1, t.lv)) + 0.15, goo + STEP * 0.7), dir, wait: mine ? 1.7 : 1.25, hit: false, by: o.by, hunt: o.hunt }; u.place(q.x - dir * 4, q.y, 1.5); geese.push(q);
       if (o.by) { q.rider = rider(g, o.by, 0.6); w.tag(q.rider, `Goose, by ${o.by.name}`, { c: o.by.c, secs: 5, size: 1.45 }); g.fx(o.by, { m: 'YOUR GOOSE!', sub: 'Look at the TV', v: [60, 40, 60], ms: 1400 }); if (!trapSaid) { trapSaid = true; talk('climb.trap', o.by, 1); } } else w.tag(u, o.label ?? place.cry, { c: '#e5342b', secs: o.label ? 2.6 : 1.4, size: 1.1 });
       if (mine || v !== 3) for (const k of [0, 0.5]) g.play('horn', { rate: (v === 1 && !mine ? 0.8 : v === 2 && !mine ? 2.1 : 1.5) + k * 0.4, vol: 0.7, delay: k, pan: -dir * 0.8 }); else g.play('ding'); return true;
@@ -382,7 +397,7 @@ const climb: Round = {
         u.y = q.y + Math.sin(g.now * 9) * 0.18; u.z = 1.5; u.vx = q.wait > 0 ? 0 : q.dir * 13; u.spin = q.wait > 0 ? Math.sin(g.now * 30) * 0.06 : -q.dir * 0.12; if (r.chance(dt * 7)) w.bits.burst(v === 3 && !q.by && !q.hunt ? 'spark' : 'feather', u.x, u.y + 1, 1.5, 1, { colours: ['#ffffff'], speed: 1.5, up: 1 });
         if (q.rider) { const m = q.rider; m.visible = true; m.x = u.x - q.dir * 0.25; m.y = u.y + u.tall * 0.62; m.z = 1.42; m.face = q.dir; m.vx = u.vx; m.spin = u.spin; }
         if (q.wait <= 0) for (const f of fs) if ((f.st === 'run' || f.st === 'air') && f !== hushFor && Math.abs(f.x - q.x) < 0.9 && f.y - q.y < 0.85 && f.y - q.y > -1.5 && knock(f, { vx: q.dir * r.range(3, 6), vy: 9, drop: r.int(0, 2), by: q.by && of.get(q.by), how: q.by ? 3.1 : 2.6, why: q.by ? (q.by === f.p ? 'Attacked by their own goose' : `Lost to a goose sent by ${q.by.name}`) : q.hunt ? 'The derby goose never forgets' : `Lost an argument with a ${place.insult}`, word: q.by || q.hunt ? 'HONK!' : place.cry.toUpperCase(), sub: q.by ? `${q.by.name} sent that goose` : `That was a ${q.hunt ? 'goose' : place.insult}` })) { g.play('gasp', { vol: 0.5 }); w.bits.burst('feather', f.x, f.y + 1, 1.7, 8, { colours: ['#ffffff', '#f4f0e6'], speed: 4 }); if (q.by && q.by !== f.p) { g.play('laugh', { vol: 0.5 }); g.bonus(q.by, 40, `Your goose got ${f.p.name}`); love(f, q.by); } q.hit = true; }
-        if (Math.abs(q.x) > halfW() + 5) { if (q.rider) w.removePuppet(q.rider); w.removePuppet(u); geese.splice(geese.indexOf(q), 1); }
+        if (Math.abs(q.x) > halfW() + 5) { for (const o of q.rider ? [q.rider, u] : [u]) if (q.hit) { o.visible = false; w.untag(o); } else w.removePuppet(o); /* one that hit somebody may be wanted for the replay */ geese.splice(geese.indexOf(q), 1); }
       }
       // ---- jellies with a name on them: walk in and you are thrown out
       for (const q of lumps) {
@@ -390,7 +405,7 @@ const climb: Round = {
         for (const f of fs) if (f.st === 'run' && f.on === q.on && Math.abs(f.x - q.x) < 1.15 && clock - (q.last.get(f) ?? -9) > 5) { const away = f.x < q.x ? -1 : 1; if (knock(f, { vx: away * r.range(5, 8), vy: 15, drop: 1, by, how: 3.1, why: q.by === f.p ? 'Bounced off their own jelly' : `Bounced off a jelly from ${q.by.name}`, word: 'BOING!', sub: q.by === f.p ? 'That was your jelly' : `${q.by.name} left that there` })) { q.last.set(f, clock); q.bump = -0.55; q.rider.punch(0.6); g.play('boing', { rate: 0.7, pan: q.x / 14 }); w.bits.burst('drop', q.x, q.on.y + 1, 1.6, 8, { colours: ['#d31b8f', '#f56fae'], speed: 4, up: 6 }); if (by && by !== f) { love(f, q.by); g.bonus(q.by, 40, `Your jelly got ${f.p.name}`); if (!trapSaid) { trapSaid = true; talk('climb.trap', q.by, 2); } } } }
       }
       // ---- the balloon and its cargo
-      const roof = camMid + camH / 2, item = cargo[load]!, u0 = item.u; { const aim = piano.st === 'aim', hx = -Math.min(halfW() - 2.4, 15.2), hy = camMid - camH * 0.05; piano.bx = damp(piano.bx, aim ? piano.x : hx, aim ? 2.6 : 1.3, dt); piano.by = damp(piano.by, aim ? roof - 1.5 : hy, aim ? 3 : 2, dt); const s = Math.sin(g.now * 1.1); bal.position.set(piano.bx, piano.by + s * 0.25, aim ? 3 : damp(bal.position.z, 1, 1.5, dt)); bal.rotation.z = Math.sin(g.now * 0.9) * 0.03; judgesU.forEach((u, i) => { u.x = piano.bx + (i ? 0.72 : -0.68); u.y = bal.position.y + 0.28; u.z = bal.position.z - 0.15; u.face = piano.bx < 0 ? 1 : -1; u.mood = champ ? 'cheer' : piano.st === 'fall' || piano.st === 'aim' ? 'flail' : 'idle'; }); }
+      const roof = camMid + camH / 2, item = cargo[load]!, u0 = item.u; { const aim = piano.st === 'aim', hx = -Math.min(halfW() - 2.4, 15.2), hy = camMid - camH * 0.05; piano.bx = damp(piano.bx, aim ? piano.x : hx, aim ? 2.6 : 1.3, dt); piano.by = damp(piano.by, aim ? roof - 1.5 : hy, aim ? 3 : 2, dt); const s = Math.sin(g.now * 1.1); bal.position.set(piano.bx, piano.by + s * 0.25, aim ? 3 : damp(bal.position.z, -1.8, 5, dt)); bal.rotation.z = Math.sin(g.now * 0.9) * 0.03; judgesU.forEach((u, i) => { u.x = piano.bx + (i ? 0.72 : -0.68); u.y = bal.position.y + 0.28; u.z = bal.position.z - 0.15; u.face = piano.bx < 0 ? 1 : -1; u.mood = champ ? 'cheer' : piano.st === 'fall' || piano.st === 'aim' ? 'flail' : 'idle'; }); }
       const hung = piano.st === 'hang' || piano.st === 'aim'; string.visible = hung; if (hung) { u0.visible = true; u0.x = piano.bx + Math.sin(g.now * 1.7) * 0.14; u0.y = bal.position.y - 4.5; u0.z = bal.position.z; u0.spin = Math.sin(g.now * 1.7) * 0.07; u0.mood = piano.st === 'aim' ? 'flail' : 'float'; u0.vy = 0; }
       if (live && !champ && piano.st === 'hang' && (!dropped || clock - piano.last > 8) && ((phase === 'climb' && dropped < 2 + Math.min(2, pianosBy.length) && (leadLv >= [6, 12, 15, 18][dropped]! || clock > [13, 23, 31, 36][dropped]!)) || (phase === 'gather' && pianosBy.length && clock - phaseAt > 0.6))) dropPiano();
       if (piano.st === 'aim') { piano.t -= dt; if (r.chance(dt * 9)) g.play('creak', { vol: 0.25 }); if (piano.t <= 0 && !champ) { piano.st = 'fall'; piano.y = u0.y; piano.vy = 0; piano.last = clock; g.play('crack'); g.play('whistle', { rate: 0.7 }); g.play('gasp'); talk('climb.drop', undefined, 3.5); } }
@@ -413,7 +428,9 @@ const climb: Round = {
       // ---- camera
       if (live && !champ) {
         const q = hushFor as Climber | null;
-        if (phase === 'climb') { const hi = lead + STEP * 2.25, lo = goo - 1.5, need = clamp(hi - lo, VIEW * 0.88, VIEW * 1.22); camH = damp(camH, need, 1.6, dt); camMid = damp(camMid, Math.max(hi - camH / 2, lo + camH / 2), 4, dt); w.chase(shotAt(camMid, camH), 5); }
+        if (phase === 'climb') { // whoever is thrown up higher than the leader belongs in the picture too, so look at where every jump will end
+          let hi = lead + STEP * 2.25; for (const f of fs) if (f.st !== 'swim' && f.st !== 'under' && !f.ride?.hide) hi = Math.max(hi, f.y + (!f.on && f.st !== 'ride' && f.vy > 0 ? (f.vy * f.vy) / (2 * G) : 0) + 2.3 * SC + 0.7);
+          const lo = goo - 1.5, need = clamp(hi - lo, VIEW * 0.88, VIEW * 1.32); camH = damp(camH, need, 1.6, dt); camMid = damp(camMid, Math.max(hi - camH / 2, lo + camH / 2), 4, dt); w.chase(shotAt(camMid, camH), 5); }
         else { const lo = levelY(LAST) - 3.6, hi = th.y0 + 5.6; camH = damp(camH, hi - lo, 2.2, dt); camMid = damp(camMid, (hi + lo) / 2, 2.2, dt); if (q) w.chase(shotAt(lerp(q.y, th.y, 0.45) + 1.5, 9.2, lerp(q.x, th.x, 0.5)), 4.5); else w.chase(shotAt(camMid, camH), 4); }
         camX = damp(camX, 0, 3, dt);
       }
@@ -455,7 +472,7 @@ const climb: Round = {
     g.play('whoosh', { rate: 0.6 }); w.look(shotAt(camMid, camH), 2); await g.wait(1.7);
     if (n <= 12) w.tagAll(g.players); else fs.forEach((f, i) => g.later((i % 3) * 0.75, () => w.tag(f.u, f.p.name, { c: f.p.c, secs: 1.3, size: 0.85 })));
     g.hud.prompt('Tap to jump!', 'Get to the throne before the custard gets you', false); await g.wait(n > 12 ? 1.2 : 0.4);
-    await g.countdown('CLIMB!'); live = true; w.chase(shotAt(camMid, camH), 5); g.ups({ sub: 'Land on the ledge above', note: 'Go go go!' }); g.play('bubble'); g.later(2.2, () => { if (phase === 'climb') g.hud.prompt(null); }); g.later(2.6, () => talk('climb.up'));
+    await g.countdown('CLIMB!'); live = true; w.chase(shotAt(camMid, camH), 5); g.ups({ sub: 'Land on the ledge above', note: 'Go go go!' }); g.play('bubble'); g.later(1.1, () => { if (phase === 'climb') g.hud.prompt(null); }); g.later(2.6, () => talk('climb.up'));
     let tagged = 0;
     await g.loop(() => {
       g.sound.hurry(1 + clamp(leadLv / LAST) * 0.12);
@@ -489,7 +506,7 @@ const climb: Round = {
     }
     const c = champ as unknown as Climber, up = alive().filter(f => f !== c);
     await g.wait(1.1); lastSay = -9; talk('climb.win', c.p, 0); g.hud.prompt(null);
-    g.up(c.p, { label: 'HOORAY!', sub: 'You are on the throne', note: 'Champion of all this furniture' }); for (const f of fs) if (f !== c) g.up(f.p, { label: 'JUMP!', note: 'So close!', sub: 'Jump for joy anyway' });
+    g.up(c.p, { label: 'HOORAY!', sub: 'You are on the throne', note: 'Champion of all this furniture' }); for (const f of fs) if (f !== c) g.up(f.p, f.st === 'swim' ? { note: 'So close!', sub: 'A salute for the winner' } : { label: 'JUMP!', note: 'So close!', sub: 'Jump for joy anyway' });
     for (let i = 0; i < 3; i++) g.later(0.4 + i * 0.7, () => { w.bits.confetti(r.range(-5, 5), th.y + 8, 2, 16, 110); g.play('pop'); c.u.punch(0.35); });
     g.later(0.7, () => { for (const f of up) if (f.st === 'run') { f.st = 'throne'; f.u.mood = 'cheer'; } });
     await g.wait(0.8); await epilogue(g, c);

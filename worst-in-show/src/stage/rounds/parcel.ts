@@ -142,7 +142,7 @@ const parcel: Round = {
       const c = document.createElement('canvas'), q = c.getContext('2d')!, F = `800 64px ${FONT.hand}`; q.font = F; const W = Math.ceil(q.measureText(text).width) + 60, a = W / 100; c.width = W; c.height = 100;
       q.font = F; q.fillStyle = '#fffdf6'; q.strokeStyle = colour; q.lineWidth = 9; q.beginPath(); q.roundRect(6, 6, W - 12, 88, 28); q.fill(); q.stroke(); q.fillStyle = TINT.ink; q.textBaseline = 'middle'; q.fillText(text, 30, 53);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false })); s.renderOrder = 45; s.scale.setScalar(0.001); w.set.add(s);
-      const h = H * 0.078, lim = Math.max(0, half * 0.8 - (h * a) / 2), row = shouts++ % (crowd ? 3 : 2); s.position.set(clamp(x, -lim, lim), H * (0.82 - row * 0.085), 1);
+      const h = H * 0.078, lim = Math.max(0, half * 0.8 - (h * a) / 2), row = shouts++ % (crowd ? 3 : 2); if (finale) { const o = huge.at ?? huge.dest; s.position.set(o.x > 0 ? -lim : lim, lerp(shot.ly, o.y + 2, n <= 4 ? 0 : 0.28) + H * 0.35, 1); } else s.position.set(clamp(x, -lim, lim), H * (0.82 - row * 0.085), 1); // never on top of the last parcel
       g.during((_, t2) => { const k = Math.min(1, t2 * 6), o = clamp((1.9 - t2) * 6), z = h * k * (1 + Math.sin(k * Math.PI) * 0.35) * o; s.scale.set(Math.max(0.001, z * a), Math.max(0.001, z), 1); if (t2 > 1.95) { s.removeFromParent(); t.dispose(); return true; } });
     };
     // ------------------------------------------------------------ parcels
@@ -202,13 +202,13 @@ const parcel: Round = {
       const pool = (l.length ? l : guys.filter(o => o !== q)).map(o => ({ o, v: busy(o) + o.gets * 0.45 + g.rng.next() * 2.2 - (o === q.boxes[0]?.by ? 1 : 0) - (o === leader ? 0.6 : 0) + (isHouse(o.p) ? 1.2 : 0) })).sort((a, b) => a.v - b.v).slice(0, 4).map(e => e.o);
       q.to = g.rng.shuffle(pool);
     };
-    let holes = 0; const dig = (q: Guy) => { // a hole in the roof, in the shape of enthusiasm
+    const beams: THREE.Mesh[] = []; let holes = 0; const dig = (q: Guy) => { // a hole in the roof, in the shape of enthusiasm
       const lx = q.u.x, lz = (q.u.z - roofZ0) / Math.cos(TILT);
       if (q.hole) { q.hole.scale.multiplyScalar(1.18); } else {
         const h = new THREE.Group(), jag = (r: number, k: number) => { const s = new THREE.Shape(); for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2, e = r * (i % 2 ? 0.76 + k * 0.1 : 1.05 + 0.18 * Math.sin(i * 2.7 + q.p.slot)); s.lineTo(Math.cos(a) * e, Math.sin(a) * e * 1.05); } return new THREE.ShapeGeometry(s); };
         for (const [r, c, d] of [[1.12, '#f3d3a0', 0], [0.92, '#6b4022', 0.02], [0.82, '#b9ecfb', 0.04]] as const) { const m = new THREE.Mesh(jag(r, d), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })); m.position.z = d; h.add(m); }
         h.rotation.x = Math.PI / 2; h.position.set(lx, -0.42, lz); roof.add(h); q.hole = h;
-        if (holes++ > 7) { /* enough daylight */ } else { const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.25, 9, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#fff6c8', transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false })); const y = roofAt(q.u.z); beam.position.set(lx, y - 4.8, q.u.z - 0.4); w.set.add(beam); if (crowd) (beam.material as THREE.MeshBasicMaterial).opacity = 0.07; }
+        if (holes++ > 7 || finaleBang) { /* enough daylight */ } else { const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.25, 9, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#fff6c8', transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false })); const y = roofAt(q.u.z); beam.position.set(lx, y - 4.8, q.u.z - 0.4); w.set.add(beam); beams.push(beam); if (crowd) (beam.material as THREE.MeshBasicMaterial).opacity = 0.07; }
       }
       w.bits.burst('paper', lx, roofAt(q.u.z) - 0.6, q.u.z, crowd ? 8 : 18, { colours: ['#d49b63', '#8a5733', '#f3d3a0'], speed: 5, up: 1, size: 0.42, gravity: 11, floor: q.y }); g.play('crack', { vol: 0.8 }); w.shake(crowd ? 0.12 : 0.25);
     };
@@ -350,7 +350,7 @@ const parcel: Round = {
     g.hud.prompt('Keep it for money. Pass it before it blows!', undefined, true); g.play('go', { vol: 0.6 }); await g.wait(1.1);
     open = true; const until = g.now + 33; g.hud.timer(until);
     for (let i = 0; i < K; i++) { deliver(1, size0, g.rng.range(5, 8) * (ALL ? g.rng.range(0.9, 1.7) : 1)); await g.wait(clamp(2.4 / K, 0.07, 0.8)); }
-    g.later(5, () => g.hud.prompt(null));
+    g.later(2, () => g.hud.prompt(null)); // it hangs exactly where the parcels fly
     const keep = () => { while (boxes.length + pending < K && open) { pending++; g.later(g.rng.range(0.5, 1.1), () => { pending--; if (open) deliver(stage && g.rng.chance(0.6) ? 2 : 1); }); } };
     await g.loop(() => { keep(); return g.now > until - 16.5; });
     // halfway: the good post arrives, one parcel more than there was before
@@ -369,7 +369,10 @@ const parcel: Round = {
     let quiet = false; await g.loop((_, t) => {
       const q = huge.at ?? huge.dest, k = 0.28, near = huge.state === 'doomed', tall = q.u.tall + boxSize(huge) * (SONG ? 1.6 : 1.25) + 0.9, back = q.z + (tall * 1.12) / (2 * Math.tan((15 * Math.PI) / 180));
       if (near) w.chase({ x: q.x * 0.94, y: q.y + tall * 0.55, z: back, lx: q.x, ly: q.y + tall * 0.47, lz: q.z }, 6); // so close that there is nothing else in the world
-      else w.chase({ x: q.x * k, y: shot.y, z: shot.z * (n <= 4 ? 1.04 : 0.93), lx: q.x * k, ly: lerp(shot.ly, q.y + 2, n <= 4 ? 0 : k), lz: 0 }, 2.2);
+      else { // whoever has it, the parcel and the name on top of it are always inside the picture
+        let high = 2.2, z = shot.z * (n <= 4 ? 1.04 : 0.93), ly = lerp(shot.ly, q.y + 2, n <= 4 ? 0 : k); const up = () => Math.max(q.y, q.u.y) + tall - ly - (z - q.z) * Math.tan((14.4 * Math.PI) / 180); if (up() > 0) { z = shot.z * 1.05; ly += Math.max(0, up()); high = 4.5; }
+        w.chase({ x: q.x * k, y: shot.y, z, lx: q.x * k, ly, lz: 0 }, high);
+      }
       if (near !== quiet) { quiet = near; if (near) { DOTTY.mood = 'brace'; g.play('ding', { vol: 0.9 }); g.play('creak', { vol: 0.5, delay: 0.55 }); } else g.sound.dip(1, 0.05); } if (t > 14 && huge.state === 'hold') huge.fuse = Math.min(huge.fuse, huge.age); return !!victim;
     });
     // ---- everybody, and the roof
@@ -378,6 +381,7 @@ const parcel: Round = {
     for (const q of guys) if (q !== v) { q.soot = 1; q.u.flashColour.set(SOOT); q.u.punch(-0.6); q.u.jolt(q.x > v.x ? 0.6 : -0.6); }
     for (const u of [REG, DOTTY]) { u.flashColour.set(SOOT); u.flash = 0.9; u.punch(-0.5); u.mood = 'freeze'; }
     w.bits.burst('puff', v.u.x, v.y + 2, 1.5, 26, { colours: ['#3a3440', '#5a5262', '#8b8292'], speed: 15, size: 1.3, life: 0.9 });
+    for (const b of beams) b.visible = false; // no roof, no holes, no light coming through them
     let rv = 15, ra = 0; g.during((dt, t) => { const k = dt * w.slow; rv -= 5 * k; ra += k; roof.position.y += rv * k; roof.position.z -= 7 * k; roof.rotation.z = Math.sin(ra * 1.3) * 0.5; roof.rotation.x = -TILT - ra * 0.5; if (t > 3.4) { roof.visible = false; return true; } });
     g.later(0.5, () => { w.slow = 1; w.light('day', { sky: SKY, spread: Math.max(11, half + 3) }); });
     // nobody moves. nobody speaks. something small comes down and lands on somebody important.
@@ -400,7 +404,7 @@ const parcel: Round = {
     w.tag(champ.u, `${champ.p.name}: ${plural(champ.pocket, 'coin')}`, { c: champ.p.c, size: 1.4 }); await g.wait(1.9);
     const worst = sad.includes(v) ? v : sad.sort((a, b) => b.booms * 150 + b.lost - (a.booms * 150 + a.lost))[0], times = ['', 'once', 'twice', 'three times', 'four times', 'five times'];
     // the replay shows the parcel by itself, but not the bang, so that goes off again the moment the parcel is gone
-    if (worst?.last) { const o = worst.last.o, colours = ['#3a3440', '#8b8292']; let there = false, gone = false, clean = false; w.every(() => { if (!w.replaying) return; if (!clean) { clean = true; w.untag(champ.u); for (const q of guys) q.u.flash = 0; } if (gone) return; const u = worst.u; if ((there && !o.visible) || (u.y > worst.y + 0.25 && u.vy > 1)) { gone = true; for (const q of guys) if (q === worst || worst === v) { q.u.flashColour.set(SOOT); q.u.flash = 0.9; } const y = u.y + u.tall; w.bits.burst('bang', u.x, y, u.z + 0.6, 1, { colours: [GOLD], size: 6, speed: 0, up: 0, life: 0.5, gravity: 0 }); w.bits.burst('bang', u.x, y, u.z + 0.7, 2, { colours: ['#ff7f1f'], size: 4, speed: 1, up: 0, life: 0.6, gravity: 0 }); w.bits.burst('puff', u.x, y, u.z + 0.5, 14, { colours, speed: 5, size: 1, life: 1 }); g.play('bang'); } there = o.visible; }); }
+    if (worst?.last) { const o = worst.last.o, colours = ['#3a3440', '#8b8292']; let there = false, gone = false, clean = false; w.every(() => { if (!w.replaying) return; if (!clean) { clean = true; w.untag(champ.u); for (const q of guys) q.u.flash = 0; REG.flash = DOTTY.flash = 0; } if (gone) return; const u = worst.u; if ((there && !o.visible) || (u.y > worst.y + 0.25 && u.vy > 1)) { gone = true; for (const q of guys) if (q === worst || worst === v) { q.u.flashColour.set(SOOT); q.u.flash = 0.9; } const y = u.y + u.tall; w.bits.burst('bang', u.x, y, u.z + 0.6, 1, { colours: [GOLD], size: 6, speed: 0, up: 0, life: 0.5, gravity: 0 }); w.bits.burst('bang', u.x, y, u.z + 0.7, 2, { colours: ['#ff7f1f'], size: 4, speed: 1, up: 0, life: 0.6, gravity: 0 }); w.bits.burst('puff', u.x, y, u.z + 0.5, 14, { colours, speed: 5, size: 1, life: 1 }); g.play('bang'); } there = o.visible; }); }
     const why = (l: string[]) => g.rng.pick(l), c = champ.pocket, few = worst?.lost ? `${plural(worst.lost, 'coin')} lighter` : 'nothing to lose';
     g.finish({
       order: list, marks: { of: new Map(guys.map(q => [q.p, q.pocket])), say: x => plural(Math.round(x), 'coin') },

@@ -99,7 +99,7 @@ async function race(g: Game) {
   const bar = h('div.card', { style: `position:absolute;left:${px(40)};top:${px(30)};width:${px(MW + 60)};height:${px(104)};opacity:.96` });
   const seg = (a: number, b: number, c: string) => bar.append(h('i', { style: `position:absolute;left:${px(30 + (a / C.end) * MW)};width:${px(((b - a) / C.end) * MW)};top:${px(66)};height:${px(20)};background:${c};border-radius:${px(9)}` }));
   seg(0, C.end, '#e6cfa3'); seg(C.mud[0], C.mud[1], '#8b5a34'); seg(C.shop[0], C.shop[1], '#f3a5b5'); seg(C.pond[0], C.pond[1], '#5cb8d6'); seg(C.end - 1.4, C.end, '#d8392f');
-  const pin = (key: object, d: Parameters<typeof pic>[0], c: string, size: number, zi: number) => { const cv = pic(d, 110); cv.style.cssText = `max-width:100%;max-height:100%;filter:drop-shadow(0 0 ${px(3)} ${c}) drop-shadow(0 0 ${px(2)} ${c})`; const e = h('div', { style: `position:absolute;left:0;bottom:${px(24)};width:${px(size)};height:${px(size)};margin-left:${px(30 - size / 2)};display:grid;place-items:end center;z-index:${zi}` }, cv); pins.set(key, e); bar.append(e); return e; };
+  const pin = (key: object, d: Parameters<typeof pic>[0], c: string, size: number, zi: number) => { const cv = pic(d, 110); cv.style.cssText = `max-width:100%;max-height:100%;filter:drop-shadow(0 0 ${px(3)} ${c}) drop-shadow(0 0 ${px(2)} ${c})`; const e = h('div', { style: `position:absolute;left:0;bottom:${px(24)};width:${px(size)};height:${px(size)};margin-left:${px(30 - size / 2)};display:grid;grid-template:100%/100%;place-items:end center;z-index:${zi}` }, cv); pins.set(key, e); bar.append(e); return e; };
   for (const r of rs) pin(r, r.p.look ?? r.p.d, r.p.c, isHouse(r.p) ? icon * 0.75 : icon, 2); pin('snail' as unknown as object, SNAIL, '#37a93c', 60, 1); const gpin = pin('goose' as unknown as object, GOOSE, '#ff8a1f', 88, 60); gpin.style.display = 'none';
   g.hud.layer.append(bar);
   let pinT = 0; const pinTo = (e: HTMLElement, x: number) => { e.style.transform = `translateX(${px(clamp(x / F, -0.01, 1.012) * MW)})`; };
@@ -149,7 +149,7 @@ async function race(g: Game) {
   const tied = (dt: number) => {
     if (ed !== 'legs') return; let i = 0;
     for (const t of new Set(rs.map(r => r.team))) {
-      const l = t.filter(r => !r.done && !r.fly); if (l.length > 1) { const off = (r: Runner) => (t.indexOf(r) - (t.length - 1) / 2) * 0.5 * sc, m = l.reduce((a, r) => a + r.x - off(r), 0) / l.length; for (const r of l) { r.x = damp(r.x, m + off(r), 12, dt); r.u.x = r.x; if (r.out > 0 && r.v < 0.5 && l.some(q => q.out <= 0 && q.v > 2) && g.rng.chance(dt * 7) && seen(r)) w.bits.burst('puff', r.x, 0.15, r.z + 0.3, 1, { colours: ['#efd7a6'], speed: 1, up: 1, size: 0.3, life: 0.5 }); } }
+      const l = t.filter(r => !r.done && !r.fly); if (l.length > 1) { const off = (r: Runner) => (t.indexOf(r) - (t.length - 1) / 2) * 0.8 * sc, m = l.reduce((a, r) => a + r.x - off(r), 0) / l.length; for (const r of l) { r.x = damp(r.x, m + off(r), 12, dt); r.u.x = r.x; if (r.out > 0 && r.v < 0.5 && l.some(q => q.out <= 0 && q.v > 2) && g.rng.chance(dt * 7) && seen(r)) w.bits.burst('puff', r.x, 0.15, r.z + 0.3, 1, { colours: ['#efd7a6'], speed: 1, up: 1, size: 0.3, life: 0.5 }); } }
       for (let k = 1; k < t.length; k++) { const a = t[k - 1]!.u, b = t[k]!.u, m = S.ties[i++]; if (!m) continue; const dx = b.x - a.x, dz = b.z - a.z; m.visible = !t[k]!.done; m.position.set((a.x + b.x) / 2, Math.max(0.3, (t[k - 1]!.y + t[k]!.y) / 2 + 0.3), (a.z + b.z) / 2 + 0.12); m.rotation.y = -Math.atan2(dz, dx); m.scale.x = Math.max(0.4, Math.hypot(dx, dz)); }
     }
   };
@@ -288,14 +288,14 @@ async function race(g: Game) {
     }
     // nobody gets there in time? then the line is brought to them
     if (T > 25 && !closing) { const need = (F - nose(a)) / Math.max(1, 38 - T), short = need - 4.3; if (short > 0.2) { F -= Math.min(short, 16) * dt; S.line.position.x = F; S.reg.x = F + 5; S.dot.x = F + 7.6; S.reg.mood = S.dot.mood = 'run'; S.reg.vx = S.dot.vx = -6; if (!carried && T > 26.5) { carried = true; headline('They are bringing the line to them', '#d8392f', 3.4); g.play('whistle'); } } else if (carried) { S.reg.mood = S.dot.mood = 'idle'; S.reg.vx = S.dot.vx = 0; } }
-    if (closing) { closeT += dt; w.slow = damp(w.slow, a.v < 2.6 || closeT > 4.2 ? 0.75 : 0.22, 4, dt); thump -= dt; if (thump <= 0) { thump = 0.42; g.play('drum', { vol: 0.55, rate: 0.6 }); g.fx(g.players, { v: [14] }); } w.chase({ x: F - 0.4, y: 2.1, z: a.z + 11.5 * sc ** 0.6, lx: F - 1.7 * sc, ly: 1.75 * sc ** 0.6, lz: a.z, fov: 27 }, 3); }
+    if (closing) { closeT += dt; w.slow = damp(w.slow, a.v < 2.6 || closeT > 4.2 ? 0.75 : 0.22, 4, dt); thump -= dt; if (thump <= 0) { thump = 0.42; g.play('drum', { vol: 0.55, rate: 0.6 }); g.fx(g.players, { v: [14] }); } w.chase({ x: F - 0.4, y: 2.1, z: a.z + 11.5 * sc ** 0.6, lx: F - 1.7 * sc, ly: 1.75 * sc ** 0.6, lz: a.z, fov: 27 }, 3); if (!tagAlways) for (const r of l.slice(0, 2)) name(r, 0.6, 0.9); }
     else if (F - nose(a) < clamp(a.v * 0.85, 2.2, 6)) { closing = true; back = 0; if (view === 1) w.look(shot(nose(a) - 4), 0); g.sound.dip(0.1, 0.2); g.play('roll', { vol: 0.9 }); if (fog) fog.want = 0.35; }
     else camera(dt);
     return false;
   });
 
   // ------------------------------------------------------------ the photograph
-  going = false; w.slow = 0.0005; g.ups({ lock: true, label: 'Say cheese!', sub: 'The judges are measuring' });
+  going = false; w.slow = 0.0005; g.ups({ lock: true, label: 'Say cheese!', sub: 'They are measuring' });
   // what everybody managed on their own two feet, before the judges start tidying up
   const speed = new Map(rs.map(r => [r.p, Math.max(0, ((Math.min(r.x, F) - r.flown) * 0.42 * 3.6) / Math.max(5, T))])); for (const r of rs) { r.p.held = false; r.held = false; }
   const first = rs.filter(r => r.done).sort((a, b) => a.done - b.done)[0]!; first.place = 0;
@@ -326,7 +326,7 @@ async function race(g: Game) {
   g.play('stretch', { vol: 0.5, rate: 0.7 }); await g.loop((_, t) => { const k = clamp(t / 1.35); ruler.style.left = `${lerp(100, lineAt * 100, 1 - (1 - k) ** 2)}%`; return k >= 1; }); g.play('tock');
   await g.wait(0.55);
   // and out of the photograph, in full colour
-  const stars3 = winners.slice(0, 3), heroes = stars3.map((r, i) => { const cv = pic(r.p.look ?? r.p.d, 520); cv.style.cssText = 'width:100%;height:100%;object-fit:contain;display:block'; const S1 = stars3.length > 1 ? 400 : 560; return h('div', { style: `position:absolute;left:${px(960 - S1 / 2 + (i - (stars3.length - 1) / 2) * S1 * 0.95)};top:${px(650 - S1)};width:${px(S1)};height:${px(S1)};display:grid;place-items:center;z-index:4;transform:scale(0);filter:drop-shadow(0 0 ${px(7)} #fffdf6) drop-shadow(0 0 ${px(7)} #fffdf6) drop-shadow(0 ${px(14)} ${px(16)} rgba(0,0,0,.45))` }, cv); });
+  const stars3 = winners.slice(0, 3), heroes = stars3.map((r, i) => { const cv = pic(r.p.look ?? r.p.d, 520); cv.style.cssText = 'width:100%;height:100%;object-fit:contain;display:block'; const S1 = stars3.length > 1 ? 400 : 560; return h('div', { style: `position:absolute;left:${px(960 - S1 / 2 + (i - (stars3.length - 1) / 2) * S1 * 0.95)};top:${px(650 - S1)};width:${px(S1)};height:${px(S1)};display:grid;grid-template:100%/100%;place-items:center;z-index:4;transform:scale(0);transform-origin:50% 90%;filter:drop-shadow(0 0 ${px(7)} #fffdf6) drop-shadow(0 0 ${px(7)} #fffdf6) drop-shadow(0 ${px(14)} ${px(16)} rgba(0,0,0,.45))` }, cv); });
   g.hud.layer.append(...heroes); cap.style.visibility = foot.style.visibility = 'visible'; g.sound.dip(1, 0.3); g.play('stamp'); g.play('win', { delay: 0.08 }); g.play('cheer', { delay: 0.15 }); w.shake(0.5);
   for (const r of winners) g.fx(r.p, { m: 'FIRST!', sub: `Your ${part} did that`, f: '#f5b52e', s: 'win', v: [60, 40, 160], ms: 1600 });
   const paid = (ok: (i: number) => boolean) => { const l = [...bets].filter(([, v]) => v >= 0 && ok(v)).map(([p]) => p); for (const p of l) g.bonus(p, 150, 'Your bet came in!'); return l; };
@@ -334,19 +334,19 @@ async function race(g: Game) {
   await g.loop((_, t) => { heroes.forEach((e, i) => { const k = clamp((t - i * 0.12) / 0.3), pop = k < 1 ? 1.25 * Math.sin((k * Math.PI) / 1.6) : 1; e.style.transform = `translateY(${px(-Math.abs(Math.sin(t * 7 + i)) * 34)}) scale(${pop}) rotate(${Math.sin(t * 7 + i) * 5}deg)`; }); return t > 1.75; });
 
   // ------------------------------------------------------------ and now, the snail
-  const rest = rs.filter(r => !winners.includes(r)).sort((a, b) => nose(b) - nose(a)), deep = Math.max(1, ...rest.map(r => F - nose(r)));
-  // nobody can see the street behind the photograph, so everybody left is brought close enough to matter
-  for (const r of rest) { r.done = 0; const q = F - nose(r); r.x = F - Math.max(0.4, deep < 11 ? q + (11 - deep) * (q / deep) ** 3 : q < 6 ? q : 6 + ((q - 6) * Math.min(deep - 6, 11)) / (deep - 6)) - r.nose; r.fly = null; r.lag = 0; r.v = Math.min(r.v, 3); r.air = 1; r.spin = 0; r.roll = 0; r.out = 0; }
+  const rest = rs.filter(r => !winners.includes(r)).sort((a, b) => nose(b) - nose(a)), kin = rest.filter(r => !isHouse(r.p)), deep = Math.max(1, ...(kin.length ? kin : rest).map(r => F - nose(r)));
+  // nobody can see the street behind the photograph, so everybody left is brought close enough to matter, and the last real person has far enough to go to find the button again
+  for (const r of rest) { r.done = 0; const far = F - nose(r), q = Math.min(far, deep), late = Math.min(far - q, 3); r.x = F - late - Math.max(0.4, deep < 11 ? q + (11 - deep) * (q / deep) ** 3 : q < 6 ? q : 6 + ((q - 6) * Math.min(deep - 6, 11)) / (deep - 6)) - r.nose; r.fly = null; r.lag = 0; r.v = Math.min(r.v, 3); r.air = 1; r.spin = 0; r.roll = 0; r.out = 0; }
   winners.forEach((r, i) => { r.place = i; }); S.snail.place(F - S.snail.w * 0.5 * S.snail.scale - clamp(Math.max(0, ...rest.map(r => F - nose(r))) * 0.32, 3, 6), 0, 5.2); S.goose.visible = false; back = 0;
   // the winner, large as life, with the paper still falling
   winners.forEach((r, i) => { r.x = F + 2.6 * sc + i * 1.7 * sc; r.z = 3.4 - (i % 2) * 0.6; r.y = 0; r.spin = r.roll = 0; r.u.place(r.x, 0, r.z); r.u.spin = 0; r.u.vx = 0; r.u.mood = 'cheer'; r.u.flash = 0; w.tag(r.u, r.p.name, { c: r.p.c, size: 1.3, secs: 3.4 }); }); for (const t of S.ties) t.visible = false;
   for (const r of rest) { r.u.place(r.x, 0, r.z); r.u.spin = 0; r.u.vx = 0; r.u.mood = 'idle'; }
   if (S.cheese) S.cheese.visible = false; dress(); w.slow = 1; const hx = first.x + ((winners.length - 1) * 1.7 * sc) / 2, hy = first.u.tall * 0.5; w.look({ x: hx - 1, y: hy + 1.2, z: 3.4 + 8.4 * sc ** 0.5 + winners.length, lx: hx, ly: hy + 0.55, lz: 3, fov: 27 }, 0); for (const e of [dark, card, flash, ...heroes]) e.remove();
+  if (lucky.length) g.hud.toast(`${lucky.length > 3 ? plural(lucky.length, 'person', 'people') : lucky.map(p => p.name).join(', ')} backed the winner. Plus 150!`, '#23994a', 2.1); // now, while there is room for it: later it would cover the snail
   g.hit({ x: hx, y: 0.3, z: 1.6, tall: 1 }, 3, first.p.c); w.bits.confetti(hx, 6.5, 3, 11, 190); g.play('fanfare', { vol: 0.8 }); await g.loop((_, t) => { dress(); return t > 1.5; });
   w.look(shot(F - 4.6, n > 12 ? 23 : 20), 0.7); going = true; home1 = true;
-  if (lucky.length) g.hud.toast(`${lucky.length > 3 ? plural(lucky.length, 'person', 'people') : lucky.map(p => p.name).join(', ')} backed the winner. Plus 150!`, '#23994a', 3.4);
   const home = (r: Runner) => { g.pad(r.p, { k: 'btn', mode: 'tap', label: 'GO SNAIL!', sub: `You came ${ordinal(r.place + 1)}. Cheer for the snail!`, tone: '#37a93c' }); };
-  for (const r of winners) home(r); g.ups({ lock: false, label: 'BEAT THE SNAIL!', sub: 'let go to breathe' }, rest.map(r => r.p)); w.tag(S.snail, 'The Snail', { c: '#37a93c' });
+  for (const r of winners) home(r); g.ups({ lock: false, label: 'RUN!', sub: 'Beat the snail!' }, rest.map(r => r.p)); w.tag(S.snail, 'The Snail', { c: '#37a93c' });
   g.hud.prompt('Do not lose to the snail!', undefined, true); bar.style.display = 'none'; g.sound.hurry(1.3); said = 0; say('derby.snail');
   const order: Runner[] = [...winners];  let slug = 0, tense = false; /** what sort of day the snail is having, in seconds */ const form = g.rng.range(-0.15, 0.2); for (const r of rest) name(r, 3);
   if (rest.length) await g.loop((dt, t) => {
@@ -363,6 +363,8 @@ async function race(g: Game) {
   });
   w.slow = 1; g.sound.dip(1, 0.3); g.hud.prompt(null);
   const lost = running().sort((a, b) => nose(b) - nose(a)); going = false;
+  // whoever came in at the last moment still has to stop running
+  if (lost.length) for (const r of order) { r.u.vx = 0; r.u.mood = 'cheer'; } else g.during(dt => { step(dt); dress(); });
   const goat = lost.filter(r => !isHouse(r.p)).pop() ?? lost[lost.length - 1];
   if (goat && slug) {
     // glory, one centimetre per second

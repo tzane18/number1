@@ -2,7 +2,7 @@ import { papercut, FRAMES, type Papercut } from '../shared/papercut';
 import type { Doodle } from '../shared/doodle';
 
 /** room above the square, so that a hop never bumps its head (style.css pulls the canvas up by the same share) */
-const SKY = 0.32;
+const SKY = 0.6;
 
 /** Your creature, alive in a small 2D canvas: wobbling card, rolling eyes, shoes in your colour. */
 export class Mini {
@@ -12,6 +12,8 @@ export class Mini {
   private raf = 0; private last = 0; private t = Math.random() * 9;
   private sq = 0; private sqv = 0; private y = 0; private vy = 0; private rot = 0;
   private pu: { x: number; y: number; vx: number; vy: number }[] = [];
+  /** how far the top of its head is above the square, in shares of the width. Negative while it stands */
+  over = -1;
   constructor(d: Doodle | null, private shoe: string, private size = 300) {
     this.el.width = size; this.el.height = Math.round(size * (1 + SKY));
     this.c = this.el.getContext('2d')!;
@@ -36,7 +38,7 @@ export class Mini {
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, S, S * (1 + SKY)); c.setTransform(1, 0, 0, 1, 0, S * SKY);
     if (!this.cut) { c.fillStyle = '#fffdf6'; c.strokeStyle = '#1d1a26'; c.lineWidth = 6; c.beginPath(); c.arc(S / 2, S * 0.5, S * 0.26, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#1d1a26'; c.font = `800 ${S * 0.3}px Shantell`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', S / 2, S * 0.52); return; }
     const k = this.cut, box = S * 0.7, h = k.aspect > 1 ? box / k.aspect : box, w = h * k.aspect;
-    const st = 1 + Math.sin(this.t * 3) * 0.02 + Math.max(-0.4, Math.min(0.4, this.sq)), base = S * 0.83 + this.y * (S / 300);
+    const st = 1 + Math.sin(this.t * 3) * 0.02 + Math.max(-0.4, Math.min(0.4, this.sq)), base = S * 0.83 + this.y * (S / 300); this.over = (h * st - base) / S;
     c.save();
     c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(S / 2, S * 0.955, w * 0.36 * (1 + this.y / 900), S * 0.022, 0, 0, 7); c.fill();
     c.translate(S / 2, base); c.rotate(this.rot + Math.sin(this.t * 1.7) * 0.02);

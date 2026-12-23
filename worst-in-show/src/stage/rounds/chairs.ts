@@ -45,7 +45,7 @@ const chairsRound: Round = {
     'chairs.loo': [{ w: 'R', t: 'The smallest room goes to {p}.' }, { w: 'R', t: 'Do wash your hands, {p}.' }, { w: 'D', t: 'Take your time in there!' }],
     'chairs.share': [{ w: 'R', t: 'One cheek each. It is allowed.' }, { w: 'D', t: 'Cosy! Nobody breathe out!' }, { w: 'D', t: 'Room for a little one!' }],
     'chairs.nobody': [{ w: 'R', t: 'I have seen quicker furniture.' }, { w: 'D', t: 'Is anybody going to sit down?' }, { w: 'R', t: 'Take all the time you need.' }],
-    'chairs.last': [{ w: 'R', t: 'One throne. No manners.' }, { w: 'R', t: 'My own chair. Do be careful with it.' }, { w: 'D', t: 'I cannot look. Tell me who sat.' }],
+    'chairs.last': [{ w: 'R', t: 'One throne. No manners.' }, { w: 'R', t: 'My own chair. Do be careful with it.' }, { w: 'D', t: 'My knees are shaking, and I am sitting down!' }],
     'chairs.odd': [{ w: 'R', t: 'Somebody has wound it the wrong way.' }, { w: 'D', t: 'I think I am going to be sick.' }, { w: 'R', t: 'My mother loved this record.' }, { w: 'D', t: 'Is the gramophone all right?' }],
   },
 
@@ -66,7 +66,7 @@ const chairsRound: Round = {
     const fs: Sitter[] = g.players.map((p, i) => ({ p, u: w.puppet(p), st: 'prance', a: (i / n) * Math.PI * 2, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sp: 0, arc: null, T: null, until: 0, armed: 0, at: null, side: 0, granted: false, bounced: false, early: 0, blown: 0, seats: 0, sum: 0, best: Infinity, slow: 0, out: 0, seat: -1, think: 0, pop: 0, quick: Infinity, shown: 0, dizzy: 0, alive: true, foe: '', was: 0, how: 0, then: [], sc: 1, plat: 1 }));
     const of = new Map(fs.map(f => [f.p, f])), living = () => fs.filter(f => f.alive), sittable = () => live;
     let live: Chair[] = [], sc = sc0, lane = lane0, dir = 1, omega = 0, wantOmega = 0, playing = false, stop = 0, open = false, spinUp = 0, plat = 1, wantPlat = 1, benched = 0, go = 0, shared = 0, honk = 0, stopped = 0, beatPop = 0, over = false;
-    let sign: { m: THREE.Mesh; t: number; T: number } | null = null, spokeEarly = 0, last = false, warp = 0, wantWarp = 0;
+    const peak = new THREE.Vector3(); let sign: { m: THREE.Mesh; t: number; T: number } | null = null, spokeEarly = 0, last = false, warp = 0, wantWarp = 0;
     // the lamps, for the evening when they go out with the music. Only the whites of the eyes are left
     const dark = g.edition === 'dark', sky = w.scene.children.find((o): o is THREE.HemisphereLight => (o as THREE.HemisphereLight).isHemisphereLight), sky0 = sky?.intensity ?? 1, sun0 = w.sun.intensity; let glow = 1, wantGlow = 1;
     const whites = dark ? w.crew.group.children.map(o => (o as THREE.Mesh).material as THREE.MeshStandardMaterial).find(m => m?.emissiveIntensity === 0.16) : undefined;
@@ -148,7 +148,8 @@ const chairsRound: Round = {
       S.horn.scale.set(1 + beatPop * 0.03 * Math.min(1, moving) + honk * 0.16, 1 + beatPop * 0.03 * Math.min(1, moving) + honk * 0.16, 1 + honk * 0.1); honk = damp(honk, 0, 5, dt); S.crank.rotation.x += moving * dt * 5; S.arm.rotation.y = 0.12 * Math.sin(t * 0.3) + (playing ? Math.sin(t * 23) * 0.006 : 0);
       for (const u of S.judges) u.mood = playing ? 'dance' : over ? 'cheer' : 'idle';
       plat = damp(plat, wantPlat, 6, dt); S.plat.scale.set(plat, 1, plat); S.plat.position.y = Y;
-      if (sign) { sign.t += dt; const k = clamp(sign.t * 9) * clamp((sign.T - sign.t) * 8), s = k * (1 + Math.sin(clamp(sign.t * 5) * Math.PI) * 0.18) * Math.max(1, S.R / 5.4); sign.m.scale.setScalar(Math.max(0.01, s)); sign.m.position.set(S.mouth.x, S.mouth.y - 1.15 * s, S.mouth.z + 0.4 + k * 1.2); sign.m.rotation.z = Math.sin(sign.t * 17) * 0.05; if (sign.t > sign.T) { sign.m.visible = false; sign = null; } }
+      if (sign) { sign.t += dt; const k = clamp(sign.t * 9) * clamp((sign.T - sign.t) * 8), s = k * (1 + Math.sin(clamp(sign.t * 5) * Math.PI) * 0.18) * Math.max(1, S.R / 5.4); sign.m.scale.setScalar(Math.max(0.01, s)); const z = S.mouth.z + 0.4 + k * 1.2, tall = Math.tan((w.cam.fov * Math.PI) / 360) * (w.cam.position.z - z); // it swings out beside the throne, and never leaves the top of the picture however close the camera is
+        sign.m.position.set(S.mouth.x - (last ? 0.54 * k * tall * w.cam.aspect : 0), S.mouth.y - 1.15 * s, z); peak.set(sign.m.position.x, S.mouth.y + 1.2 * s, z).project(w.cam); if (peak.y > 0.95) sign.m.position.y -= (peak.y - 0.95) * tall; sign.m.rotation.z = Math.sin(sign.t * 17) * 0.05; if (sign.t > sign.T) { sign.m.visible = false; sign = null; } }
       for (const q of [...chairs, throne]) {
         if (q.hop < 0) { q.hop = Math.min(0, q.hop + dt * 1.7); q.o.position.y = Y + (-q.hop) ** 2 * 13; if (q.hop === 0) { q.shake = 0.6; g.play('thud', { vol: q === throne ? 1 : 0.5, rate: q === throne ? 0.7 : 1 }); if (q === throne) { w.shake(0.3); w.bits.burst('puff', q.x, 0.4, q.z + 0.6, 14, { speed: 5 }); } } }
         else if (q.hop > 0) { q.hop = Math.min(1, q.hop + dt * (q.away ? 1.1 : 2.2)); const k = q.hop; q.x = lerp(q.x, q.tx, k * (q.away ? 0.12 : 0.3)); q.z = lerp(q.z, q.tz, k * (q.away ? 0.12 : 0.3)); q.o.position.y = Y + Math.sin(k * Math.PI) * (q.away ? 6 : 1.1); q.o.rotation.z = q.away ? k * 5 : 0; if (k >= 1) { q.hop = 0; q.x = q.tx; q.z = q.tz; q.o.position.y = Y; q.o.rotation.z = 0; if (q.away) q.o.visible = false; else q.shake = 0.3; } }
@@ -177,8 +178,8 @@ const chairsRound: Round = {
           const fl = floorOf(f), r = Math.hypot(f.x, f.z), low = f.y <= fl + 0.02; f.x += f.vx * dt; f.z += f.vz * dt; f.vy -= 23 * dt; f.y += f.vy * dt;
           if (f.y < fl) { f.y = fl; if (f.vy < -4) { g.play('thud', { vol: 0.4, pan: f.x / 9 }); w.bits.burst('puff', f.x, 0.2, f.z, 4); u.punch(-0.25); } f.vy = f.vy < -3 ? -f.vy * 0.36 : 0; }
           if (low) { const k = Math.exp(-3.2 * dt); f.vx *= k; f.vz *= k; if (spinUp) { f.a = Math.atan2(f.z, f.x) + omega * dt; const q = Math.min(Math.max(r, S.R + 0.5), r + Math.abs(omega) * 0.4 * dt); f.x = Math.cos(f.a) * q; f.z = Math.sin(f.a) * q; } }
-          // nobody lies in front of the people on the chairs
-          if (low && !spinUp && f.z > 0 && Math.abs(f.x) < 2 * sc) f.x += (f.x < 0 ? -1 : 1) * 3.4 * dt;
+          // nobody lies in front of the people on the chairs, nor so far forward that the captions or the edge of the picture cover them
+          if (low && !spinUp) { if (f.z > 0 && Math.abs(f.x) < plat + 0.6 * sc) f.x += (f.x < 0 ? -1 : 1) * 4.2 * dt; if (f.z > lane * 0.45) f.z = damp(f.z, lane * 0.45, 5, dt); }
           const rim = Math.min(S.R - 0.7, lane + 0.9 * sc); if (r > rim && !spinUp) { const k = damp(1, rim / r, 14, dt); f.x *= k; f.z *= k; }
           const lie = (f.p.slot % 2 ? 1 : -1) * 1.5; f.sp = low && Math.abs(f.vy) < 1 ? damp(f.sp, lie, 9, dt) : f.sp + (f.vx > 0 ? -7 : 7) * dt; u.mood = low && !spinUp ? 'dizzy' : 'flail';
           for (const o of fs) if (o !== f && o.st === 'tumble') { const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz) || 0.01; if (d < 0.7 * sc) { const m = (0.7 * sc - d) * 0.5 * Math.min(1, dt * 8); f.x -= (dx / d) * m; f.z -= (dz / d) * m; o.x += (dx / d) * m; o.z += (dz / d) * m; } }

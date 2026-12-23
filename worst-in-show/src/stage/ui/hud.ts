@@ -62,9 +62,11 @@ export class Hud {
   px(n: number) { return `calc(${n} * var(--u))`; }
 
   join(code: string, host: string, url: string) { this.joinCard?.remove(); this.joinCard = h('div.card.join.away', null, h('div', null, 'Join in:', h('b', null, code), h('span', null, host)), h('div', { html: qrSvg(url) })); this.root.append(this.joinCard); }
-  showJoin(on: boolean) { this.joinCard?.classList.toggle('away', !on); }
+  showJoin(on: boolean) { this.joinCard?.classList.toggle('away', !on); this.shy(); }
+  /** the join card steps aside for a card that is wide enough to touch it */
+  private shy() { const j = this.joinCard, p = this.promptEl; j?.classList.toggle('shy', !!p && this.root.clientWidth / 2 + p.offsetWidth / 2 > j.offsetLeft - 8); }
 
-  prompt(text: string | null, sub?: string, slim = false) { this.promptEl?.remove(); this.promptEl = null; if (text === null) return; this.promptEl = h('div.card.prompt' + (slim ? '.slim' : ''), null, text, sub ? h('small', null, sub) : null); this.root.append(this.promptEl); }
+  prompt(text: string | null, sub?: string, slim = false) { this.promptEl?.remove(); this.promptEl = null; if (text === null) { this.shy(); return; } this.promptEl = h('div.card.prompt' + (slim ? '.slim' : ''), null, text, sub ? h('small', null, sub) : null); this.root.append(this.promptEl); this.shy(); }
   /** Countdown disc. `end` is show time in seconds; null hides it. */
   timer(end: number | null) { this.clockEl?.remove(); this.clockEl = null; this.lastSec = -1; if (end === null) return; this.clockEnd = end; this.clockSpan = Math.max(1, end - this.clock.now); this.clockEl = h('div.clock', null, h('b')); this.root.append(this.clockEl); this.frame(); }
 
@@ -89,14 +91,17 @@ export class Hud {
   hush() { this.capUntil = 0; }
 
   /** Black bars and a blinking badge while something is shown again. */
-  replay(name: string | null) { this.root.querySelector('.replay')?.remove(); if (name === null) return; this.hush(); this.root.append(h('div.replay', null, h('i'), h('i'), h('b', null, 'Replay'), h('span.show', null, name))); }
+  replay(name: string | null) { this.root.querySelector('.replay')?.remove(); if (name === null) return; this.hush(); this.capEl?.remove(); this.toasts.replaceChildren(); this.root.append(h('div.replay', null, h('i'), h('i'), h('b', null, 'Replay'), h('span.show', null, name))); }
 
   // ---------------------------------------------------------------- curtain
   shut = false;
   async close() { if (this.shut) return; this.shut = true; this.curtain.classList.add('moving'); void this.curtain.offsetWidth; this.curtain.classList.add('shut'); await this.clock.wait(0.64); }
   async open() { if (!this.shut) return; this.shut = false; this.curtain.querySelector('.titlecard')?.remove(); this.curtain.classList.remove('shut'); await this.clock.wait(0.62); if (!this.shut) this.curtain.classList.remove('moving'); }
   /** Paint a title on the closed curtain. */
-  title(name: string, how: string, no = '', o: { /** what is different this time */ twist?: string; /** tonight's record */ record?: string } = {}) { this.curtain.querySelector('.titlecard')?.remove(); this.curtain.append(h('div.titlecard', null, no ? h('div.no', null, no) : null, h('h2.show' + (name.length > 14 ? '.long' : ''), null, name), how ? h('p.card', null, how) : null, o.twist ? h('div.twist', null, h('b', null, 'This time: '), o.twist) : null, o.record ? h('div.rec', null, o.record) : null)); }
+  title(name: string, how: string, no = '', o: { /** what is different this time */ twist?: string; /** tonight's record */ record?: string } = {}) { this.curtain.querySelector('.titlecard')?.remove(); this.curtain.append(h('div.titlecard', null, no ? h('div.no', null, no) : null, h('h2.show' + (name.length > 14 ? '.long' : ''), null, name), how ? h('p.card', null, how) : null, o.twist ? h('div.twist', null, h('b', null, 'This time: '), o.twist) : null, o.record ? h('div.rec', null, o.record) : null));
+    // with a third line underneath there is no room for a name in two lines
+    const big = this.curtain.querySelector<HTMLElement>('.titlecard h2'); if (big && o.twist) for (let s = name.length > 14 ? 165 : 230; s > 90 && big.offsetHeight > parseFloat(getComputedStyle(big).fontSize) * 1.3; s -= 9) big.style.fontSize = `calc(${s}*var(--u))`;
+  }
   untitle() { this.curtain.querySelector('.titlecard')?.remove(); }
 
   // ---------------------------------------------------------------- standings

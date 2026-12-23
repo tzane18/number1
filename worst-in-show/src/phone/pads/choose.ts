@@ -81,6 +81,15 @@ export const wait: Make<WaitPad> = (pad, ctx) => {
   const hop = h('div.hop', null, mini.el);
   hop.addEventListener('pointerdown', e => { e.preventDefault(); mini.hop(); ctx.play('squeak'); ctx.buzz(10); if (pad.boop !== false) ctx.boop(); });
   const msg = h('div.big', null, pad.msg ?? ''), sub = h('div.mid', null, pad.sub ?? '');
-  const el = h('div.pad.wait', null, pad.up ? h('div.arrow', { html: SVG.up }) : null, msg, hop, sub);
+  // the creature cannot jump in front of the words: it butts them with its head, and they come down again by themselves
+  const words = h('div.words', null, pad.up ? h('div.arrow', { html: SVG.up }) : null, msg), el = h('div.pad.wait', null, words, hop, sub);
+  let lift = 0, v = 0, was = 0, tilt = 0;
+  frames(el, dt => {
+    if (!dt) return; const push = Math.max(0, mini.over * mini.el.clientWidth - 4), up = (push - was) / dt; was = push; if (!push && !lift) return;
+    v -= 2400 * dt; lift += v * dt;
+    if (lift < push) { if (up > 300 && v < 40) { ctx.play('tick'); tilt = (Math.random() - 0.5) * 5; } v = Math.max(0, Math.min(700, up * 0.8)); lift = push; }
+    if (lift <= 0) { lift = 0; v = v < -240 ? -v * 0.3 : 0; if (!v) tilt = 0; }
+    lift = Math.min(lift, 120); words.style.transform = lift ? `translateY(${-lift.toFixed(1)}px) rotate(${(tilt * Math.min(1, lift / 40)).toFixed(2)}deg)` : '';
+  });
   return { el, update(u) { if ('msg' in u) msg.textContent = String(u.msg ?? ''); if ('sub' in u) sub.textContent = String(u.sub ?? ''); } };
 };

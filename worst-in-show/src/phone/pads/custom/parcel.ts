@@ -19,7 +19,7 @@ const CSS = `
 .parcel .opt.dn{transform:scale(.93)}
 .parcel .names.gone .opt:not(.dn){opacity:.25}
 .parcel .knob b{display:block}
-.parcel.dim .knob{filter:saturate(.35) brightness(.86)}
+.parcel.dim .knob b,.parcel.dim .knob small{color:#d6d3da}
 .parcel.live .knob{animation:parcelgo .34s infinite alternate ease-in-out}@keyframes parcelgo{to{transform:scale(1.05) rotate(1.4deg)}}
 `;
 
@@ -73,7 +73,7 @@ const parcel: Make = (raw, ctx) => {
   for (const k of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(k, () => el.classList.remove('dn'));
 
   let tick = 0;
-  frames(el, dt => {
+  const face = (dt: number) => {
     const now = ctx.now();
     if (mode === 'hold' && pad.box) {
       const b = pad.box, t = Math.min(13, Math.max(0, (now - b.at) / 1000)), sw = Math.min(1, b.s0 + b.s1 * t);
@@ -93,8 +93,8 @@ const parcel: Make = (raw, ctx) => {
     lvl.style.height = mode === 'grab' && cool > 0 ? Math.max(0, 100 - cool / 30) + '%' : '0';
     if (live !== el.classList.contains('live')) { el.classList.toggle('live', live); if (live) ctx.buzz(20); }
     el.classList.toggle('dim', !live && mode === 'grab');
-  });
-  build();
-  return { el, update(u) { Object.assign(pad, u.who ? { ...u, who: { ...pad.who, ...(u.who as object) } } : u); build(); } };
+  };
+  frames(el, face); build(); face(0);
+  return { el, update(u) { Object.assign(pad, u.who ? { ...u, who: { ...pad.who, ...(u.who as object) } } : u); build(); face(0); } };
 };
 export default parcel;

@@ -39,6 +39,8 @@ const tug: Make<TugPad> = (pad, ctx) => {
     c.fillStyle = '#1d1a26'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const say = bang > 0 ? 'PULL!' : over ? 'Phew!' : !beats.length || next === 0 && left > 950 ? 'Ready' : k > 0.45 ? 'steady' : 'wait';
     c.font = `800 ${Math.round(s * (say === 'PULL!' ? 0.62 : 0.42))}px Shantell, sans-serif`; c.fillText(say, 0, 4); c.restore();
+    // the word borrows the place of the small print for a moment
+    foot.style.opacity = word && hit > 0 ? '0' : '1';
     if (word && hit > 0) { c.globalAlpha = Math.min(1, hit * 2); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = `800 ${Math.round(R * 0.4)}px Shantell, sans-serif`; c.fillText(word, x, y + R * 1.55); c.globalAlpha = 1; }
   });
   return {

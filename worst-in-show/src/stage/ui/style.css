@@ -17,7 +17,7 @@ body.idle { cursor: none; }
 .join { position: absolute; right: calc(34*var(--u)); top: calc(30*var(--u)); display: flex; align-items: center; gap: calc(14*var(--u)); padding: calc(10*var(--u)) calc(12*var(--u)) calc(10*var(--u)) calc(20*var(--u)); transition: transform .5s var(--in), opacity .3s; z-index: 6; }
 .join img, .join svg { width: calc(118*var(--u)); height: calc(118*var(--u)); display: block; image-rendering: pixelated; }
 .join div { text-align: right; font-size: calc(24*var(--u)); line-height: 1.1; } .join b { display: block; font-size: calc(50*var(--u)); letter-spacing: .06em; line-height: 1; }
-.join.away { transform: translateY(calc(-220*var(--u))); }
+.join.away, .join.shy { transform: translateY(calc(-220*var(--u))); }
 
 /* prompt and clock */
 .prompt { position: absolute; left: 50%; top: calc(34*var(--u)); transform: translateX(-50%); width: max-content; max-width: calc(1250*var(--u)); padding: calc(20*var(--u)) calc(46*var(--u)) calc(26*var(--u)); text-align: center; font-size: calc(92*var(--u)); line-height: .98; text-wrap: balance; animation: drop .45s var(--in); z-index: 4; }

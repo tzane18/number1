@@ -398,7 +398,13 @@ export class Show {
     // the reasons were written for whoever really came first and last, so they only stand if that was a person
     const staff = first.every(isHouse) ? first[0]! : null, last = order[order.length - 1]![0]!, sad = f.worst && !isHouse(f.worst.p) && !(order.length > 1 && order[0]!.includes(f.worst.p)) ? f.worst : undefined;
     const worst = f.worst ? sad ?? (order.length > 1 ? { p: last, why: this.rng.pick(['Beaten by people who do not exist', 'Worst of everybody with a pulse', 'The staff send their sympathy']) } : undefined) : undefined;
-    return { f: { ...f, order, worst, best: staff ? this.rng.pick(['Best of everybody who is real', 'Only beaten by the staff', 'First among the living']) : f.best }, staff };
+    return { f: { ...f, order, worst, best: staff ? this.excuse(staff) : f.best }, staff };
+  }
+  private excuses = Math.floor(Math.random() * 5);
+  /** why the best person here did not actually win. Never the same twice in a row */
+  private excuse(s: Player) {
+    const n = s.name; if (s.extra === 'walk') return `Only beaten by ${n}, who is asleep`;
+    const l = [`Only beaten by ${n}, who lives here`, 'Best of everybody who is real', `${n} was better. ${n} is staff`, 'First among the living', `Second to ${n}, who does not count`]; return l[this.excuses++ % l.length]!;
   }
   /** Whoever did worst, and might want to say something about it. */
   private sulkers(f: Finish): Player[] { const l = f.order.slice(1).flat().filter(p => p.bot ? this.opt.auto : p.on && !p.asleep); return l.slice(-(l.length > 8 ? 3 : l.length > 3 ? 2 : 1)); }
@@ -438,7 +444,7 @@ export class Show {
   private async verdict(f: Finish, sulkers: Player[], staff: Player | null = null, news: News = {}): Promise<Player | null> {
     const g = this.game, best = f.order[0] ?? [], b = best[0]; if (!b) return null;
     g.rest('The judges have decided', this.players); await this.hud.close();
-    const card = (p: Player, title: string, why: string, colour: string, extra = 0) => h('div.card.prize', { style: `--c:${colour}` }, h('div.ribbon.show', null, title), h('div.pic', null, pic(p.look ?? p.d, 420)), h('b', null, extra > 0 ? `${p.name} and ${plural(extra, 'other')}` : p.name), h('span', null, why));
+    const card = (p: Player, title: string, why: string, colour: string, extra = 0) => h('div.card.prize', { style: `--c:${colour}` }, h('div.ribbon.show', null, title), h('div.pic', null, pic(p.look ?? p.d, 420)), h('b', null, extra === 1 && best[1] ? `${p.name} and ${best[1].name}` : extra > 0 ? `${p.name} and ${plural(extra, 'other')}` : p.name), h('span', null, why));
     // leave room underneath when more is coming, so that nothing jumps
     const tight = !!news.fell || sulkers.length > 0 || (f.order.flat().length <= 6 && !this.quick) || !!news.better, box = h('div.verdict' + (tight ? '.tight' : '')); this.hud.layer.replaceChildren(box); this.hud.untitle();
     const wrap = h('div.board' + (tight ? '.tight' : ''), { style: 'z-index:40;background:none' }, box); this.hud.root.append(wrap);

@@ -150,16 +150,19 @@ export class World {
   /** Where to stand for a replay so that no scenery is in the way. Small things that still block the view are taken off. */
   private vantage(m: Moment, back: number): { x: number; y: number; z: number } {
     const f = m.frames, big = Math.max(0.8, m.u.scale), spots = [0.05, 0.3, 0.5, 0.7, 0.95].map(k => f[Math.round(k * (f.length - 1))]!.s.find(z => z.u === m.u)).filter((z): z is Snap => !!z), sg = (spots[0]?.x ?? 0) > 0 ? -1 : 1;
-    const views = [{ x: sg * 3.2, y: 2.6, z: 8.6 }, { x: -sg * 3.2, y: 2.6, z: 8.6 }, { x: sg * 1.4, y: 5.2, z: 7.6 }, { x: 0, y: 8, z: 5 }].map(v => ({ x: v.x * back, y: v.y * back, z: v.z * back })), ray = new THREE.Raycaster(), at = new THREE.Vector3(), to = new THREE.Vector3(); ray.camera = this.cam;
+    const views = [{ x: sg * 3.2, y: 2.6, z: 8.6 }, { x: -sg * 3.2, y: 2.6, z: 8.6 }, { x: sg * 1.4, y: 5.2, z: 7.6 }, { x: 0, y: 6.8, z: 6.2 }].map(v => ({ x: v.x * back, y: v.y * back, z: v.z * back })), ray = new THREE.Raycaster(), at = new THREE.Vector3(), to = new THREE.Vector3(); ray.camera = this.cam;
     const shown = (o: THREE.Object3D | null): boolean => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
     this.set.updateMatrixWorld(true);
+    // the largest thing it belongs to that is still small: a cow is taken off whole, and not only her body
+    const box = new THREE.Box3(), size = new THREE.Vector3(), whole = new Map<THREE.Object3D, THREE.Object3D | null>(), long = (o: THREE.Object3D) => box.setFromObject(o).getSize(size).length();
+    const small = (o: THREE.Object3D): THREE.Object3D | null => { let r = whole.get(o); if (r !== undefined) return r; r = null; for (let q: THREE.Object3D | null = o; q && q !== this.set && long(q) < 9 * big; q = q.parent) r = q; whole.set(o, r); return r; };
     let best = views[0]!, least = Infinity, block = new Set<THREE.Object3D>();
     for (const v of views) {
       let n = 0; const hit = new Set<THREE.Object3D>();
-      for (const s of spots) for (const up of [0.5, 1.6]) { at.set(s.x + v.x * big, s.y + v.y * big, s.z + v.z * big); to.set(s.x, s.y + up * big, s.z).sub(at); ray.far = to.length() - big * 0.9; ray.set(at, to.normalize()); const h = ray.intersectObjects(this.set.children, true).filter(q => shown(q.object)); if (h.length) { n++; for (const q of h) hit.add(q.object); } }
+      for (const s of spots) for (const up of [0.5, 1.6]) { at.set(s.x + v.x * big, s.y + v.y * big, s.z + v.z * big); to.set(s.x, s.y + up * big, s.z).sub(at); ray.far = to.length() - big * 0.9; ray.set(at, to.normalize()); const h = ray.intersectObjects(this.set.children, true).filter(q => shown(q.object)); if (h.length) { n += h.some(q => !small(q.object)) ? 1 : 0.2; for (const q of h) hit.add(q.object); } }
       if (n < least) { least = n; best = v; block = hit; } if (!n) break;
     }
-    const box = new THREE.Box3(), size = new THREE.Vector3(); for (const o of block) if (box.setFromObject(o).getSize(size).length() < 9 * big) o.visible = false;
+    for (const o of block) { const q = small(o); if (q) q.visible = false; }
     return best;
   }
   /** How far back the camera has to stand to get in what the star holds up: 1 for nothing at all, 1.45 for a parcel twice as tall as they are. */
@@ -174,6 +177,11 @@ export class World {
   /** Show a moment again, close and slow. `step` is called with 0..1 and returns nothing. Drive it from the show clock. */
   startReplay(m: Moment): (k: number) => void {
     this.replaying = true; const f = m.frames, a = f[0]!.t, b = f[f.length - 1]!.t; let i = 0;
+    // the confetti and the names belong to the end of the event, not to this moment. Only the star keeps a name
+    this.bits.clear(); for (const u of [...this.tags.keys()]) this.untag(u); this.tag(m.u, m.p.name, { c: m.p.c });
+    // whatever came flying at the star stays in the picture, even in front of them
+    const near = new Set<Puppet>(), then = f.reduce((q, z) => (Math.abs(z.t - m.at + 0.3) < Math.abs(q.t - m.at + 0.3) ? z : q)), hit = f.reduce((q, z) => (Math.abs(z.t - m.at) < Math.abs(q.t - m.at) ? z : q));
+    { const s0 = then.s.find(z => z.u === m.u), s1 = hit.s.find(z => z.u === m.u); if (s0 && s1) for (const z of hit.s) { const y = then.s.find(q => q.u === z.u); if (!y || z.u === m.u) continue; const d1 = Math.hypot(z.x - s1.x, z.y - s1.y, z.z - s1.z), d0 = Math.hypot(y.x - s0.x, y.y - s0.y, y.z - s0.z); if (d1 < 2.6 * Math.max(0.8, m.u.scale) && d0 - d1 > 0.6) near.add(z.u); } }
     const seen = new Set(f.flatMap(q => q.s.map(z => z.u)));
     for (const u of this.crew.puppets) if (!seen.has(u)) u.visible = false;
     const filmed = new Set(f.flatMap(q => q.o.map(z => z.o))); for (const o of filmed) { if (!o.parent) this.set.add(o); o.visible = false; } // out of the way while we look for a place to stand
@@ -184,7 +192,7 @@ export class World {
     return k => {
       const t = a + (b - a) * clamp(k); while (i < f.length - 2 && f[i + 1]!.t < t) i++;
       const p = f[i]!, q = f[i + 1]!, h = clamp((t - p.t) / Math.max(1e-3, q.t - p.t));
-      for (const z of p.s) { const n = q.s.find(y => y.u === z.u) ?? z, u = z.u; u.x = lerp(z.x, n.x, h); u.y = lerp(z.y, n.y, h); u.z = lerp(z.z, n.z, h); u.vx = z.vx * 0.45; u.vy = z.vy * 0.45; u.vz = z.vz * 0.45; u.spin = lerp(z.spin, n.spin, h); u.turn = z.turn; u.scale = z.scale; u.face = z.face; u.mood = z.mood; u.visible = z.visible && (u === m.u || !(u.z > m.u.z + 0.9 && Math.abs(u.x - m.u.x) < 5)); }
+      for (const z of p.s) { const n = q.s.find(y => y.u === z.u) ?? z, u = z.u; u.x = lerp(z.x, n.x, h); u.y = lerp(z.y, n.y, h); u.z = lerp(z.z, n.z, h); u.vx = z.vx * 0.45; u.vy = z.vy * 0.45; u.vz = z.vz * 0.45; u.spin = lerp(z.spin, n.spin, h); u.turn = z.turn; u.scale = z.scale; u.face = z.face; u.mood = z.mood; u.visible = z.visible && (u === m.u || near.has(u) || !(u.z > m.u.z + 0.9 && Math.abs(u.x - m.u.x) < 5)); }
       for (const z of p.o) { const n = q.o.find(y => y.o === z.o) ?? z; z.o.position.lerpVectors(z.p, n.p, h); z.o.quaternion.slerpQuaternions(z.q, n.q, h); z.o.scale.lerpVectors(z.s, n.s, h); z.o.visible = z.v; }
       const big = Math.max(0.8, m.u.scale), c = glide[i]!, d = glide[i + 1] ?? c, x = lerp(c.x, d.x, h), y = lerp(c.y, d.y, h), z = lerp(c.z, d.z, h);
       this.chase({ x: x + from.x * big, y: y + from.y * big, z: z + from.z * big, lx: x, ly: y + eye * big, lz: z, fov: 30 }, 1000);
@@ -264,7 +272,7 @@ class Tag {
     g.fillStyle = '#1d1a26'; g.textBaseline = 'middle'; g.fillText(text, 28, h / 2 + 3); if (small) { g.font = S; g.fillStyle = '#8b8494'; g.fillText(small, 28 + tw + 16, h / 2 + 6); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
     this.s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, sizeAttenuation: false }));
-    this.s.renderOrder = 50; this.s.userData.a = w / h; scene.add(this.s);
+    this.s.renderOrder = 50; this.s.userData.a = w / h; this.s.visible = false; /* until it has its size and place */ scene.add(this.s);
   }
   update(dt: number, u: Puppet, cam: THREE.PerspectiveCamera): boolean {
     this.life += dt; this.left -= dt;

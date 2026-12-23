@@ -11,7 +11,8 @@ export const CAST: { name: string; d: number }[] = [
 const TESTERS = ['Mum', 'Dad', 'Grandma', 'Theo', 'Uncle Rob', 'Mia', 'Auntie Jo', 'Sam', 'Grandpa', 'Zoe', 'Leo', 'Priya', 'Marcus', 'Ellie', 'Noah', 'Olivia', 'James', 'Sophie', 'Ben', 'Chloe', 'Max', 'Ruth', 'Dave', 'Kate', 'Finn', 'Ivy', 'Oscar', 'Lily', 'Hugo', 'Nina', 'Jack', 'Ava'];
 export const testerName = (i: number) => TESTERS[i % TESTERS.length]!;
 
-export function newBot(r: Rng, npc: boolean): Bot { return { skill: r.range(0.25, 0.95), nerve: r.range(0.2, 0.95), speed: r.range(0.3, 1), mood: r.next(), t: 0, plan: 0, npc }; }
+/** The house plays for fun and rather badly: it may win now and then, which is a joke, but not four events out of five, which is not. */
+export function newBot(r: Rng, npc: boolean): Bot { return { skill: npc ? r.range(0.12, 0.5) : r.range(0.25, 0.95), nerve: r.range(0.2, 0.95), speed: npc ? r.range(0.3, 0.66) : r.range(0.3, 1), mood: r.next(), t: 0, plan: 0, npc }; }
 
 /** A house drawing, stretched and recoloured a little so no two are the same. */
 export function botDoodle(r: Rng, base = r.int(0, SAMPLES.length - 1)): Doodle {

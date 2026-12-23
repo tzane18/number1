@@ -17,6 +17,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 * **Late arrivals** point at the small code in the corner between two events, and join at the next one. Whoever goes to bed leaves a sleepwalker behind.
 * **Somebody far away?** Share the laptop's screen in a video call. They join with their own phone and the same code, wherever they are. They see everything a moment late, so the events about timing are harder for them.
 * **Drawings, plasters and records** are still there tomorrow if you use the same laptop and browser. After two weeks they are gone.
+* **Flashing lights:** there are camera flashes, and now and then a thunderstorm. We kept them to three a second at most, but if somebody in the room is sensitive to flashes, sit further from the screen and skip what bothers them: the wheel can also make sure an event never comes back.
 
 ## If something is wrong
 
