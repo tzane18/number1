@@ -23,11 +23,12 @@ addEventListener('click', e => { if (performance.now() - tapped > 450) return; t
 
 /** Fire on touch down like a real button, but survive a slide off. */
 export function press(el: HTMLElement, fn: (e: PointerEvent) => void): HTMLElement {
-  el.addEventListener('pointerdown', e => { el.classList.add('dn'); try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } });
+  /** the finger that went down here. One that only comes up here has pressed something else, which is gone by now */ let id: number | null = null;
+  el.addEventListener('pointerdown', e => { id = e.pointerId; el.classList.add('dn'); try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } });
   const up = () => el.classList.remove('dn');
   el.addEventListener('pointerup', e => {
-    up();
-    if ((el as HTMLButtonElement).disabled) return;
+    const mine = e.pointerId === id; id = null; up();
+    if (!mine || (el as HTMLButtonElement).disabled) return;
     const r = el.getBoundingClientRect();
     if (e.clientX > r.left - 30 && e.clientX < r.right + 30 && e.clientY > r.top - 30 && e.clientY < r.bottom + 30) { tapped = performance.now(); fn(e); }
   });

@@ -114,6 +114,10 @@ a.btn { text-decoration: none; }
 .flash { position: absolute; inset: 0; z-index: 40; display: grid; place-content: center; text-align: center; pointer-events: none; color: #fff; padding: 20px; animation: fade .3s .75s forwards; }
 .flash b { font-size: clamp(56px, 21vw, 150px); line-height: .9; font-weight: 800; animation: boom .42s var(--pop); } .flash span { font-size: 28px; }
 @keyframes boom { from { transform: scale(.3) rotate(-8deg); } } @keyframes fade { to { opacity: 0; } }
+/* a pause between two shows leaves the pictures in peace */
+.corner { position: absolute; z-index: 45; top: calc(5px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 5px 8px 5px 18px; min-height: 44px; border-radius: 999px; background: #1d1a26; color: #fff; font-weight: 800; font-size: 20px; white-space: nowrap; } .corner:not(:has(button)) { padding-right: 18px; } .corner .btn { width: auto; min-width: 0; min-height: 38px; font-size: 18px; line-height: 1.1; padding: 5px 16px 8px; border-radius: 999px; }
+/* it may have landed under a busy thumb: for a moment it can only be looked at */
+.calm, .calm * { pointer-events: none !important; } .calm { animation: calm .9s; } @keyframes calm { from { opacity: .25; transform: scale(.93); } 70% { opacity: .6; } }
 .veil { position: absolute; inset: 0; z-index: 60; background: rgba(20,16,26,.72); display: flex; align-items: flex-end; justify-content: center; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); animation: veil .2s; } @keyframes veil { from { opacity: 0; } }
 .host { width: min(560px, 100%); max-height: calc(100% - 44px); overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 9px; } .host > * { flex: none; } .host .btn { width: 100%; padding-top: 9px; padding-bottom: 12px; }
 .host .who { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px; } .host .who .mid { font-size: 21px; } .host .who .small { font-size: 16px; }

@@ -36,7 +36,7 @@ export interface DrawPad {
 /** The one giant button. hold: press and let go both matter. tap: count. once: a single commitment. */
 export interface BtnPad {
   k: 'btn'; mode: 'hold' | 'tap' | 'once'; label: string; sub?: string; icon?: string; tone?: string;
-  lock?: boolean; /** 0..1 fills the button */ meter?: number; note?: string;
+  lock?: boolean; /** 0..1 fills the button */ meter?: number; note?: string; /** this lands under a thumb that is busy with something else, and it counts at once: the phone ignores the first moment */ calm?: boolean;
 }
 
 /**
@@ -55,7 +55,7 @@ export interface SlingPad { k: 'sling'; label: string; sub?: string; end: number
 
 export interface Choice { t?: string; d?: Doodle; c?: string; e?: string; off?: boolean }
 /** Choose one (or `max` of them). */
-export interface PickPad { k: 'pick'; ask: string; opts: Choice[]; cols?: number; max?: number; /** may change their mind until the pad goes away */ change?: boolean; end?: number }
+export interface PickPad { k: 'pick'; ask: string; opts: Choice[]; cols?: number; max?: number; /** may change their mind until the pad goes away */ change?: boolean; end?: number; /** as for a button */ calm?: boolean }
 
 /** Flick things at the TV. */
 export interface ThrowPad { k: 'throw'; ask: string; things: ('rose' | 'tomato' | 'cheer' | 'boo')[]; note?: string; /** tell the TV at most once in so many milliseconds. The phone itself always shows the throw */ gap?: number }

@@ -115,7 +115,7 @@ export class Hud {
   // ---------------------------------------------------------------- standings
   /** Scores climb while the rows swap places. Shows everyone up to 12, otherwise the top ten and the best climber. */
   async board(all: Player[], o: { title?: string; sub?: string; secs?: number; before?: Map<Player, number>; onStep?: (i: number, n: number) => void } = {}) {
-    const list = [...all].sort((a, b) => b.score - a.score), old = o.before ?? new Map(list.map(p => [p, p.score - p.gain]));
+    const list = [...all].sort((a, b) => b.score - a.score || a.slot - b.slot), old = o.before ?? new Map(list.map(p => [p, p.score - p.gain]));
     const was = [...all].sort((a, b) => old.get(b)! - old.get(a)! || a.slot - b.slot);
     const many = list.length > 12, shown = many ? list.slice(0, 10) : list, cols = shown.length > 6 ? 2 : 1, per = Math.ceil(shown.length / cols);
     const H = Math.min(116, Math.floor(720 / per) - 12), box = h('div.rows', { style: `grid-template-rows:repeat(${per}, ${this.px(H)});--h:${this.px(H)};--w:${this.px(cols === 2 ? 905 : 1040)};--f:${this.px(Math.min(58, H * 0.6))}` });

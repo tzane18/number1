@@ -1,6 +1,6 @@
 // Everything that goes wrong in a living room, with real pages: phones that lock during a pause, a laptop that restarts, a host who goes home,
 // a cousin who scans the code while the TV is away, a thumb that rests on the paper, a show that is ended early.
-//   node tools/trouble.mjs [--out=/some/dir]      (about three minutes; the TV draws nothing, so it is light)
+//   node tools/trouble.mjs [--out=/some/dir]      (about four minutes; the TV draws nothing, so it is light)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -70,6 +70,20 @@ try {
   await tv.evaluate(() => { const s = window.wis.show, p = s.players.find(q => q.name === 'Ben'), up = { lock: false }; for (const q of s.players) if (q !== p) s.game.up(q, up); Object.assign(p.pad, up); s.greet(p); }); await sleep(500);
   ok('a phone that missed the start hears about it', await ph.Ben.locator('.press.lock').count() === 0);
 
+  // ---- a thumb that is busy when the question changes
+  const pads = (pad, n) => tv.evaluate(([pad, n]) => { const s = window.wis.show, p = s.players.find(q => q.name === n); window.got = []; s.game.onInput = (q, i) => { if (q === p) window.got.push(i); }; s.game.pads(pad, [p]); }, [pad, n]), got = () => tv.evaluate(() => window.got.length);
+  const middle = async n => { const b = await ph[n].locator('.pad').boundingBox(); return [b.x + b.width / 2, b.y + b.height * .55]; }, red = { k: 'btn', mode: 'once', label: 'THAT DID NOT COUNT!', calm: true };
+  await pads({ k: 'throw', ask: 'Your opinion, please', things: ['rose', 'tomato'] }, 'Ben'); await sleep(400); const [bx, by] = await middle('Ben'); await ph.Ben.mouse.click(bx * .5, by); await until(async () => await got() > 0); ok('a tomato flies', await got() > 0);
+  await pads(red, 'Ben'); for (let i = 0; i < 4; i++) { await ph.Ben.mouse.click(bx, by); await sleep(60); } ok('a flying tomato does not become an objection', await got() === 0, await got()); await sleep(1000); await ph.Ben.mouse.click(bx, by); ok('but a real one counts', await until(async () => await got() === 1, 1500), await got());
+  await pads({ k: 'throw', ask: 'Your opinion, please', things: ['rose', 'tomato'] }, 'Ben'); await sleep(400); await ph.Ben.mouse.move(bx, by); await ph.Ben.mouse.down(); await pads({ k: 'pick', ask: 'Which one?', cols: 1, opts: [{ t: 'One' }, { t: 'Two' }, { t: 'Three' }] }, 'Ben'); await sleep(400); await ph.Ben.mouse.up(); await sleep(300); ok('a finger that only comes up on a new button has not pressed it', await got() === 0, await got());
+  await ph.Ben.mouse.click(bx, by); ok('and the next tap does', await until(async () => await got() === 1, 1500), await got()); await tv.evaluate(() => { window.wis.show.game.onInput = null; });
+
+  // ---- the final score is a secret until the winner stands on the podium
+  await until(async () => (await ph.Ann.locator('.top .pts').innerText()).length > 0); const secret = await ph.Ann.locator('.top .pts').innerText();
+  await tv.evaluate(() => { const s = window.wis.show, p = s.players.find(q => q.name === 'Ann'), r = s.players.filter(q => q !== p); s.points({ order: [[p], r] }, true); s.told = false; }); await drop('Ann'); await sleep(400);
+  ok('a phone that comes back before the podium gives nothing away', await ph.Ann.locator('.top .pts').innerText() === secret, [secret, await ph.Ann.locator('.top .pts').innerText()]);
+  await tv.evaluate(() => window.wis.show.tell()); ok('and hears it when the TV has said it', await until(async () => await ph.Ann.locator('.top .pts').innerText() !== secret));
+
   // ---- the job of the host
   const menu = async n => { await ph[n].locator('.top .menu').click(); await sleep(250); };
   await menu('Ann'); await ph.Ann.screenshot({ path: join(out, 'host-menu.png') }); await ph.Ann.getByText('Change the host').click(); await sleep(250); await ph.Ann.screenshot({ path: join(out, 'host-heirs.png') }); await ph.Ann.locator('.host .btn', { hasText: 'Cat' }).click();
@@ -86,10 +100,13 @@ try {
 
   // ---- one event, somebody walks in, and the host has an opinion
   await tv.evaluate(() => { window.wis.clock.speed = 3; window.wis.show.command('one:blow'); }); await until(() => tv.evaluate(() => window.wis.show.now === 'blow'), 20000); await sleep(1500);
-  await phone('Fay', 6); await name('Fay'); await line(ph.Fay); await ph.Fay.locator('.btn.go').click();
+  await phone('Fay', 6); await name('Fay'); await line(ph.Fay); await ph.Fay.locator('.btn.go').click(); await phone('Gus', 0); await name('Gus'); await line(ph.Gus);
   await until(() => tv.evaluate(() => window.wis.show.now === 'blow verdict'), 60000); await tv.evaluate(() => window.wis.show.command('ban')); ok('an event can be banned while the prizes are out', await tv.evaluate(() => window.wis.show.banned.includes('blow') && window.wis.show.now === 'blow verdict'));
-  ok('and the TV says so', await until(() => tv.locator('.toast').first().isVisible(), 2500)); await until(() => tv.evaluate(() => window.wis.show.phase === 'end'), 40000);
+  ok('and the TV says so', await until(() => tv.locator('.toast').first().isVisible(), 2500)); ok('everybody has roses and tomatoes', await until(() => ph.Ben.locator('.throw').isVisible(), 4000)); ok('and somebody who is still drawing keeps the paper', await ph.Gus.locator('.sheet').isVisible());
+  await until(() => tv.evaluate(() => window.wis.show.phase === 'end'), 40000);
   ok('nothing breaks when somebody arrives during an event', (await tv.evaluate(() => window.wis.show.errors)).length === 0, await tv.evaluate(() => window.wis.show.errors));
+  await tv.evaluate(() => window.wis.show.command('pause')); ok('a pause between two shows only takes a corner of the phone', await until(async () => await ph.Fay.locator('.corner').isVisible() && await ph.Fay.locator('.flash.paused').count() === 0)); await ph.Fay.screenshot({ path: join(out, 'pause-between.png') });
+  const boss = await tv.evaluate(() => window.wis.show.host?.name), bp = boss === 'Cat' ? 'Cat2' : boss; await ph[bp].screenshot({ path: join(out, 'pause-host.png') }); await ph[bp].locator('.corner .btn').click(); ok('and the host carries on from there', await until(() => tv.evaluate(() => !window.wis.clock.paused)) && await until(async () => await ph.Fay.locator('.corner').count() === 0));
   await tv.evaluate(() => { window.wis.show.command('lobby'); }); await until(() => tv.evaluate(() => window.wis.show.phase === 'lobby'), 15000); await sleep(400);
   await tv.evaluate(() => { window.wis.clock.speed = 1; window.wis.show.command('start'); }); await until(() => tv.evaluate(() => window.wis.show.phase === 'show'), 15000); await sleep(4000); await tv.evaluate(() => window.wis.show.command('skip')); await sleep(250); ok('a skip is announced', await tv.locator('.toast').count() > 0);
   await sleep(1500); await tv.evaluate(() => window.wis.show.command('end')); ok('ending the show ends the evening', await until(() => tv.evaluate(() => window.wis.show.phase === 'end' && document.body.innerText.includes('Back to the green in')), 15000)); await sleep(1200); await tv.screenshot({ path: join(out, 'ended.png') });

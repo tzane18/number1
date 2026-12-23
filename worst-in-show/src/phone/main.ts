@@ -40,6 +40,8 @@ let offset = 0, samples: { rtt: number; off: number; at: number }[] = [], frozen
 const now = () => frozen ?? performance.now() + offset;
 function hold(on: boolean, b: number) {
   document.querySelector('.paused')?.remove();
+  // between two shows there are pictures to look at and to save, so the pause only takes a corner
+  if (on && free) { frozen = b; app.append(h('div.paused.corner', null, 'Paused', me?.host ? press(h('button.btn.go', null, 'Carry on'), () => tell({ t: 'host', do: 'resume' })) : null)); return; }
   if (on) { frozen = b; app.append(h('div.flash.paused', { style: 'background:rgba(20,16,26,.86);color:#fff;animation:none' }, h('b', null, 'Paused'), h('span', null, 'Back in a moment'), ...(me?.host ? [press(h('button.btn.go', { style: 'pointer-events:auto;margin-top:18px' }, 'Carry on'), () => tell({ t: 'host', do: 'resume' }))] : []))); return; }
   if (frozen !== null || Math.abs(now() - b) > 3000) { frozen = null; samples = []; offset = b - performance.now(); syncClock(); }
 }
@@ -118,6 +120,7 @@ function mount(id: number, pad: Pad) {
   const make = pad.k === 'custom' ? CUSTOM[pad.kind] : PADS[pad.k];
   if (!make) { widget = null; return; }
   widget = make(pad as never, ctx);
+  if ('calm' in pad && pad.calm) { const el = widget.el; el.classList.add('calm'); setTimeout(() => el.classList.remove('calm'), 900); }
   show(widget.el, pad.k === 'wait' && pad.up ? 'dark' : 'mine');
   if (pad.k !== 'wait') { play('chime'); buzz(35); }
   faceless();

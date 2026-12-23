@@ -32,12 +32,12 @@ Everybody draws themselves once. The drawing stands up, grows noodle arms and le
 | Opening | 10 s | Tonight's venue, and "Previously, on Worst in Show" |
 | Two events | 60 to 75 s each | One thumb, one verb, one sentence of rules |
 | Makeover | 25 s | Everybody adds one thing to their creature. The longer the evening, the worse they look |
-| Two more events | 60 to 75 s each | Whoever is last chooses what comes next |
+| Two more events | 60 to 75 s each | The person who needs it most chooses what comes next, and nobody chooses twice |
 | The Grand Final | 60 to 70 s | Worth about 40 percent of all points, so nobody is out of it |
 | Prizes | 60 s | A podium, a silly prize for every single person, a family photo |
 | The next show | starts by itself | In a bigger place: village, county, city, the Nationals, the Moon |
 
-In between: anybody who lost may object. With five or more people the room is the jury, with fewer it is a duel. Winning the case turns the result of the event upside down.
+In between: anybody who lost may object. With five or more people the room is the jury, and winning the case turns the whole result upside down. With fewer it is a duel between the loser and the winner, and only those two change places.
 
 ## Rules we did not break
 

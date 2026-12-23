@@ -498,9 +498,11 @@ const climb: Round = {
     await g.loop(dt => { if (sink > 0) { const k = clamp((clock - phaseAt - 0.8) / 3.4); sink = s0 * (1 - smooth(k)); if (r.chance(dt * 5)) g.play('creak', { vol: 0.25 }); if (sink <= 0) { g.play('ding'); w.shake(0.25); w.bits.burst('star', th.x, th.y, 1.4, 10, { speed: 5 }); } } return !!champ || !fs.some(f => f.st !== 'swim' && f.st !== 'under') || clock - phaseAt > 14; });
 
     // ---- nobody made it: the custard chooses its favourite
+    let stood = false;
     if (!champ) {
       over = true; breathe(); const real = fs.filter(f => !isHouse(f.p)), last = [...(real.length ? real : fs)].sort((a, b) => Number(a.st === 'swim') - Number(b.st === 'swim') || b.out - a.out || b.y - a.y)[0]!; g.sound.dip(0.1, 0.2); await g.wait(0.4); await g.hush(1.2);
-      g.hud.prompt('Nobody made it!', last.st === 'swim' || last.st === 'under' ? 'The last one swallowed takes the throne' : 'The last one standing takes the throne');
+      stood = last.st !== 'swim' && last.st !== 'under';
+      g.hud.prompt('Nobody made it!', stood ? 'The last one standing takes the throne' : 'The last one swallowed takes the throne');
       const y0 = Math.min(goo, last.y), y1 = th.y + 3.2; last.st = 'throne'; last.u.mood = 'flail'; geyser.visible = true; g.play('splash', { rate: 0.6 }); g.play('bubble'); g.play('whoosh', { rate: 0.7 }); g.fx(last.p, { m: 'WHOOSH!', sub: 'You lasted longest', v: [200, 40, 200], ms: 1600, f: '#ffdf6b' }); w.tag(last.u, last.p.name, { c: last.p.c, size: 1.3 });
       const x0 = last.x; await g.loop((dt, t) => { const k = smooth(t / 1.6), y = lerp(y0, y1, k); last.x = lerp(x0, th.x, smooth(k * 1.3)); last.y = y; last.u.spin += dt * 9 * (1 - k); geyser.position.set(last.x, (y0 + y) / 2 - 0.4, 1.4); geyser.scale.set(1 + Math.sin(t * 30) * 0.08, Math.max(0.1, y - y0), 1); w.bits.burst('drop', last.x, y, 2, 2, { colours: GOO, speed: 4, up: 3, size: 0.4 }); w.chase(shotAt(lerp(camMid, th.y + 1.6, k), 13), 6); return k >= 1; });
       carried = true; g.later(0.25, () => { geyser.visible = false; }); win(last);
@@ -515,7 +517,7 @@ const climb: Round = {
     // ---------------------------------------------------------------- decide
     const order = g.rank(p => { const f = of.get(p)!; return f === c ? 1e9 : (f.lv === LAST + 1 && f.st !== 'swim' ? 1e6 : 0) + (f.arr ? 1e5 - f.arr * 100 : 0) + f.up * 100 + f.best + f.out * 0.001; });
     const real = g.people.map(p => of.get(p)!), sad = real.filter(f => f !== c && f.how > 0).sort((a, b) => b.how - a.how || a.up - b.up)[0] ?? real.filter(f => f !== c).pop() ?? fs.filter(f => f !== c).pop();
-    const most = Math.max(...fs.map(f => f.up)), best = carried ? 'Swallowed last, so the custard carried them up' : c.arr && c.arr === Math.min(...fs.map(f => f.arr || 1e9)) ? 'First to the top, first to sit down' : c.up === most && c.up > 8 ? `Climbed ${words(c.up)} ledges, then sat on it` : c.dips > 1 ? r.pick([`Swallowed ${c.dips === 2 ? 'twice' : words(c.dips) + ' times'}, crowned anyway`, 'Eaten by a pudding, then in charge of it', 'Ruled the custard from the inside, then the outside']) : c.dips ? 'From pudding to monarch in one leap' : 'Never swallowed once, straight to the throne';
+    const most = Math.max(...fs.map(f => f.up)), best = carried ? (stood ? 'Last one standing, so the custard carried them up' : 'Swallowed last, so the custard carried them up') : c.arr && c.arr === Math.min(...fs.map(f => f.arr || 1e9)) ? 'First to the top, first to sit down' : c.up === most && c.up > 8 ? `Climbed ${words(c.up)} ledges, then sat on it` : c.dips > 1 ? r.pick([`Swallowed ${c.dips === 2 ? 'twice' : words(c.dips) + ' times'}, crowned anyway`, 'Eaten by a pudding, then in charge of it', 'Ruled the custard from the inside, then the outside']) : c.dips ? 'From pudding to monarch in one leap' : 'Never swallowed once, straight to the throne';
     g.finish({ order, best, worst: sad ? { p: sad.p, why: sad.why || 'Stayed for the custard' } : undefined, marks: { of: new Map(real.map(f => [f.p, f.up])), say: k => `${k} ledge${k === 1 ? '' : 's'}` } });
   },
 };

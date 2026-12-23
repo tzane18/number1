@@ -80,7 +80,7 @@ export const CORE: Lines = {
 
   // ---------------------------------------------------------------- the underdog chooses
   'choose': [
-    { w: 'R', t: 'The underdog chooses what happens next. {p}!' }, { w: 'R', t: 'Our fate is in your hands, {p}!' }, { w: 'R', t: 'Choose wisely. Or do not. {p}!' }, { w: 'R', t: 'With great power comes {p}!' },
+    { w: 'R', t: 'Our fate is in your hands, {p}!' }, { w: 'R', t: 'Choose wisely. Or do not. {p}!' }, { w: 'R', t: 'With great power comes {p}!' },
   ],
   'choose.done': [
     { w: 'R', t: 'So be it.' }, { w: 'D', t: 'Oh! Oh, that is a naughty choice.' }, { w: 'R', t: 'A bold decision. We shall all have to live with it.' }, { w: 'D', t: 'I was hoping you would say that!' }, { w: 'R', t: 'I was afraid of that one.' },

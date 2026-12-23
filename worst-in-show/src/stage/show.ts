@@ -9,7 +9,7 @@ import { anyObjections, duel, trial } from './acts/objection';
 import { addLines } from '../content/lines';
 import { bodyOf } from '../shared/body';
 import { cleanDoodle, inkBox, type Doodle } from '../shared/doodle';
-import { cleanName, colourOf, COLOURS, PROTO, type FromPhone, type ToPhone } from '../shared/proto';
+import { cleanName, colourOf, COLOURS, PROTO, type FromPhone, type Me, type ToPhone } from '../shared/proto';
 import { clamp, ordinal, plural, Rng } from '../shared/rng';
 import type { Sound } from './audio/audio';
 import { botDoodle, CAST, newBot, testerName } from './bots';
@@ -91,6 +91,8 @@ export class Show {
   /** real people who are playing. In automated games the test robots count as people */
   private get people() { return this.players.filter(p => !isHouse(p) && this.here(p)); }
   /** everybody who can win something: the house never does, unless you are here all alone */
+  /** Everybody who counts, best first. A tie is always broken the same way, so that the crown, the medal and the podium agree. */
+  private get table() { return this.rivals.sort((a, b) => b.score - a.score || a.slot - b.slot); }
   private get rivals() { return this.people.length < 2 ? this.players.filter(p => this.here(p) || p.score > 0) : this.players.filter(p => !isHouse(p) && (this.here(p) || p.score > 0)); }
 
   /**
@@ -155,8 +157,12 @@ export class Show {
   /** The TV lost time (it was asleep, or very busy): tell the phones, or they would run ahead of it. */
   slipped(ms: number) { this.net.send('*', { t: 'slip', ms: Math.round(ms) }); }
   /** Everything a phone needs after it connects. The phone ignores a pad it already has. */
-  private greet(p: Player) { this.sendMe(p); this.net.send(p.slot, { t: 'hold', on: this.clock.paused, b: this.clock.ms }); this.sendHost(p); if (p.pad) this.net.send(p.slot, { t: 'pad', id: p.padId, pad: p.pad }); }
-  private sendMe(p: Player) { if (p.bot) return; const order = [...new Set([...this.rivals, p])].sort((a, b) => b.score - a.score); this.net.send(p.slot, { t: 'me', me: { name: p.name, c: p.c, cn: p.cn, d: p.look ?? p.d, raw: p.look && p.look !== p.d ? p.d : undefined, score: p.score, rank: order.findIndex(q => q.score === p.score) + 1, of: order.length, host: p.slot === this.hostSlot } }); }
+  private greet(p: Player) { this.sendMe(p); this.sendHost(p); this.net.send(p.slot, { t: 'hold', on: this.clock.paused, b: this.clock.ms }); if (p.pad) this.net.send(p.slot, { t: 'pad', id: p.padId, pad: p.pad }); }
+  private sendMe(p: Player) {
+    if (p.bot) return; const order = [...new Set([...this.rivals, p])].sort((a, b) => b.score - a.score), old = this.told ? undefined : this.said.get(p), me: Me = { name: p.name, c: p.c, cn: p.cn, d: p.look ?? p.d, raw: p.look && p.look !== p.d ? p.d : undefined, score: p.score, rank: order.findIndex(q => q.score === p.score) + 1, of: order.length, host: p.slot === this.hostSlot };
+    // a phone that comes back before the winner has been crowned hears what it knew before
+    if (!old) this.said.set(p, me); this.net.send(p.slot, { t: 'me', me: old ? { ...old, host: me.host } : me });
+  }
   private unique(name: string, me?: Player) { let n = name, k = 2; while (this.players.some(q => q !== me && q.name.toLowerCase() === n.toLowerCase())) n = name.slice(0, 13) + ' ' + k++; return n; }
   private dressUp(p: Player, name: string) { p.name = this.unique(name, p); let i = 0; const taken = new Set(this.players.map(q => q.c)); while (i < COLOURS.length - 1 && taken.has(COLOURS[i]![1])) i++; const [cn, c] = colourOf(i < COLOURS.length - 1 || !taken.has(COLOURS[i]![1]) ? i : this.players.length); p.c = c; p.cn = cn; }
 
@@ -318,7 +324,7 @@ export class Show {
     if (!this.quitting && !this.quick) { this.keep(); await this.event(FINALE, 'The Grand Final: 2,500 points', true); }
     this.shows++; this.tonight = this.prog.slice(0, this.at).map(r => r.id).filter(id => !this.banned.includes(id));
     if (!this.quitting && !this.quick) {
-      const l = this.rivals.sort((a, b) => b.score - a.score), flop = this.flop(); if (l[0]) { l[0].medals.best++; this.champ = l[0].slot; } if (flop) flop.medals.worst++; this.recap = this.remember(l[0], flop);
+      const l = this.table, flop = this.flop(); if (l[0]) { l[0].medals.best++; this.champ = l[0].slot; } if (flop) flop.medals.worst++; this.recap = this.remember(l[0], flop);
       // the books are closed: a laptop that restarts now must not play the final twice
       this.at = 0; this.prog = []; this.keep(); await this.part('ceremony', () => this.ceremony());
     }
@@ -326,7 +332,7 @@ export class Show {
     this.at = 0; this.prog = []; this.keep();
   }
   /** The phones learn the final score when the TV says it, and not a moment before. */
-  private told = true;
+  private told = true; private said = new Map<Player, Me>();
   private tell = () => { if (this.told) return; this.told = true; for (const p of this.players) this.sendMe(p); };
   /** who has already chosen an event in this show, and who won the last one: the next choice goes to somebody else */
   private chose: Player[] = []; private darling: Player[] = [];
@@ -364,8 +370,9 @@ export class Show {
       const shown = this.clock.now; await r.set?.(g);
       // the first time an event is on, Dot also says the rule, and the card stays up until that is done
       const novel = !ed && !this.visits[r.id], rule = this.talk.say(ed ? 'edition' : r.id + '.title', { now: true }).then(() => (novel ? this.talk.say(r.id + '.how') : undefined)).catch(() => {}); void rule.then(() => { const z = g.players.find(p => p.extra === 'walk' && !this.noted.has(p)); if (z) { this.noted.add(z); return this.talk.say('house.sleep', { p: z }); } }).catch(() => {});
-      await this.clock.wait(Math.max(0.6, (ed ? 4 : 3.4) - (this.clock.now - shown))); if (novel) await Promise.race([rule, this.clock.wait(4)]); this.hud.showJoin(false); await this.hud.open();
-      await r.play(g);
+      await this.clock.wait(Math.max(0.6, (ed ? 4 : 3.4) - (this.clock.now - shown))); if (novel) await Promise.race([rule, this.clock.wait(4)]); this.hud.showJoin(false);
+      // the event begins while the curtain is still moving: most of them put their people on the stage first, and nobody should see them pop up
+      void this.hud.open().catch(() => {}); await r.play(g);
       this.clock.abort(true); this.world.flushMoments(); this.world.slow = 1;
       const w = (g.result as Finish | null)?.worst, m = w && this.world.moments.get(w.p);
       if (m) await this.replay(m.p.name, this.world.startReplay(m));
@@ -377,17 +384,17 @@ export class Show {
     this.visits[r.id] = (this.visits[r.id] ?? 0) + 1; this.seen[r.id] = ++this.slot;
     const { f, staff } = this.honest(raw), news = this.measure(r, f);
     const undo = this.players.map(p => ({ p, gain: p.gain, prizes: p.prizes.length, wear: { ...p.wear } }));
-    this.points(f, final); this.paid = !this.single && !final; this.darling = f.order[0] ?? []; if (final) this.told = false; if (this.quitting) return;
+    this.points(f, final); this.paid = !this.single && !final; this.darling = f.order[0] ?? []; if (final) this.told = false; if (this.paid) this.keep(); if (this.quitting) return;
     let sulk: Player | null = null; const moan = !final && !this.quick && !this.single && !this.objected && this.at >= 1 && f.order.length > 1;
     await this.part(r.id + ' verdict', async () => { sulk = await this.verdict(f, moan ? this.sulkers(f) : [], staff, news); });
     if (sulk) {
       this.objected = true; let won = false; const two = this.people.length < 5; await this.part('objection', async () => { won = two ? await duel(g, sulk!, f.order[0]![0]!) : await trial(g, sulk!); });
-      this.clock.abort(true); g.onInput = null; this.world.canvas.style.transform = '';
-      if (won) {
+      this.clock.abort(true); g.onInput = null; this.world.canvas.style.transform = ''; this.hud.prompt(null); this.hud.timer(null); this.sound.dip(1, 0.3);
+      if (won && !this.quitting) {
         for (const u of undo) { u.p.gain = u.gain; u.p.score = before.get(u.p) ?? 0; u.p.prizes.length = u.prizes; u.p.wear = u.wear; redress(u.p); }
         // two people settle it between the two of them. A whole jury turns the paper round for everybody
-        const was = f.order[0]![0]!, me: Player = sulk, order = two ? f.order.map(q => q.map(p => (p === me ? was : p === was ? me : p))) : [...f.order].reverse(), over: Finish = { ...f, order, best: 'Won it on appeal', worst: { p: was, why: 'Had already won. Then this happened' } }; this.darling = order[0] ?? [];
-        this.points(over, final); await this.part(r.id + ' verdict again', async () => { await this.verdict(over, [], null, {}, true); });
+        const was = f.order[0]![0]!, me: Player = sulk, order = two ? f.order.map(q => q.map(p => (p === me ? was : p === was ? me : p))) : [[me], ...[...f.order].reverse().map(q => q.filter(p => p !== me)).filter(q => q.length)], over: Finish = { ...f, order, best: 'Won it on appeal', worst: { p: was, why: 'Had already won. Then this happened' } }; this.darling = order[0] ?? [];
+        this.points(over, final); this.keep(); await this.part(r.id + ' verdict again', async () => { await this.verdict(over, [], null, {}, true); });
       }
     }
     if (!final && !this.quick && !this.quitting) {
@@ -430,7 +437,7 @@ export class Show {
     const pool = this.rng.shuffle(ROUNDS.filter(r => n >= r.min && n <= r.max && !out.has(r.id) && !this.banned.includes(r.id))).sort((a, b) => (this.seen[a.id] ?? -1) - (this.seen[b.id] ?? -1) || (Number(a.mood === last.mood || a.thumb === last.thumb) - Number(b.mood === last.mood || b.thumb === last.thumb)));
     const fave = ROUNDS.find(r => r.id === this.fave && n >= r.min && n <= r.max && !out.has(r.id) && !this.banned.includes(r.id)), three = fave ? [plan, fave] : [plan]; for (const r of pool) if (three.length < 3 && !three.some(q => q.mood === r.mood)) three.push(r); for (const r of pool) if (three.length < 3 && !three.includes(r)) three.push(r);
     if (three.length < 2) return; who.spot++;
-    const got = await choose(this.game, who, this.rng.shuffle(three), { twist: r => this.twist(r), again: fave?.id }); this.prog[next] = got.r; if (got.said) this.idea = who.name; if (fave) this.fave = ''; this.talk.prime([got.r.id + '.title', got.r.id + '.how', 'edition']);
+    const got = await choose(this.game, who, this.rng.shuffle(three), { twist: r => this.twist(r), again: fave?.id, low: this.rivals.every(p => p.score >= who.score) }); this.prog[next] = got.r; if (got.said) this.idea = who.name; if (fave) this.fave = ''; this.talk.prime([got.r.id + '.title', got.r.id + '.how', 'edition']);
   }
 
   /** One disaster, once more, slowly. */
@@ -451,7 +458,7 @@ export class Show {
     if (f.worst) { f.worst.p.gain += round(top * (n <= 5 ? 0.2 : 0.1)); f.worst.p.prizes.push({ title: 'Worst in Show', why: f.worst.why }); f.worst.p.wear.plasters = Math.min(7, f.worst.p.wear.plasters + 1); redress(f.worst.p); }
     for (const p of f.order[0] ?? []) p.prizes.push({ title: 'Best in Show', why: f.best ?? '' });
     for (const p of this.players) p.score += p.gain;
-    const lead = this.rivals.sort((a, b) => b.score - a.score)[0]; for (const p of this.players) { const c = p === lead && p.score > 0; if (c !== p.wear.crown) { p.wear.crown = c; redress(p); } }
+    const lead = this.table[0]; for (const p of this.players) { const c = p === lead && p.score > 0; if (c !== p.wear.crown) { p.wear.crown = c; redress(p); } }
   }
 
   /** Best and Worst get exactly the same honours. `brief` when the room has just heard it once and only the names have changed. */
@@ -464,11 +471,11 @@ export class Show {
     const wrap = h('div.board' + (tight && !brief ? '.tight' : ''), { style: 'z-index:40;background:none' }, box); this.hud.root.append(wrap);
     // roses and tomatoes: nobody sits through the prizes with idle thumbs
     const old = g.onInput; let next = 0; g.onInput = (p, i) => { if (p.pad?.k !== 'throw' || (i.w !== 'rose' && i.w !== 'tomato') || this.clock.now < next) return; next = this.clock.now + 0.13; this.hud.toss(box, i.w, Number(i.x) || 0, () => this.sound.play(i.w === 'rose' ? 'pop' : 'splat', { vol: 0.3, rate: 0.9 + (p.slot % 6) * 0.08 })); };
-    const arm = () => g.pads({ k: 'throw', ask: 'Your opinion, please', things: ['rose', 'tomato'], note: 'Flick it at the TV', gap: Math.max(400, this.people.length * 60) }, this.players);
+    const arm = () => g.pads({ k: 'throw', ask: 'Your opinion, please', things: ['rose', 'tomato'], note: 'Flick it at the TV', gap: Math.max(400, this.people.length * 60) }, this.players.filter(p => !p.late));
     try {
       if (brief) {
-        box.append(card(b, 'Best in Show', f.best ?? '', '#f5b52e')); if (f.worst) box.append(card(f.worst.p, 'Worst in Show', f.worst.why, '#8a3fd1')); this.sound.play('stamp'); this.sound.play('win', { delay: 0.12 }); this.sound.play('horn', { delay: 0.5 }); this.world.shake(0.5); arm();
-        g.fx(b, { f: '#f5b52e', m: 'BEST!', sub: 'After all', s: 'win', v: [60, 40, 60, 40, 160], ms: 1600 }); if (f.worst) g.fx(f.worst.p, { f: '#8a3fd1', m: 'WORST!', sub: 'An equal honour', s: 'win', v: [200, 60, 200], ms: 1600 });
+        box.append(card(b, 'Best in Show', f.best ?? '', '#f5b52e', best.length - 1)); if (f.worst) box.append(card(f.worst.p, 'Worst in Show', f.worst.why, '#8a3fd1')); this.sound.play('stamp'); this.sound.play('win', { delay: 0.12 }); this.sound.play('horn', { delay: 0.5 }); this.world.shake(0.5); arm();
+        g.fx(best, { f: '#f5b52e', m: 'BEST!', sub: 'After all', s: 'win', v: [60, 40, 60, 40, 160], ms: 1600 }); if (f.worst) g.fx(f.worst.p, { f: '#8a3fd1', m: 'WORST!', sub: 'An equal honour', s: 'win', v: [200, 60, 200], ms: 1600 });
         await this.talk.say('best', { p: b, now: true }); await this.clock.wait(1.5); return null;
       }
       this.sound.dip(0.35, 0.2); this.sound.play('roll');
@@ -488,12 +495,12 @@ export class Show {
         if (l.length) { wrap.append(h('div.also', null, ...l)); this.sound.play('pop'); if (up) g.fx(up.p, { m: 'Most Improved!', s: 'chime', v: [40, 30, 40], ms: 1400 }); }
       }
       if (!sulkers.length) { await this.clock.wait(1.7); return null; }
-      wrap.append(h('div.card.msg.any', null, 'Any objections?')); this.sound.play('bell'); return await anyObjections(g, sulkers, 4.2);
+      wrap.append(h('div.card.msg.any', null, 'Any objections?')); this.sound.play('bell'); return await anyObjections(g, sulkers, 5);
     } finally { g.onInput = old; wrap.remove(); this.hud.layer.replaceChildren(); this.sound.dip(1, 0.3); }
   }
 
   private async standings(before: Map<Player, number>) {
-    const g = this.game, l = this.rivals.sort((a, b) => b.score - a.score);
+    const g = this.game, l = this.table;
     for (const p of l) { this.sendMe(p); g.pad(p, { k: 'wait', msg: `${ordinal(l.findIndex(q => q.score === p.score) + 1)} of ${l.length}`, sub: p.gain ? `+${p.gain.toLocaleString()} points` : 'No points. Character building.', boop: true }); }
     const was = [...l].sort((a, b) => (before.get(b) ?? 0) - (before.get(a) ?? 0)), climb = l.map(p => ({ p, n: was.indexOf(p) - l.indexOf(p) })).sort((a, b) => b.n - a.n)[0], lead = l[0]!, next = this.at + 1 < this.prog.length || !!this.single;
     const [key, p] = !next ? ['final.next'] as const : climb && climb.n >= 3 ? ['standings.climb', climb.p] as const : l[1] && lead.score > 0 && lead.score - l[1].score < lead.score * 0.06 ? ['standings.close'] as const : this.rng.chance(0.55) && lead.score > 0 ? ['standings.lead', lead] as const : ['standings'] as const;
@@ -501,8 +508,9 @@ export class Show {
     const few = l.length <= 5, sad = (q: Player) => q.prizes.some(z => z.title === 'Worst in Show'), here = l.filter(q => q.bot || q.on), wrecks = next ? [] : few ? here : [...new Set([...here.filter(sad).slice(0, 5), ...here.slice(-1)])], traps: [Trap, string, string][] = [['goose', 'An angry goose', '#23994a'], ['jelly', 'A wobbly jelly', '#d31b8f'], ['piano', 'A falling piano', '#24305e']];
     if (wrecks.length) { g.pads({ k: 'pick', ask: 'Choose a trap for the final!', cols: 1, opts: traps.map(t => ({ t: t[1], c: t[2], e: SIGN[t[0]] })), change: true }, wrecks); for (const q of wrecks) g.fx(q, { m: 'REVENGE!', sub: sad(q) ? 'You were Worst. Now choose' : q === l[0] ? 'Before they get you' : 'Now it is your turn', v: [80, 40, 80], s: 'chime', ms: 1100 }); }
     this.clock.wait(1.6, true).then(() => this.talk.say(wrecks.length ? 'traps' : key, { p, now: true })).catch(() => {});
-    await this.hud.board(l, { before: new Map(l.map(p => [p, before.get(p) ?? 0])), secs: next ? 2.6 : wrecks.length ? 5 : 3.4, sub: next ? undefined : wrecks.length ? `${few ? 'Everybody' : list(wrecks.map(q => q.name))} may now ruin the final` : 'One event left, and it is worth a fortune', onStep: i => this.sound.ladder(i, 0.4) });
-    g.traps = wrecks.map(q => ({ p: q, what: traps[q.choice]?.[0] ?? this.rng.pick(traps)[0] }));
+    try { await this.hud.board(l, { before: new Map(l.map(p => [p, before.get(p) ?? 0])), secs: next ? 2.6 : wrecks.length ? 5 : 3.4, sub: next ? undefined : wrecks.length ? `${few ? 'Everybody' : list(wrecks.map(q => q.name))} may now ruin the final` : 'One event left, and it is worth a fortune', onStep: i => this.sound.ladder(i, 0.4) }); }
+    // whatever they chose stands, also when the host is in a hurry
+    finally { g.traps = wrecks.map(q => ({ p: q, what: traps[q.choice]?.[0] ?? this.rng.pick(traps)[0] })); }
   }
 
   /** Halfway through everybody may add to their masterpiece. */

@@ -68,7 +68,7 @@ export const beat: Make<BeatPad> = (pad, ctx) => {
     wordT = 1; hits.push({ t, e: best >= 0 ? be : null }); ctx.send({ w: 'hit', x: best >= 0 ? Math.round(be) : 999, t });
   });
   frames(el, dt => {
-    const say = lesson() ? 'Just practice!' : pad.label; if (head.textContent !== say) head.textContent = say;
+    const say = lesson() ? 'Practice: tap when the rings meet!' : pad.label; if (head.textContent !== say) head.textContent = say;
     const [w, H] = size(), x = w / 2, y = H * 0.56, R = Math.min(w, H) * 0.24, t = ctx.now(); hit = Math.max(0, hit - dt * 6); wordT = Math.max(0, wordT - dt * 1.6);
     times.forEach((b, i) => { const d = b - t; if (d < -250 || d > pad.gap * 2.2 || (res[i] !== null && d < 60)) return; const k = Math.max(0, d / (pad.gap * 2.2)); c.strokeStyle = `rgba(255,255,255,${1 - k * 0.8})`; c.lineWidth = 8 + (1 - k) * 8; c.beginPath(); c.arc(x, y, R * (1 + k * 2.1), 0, 7); c.stroke(); });
     c.fillStyle = '#fffdf6'; c.strokeStyle = '#1d1a26'; c.lineWidth = 9; c.beginPath(); c.arc(x, y, R * (0.94 - hit * 0.1), 0, 7); c.fill(); c.stroke();

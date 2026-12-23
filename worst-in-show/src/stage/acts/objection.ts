@@ -1,4 +1,5 @@
 import { DOT, REGINALD } from '../../content/cast';
+import { Skip } from '../clock';
 import type { Game } from '../game';
 import type { Player } from '../players';
 import { fence, sign, slab, TINT } from '../world/kit';
@@ -9,7 +10,7 @@ import { crowd, theatre } from '../world/sets';
 export async function anyObjections(g: Game, who: Player[], secs: number): Promise<Player | null> {
   let first: Player | null = null; const old = g.onInput;
   g.onInput = (p, i) => { if (!first && who.includes(p) && i.v === 1) first = p; else old?.(p, i); };
-  g.pads({ k: 'btn', mode: 'once', label: 'THAT DID NOT COUNT!', sub: 'Object to the result', tone: '#d8392f' }, who);
+  g.pads({ k: 'btn', mode: 'once', label: 'THAT DID NOT COUNT!', sub: 'Object to the result', tone: '#d8392f', calm: true }, who);
   try { const end = g.now + secs; await g.loop(() => !!first || g.now > end); } finally { g.onInput = old; for (const p of who) if (p !== first) g.rest('Look at the TV!', [p]); }
   return first;
 }
@@ -49,9 +50,12 @@ async function outcome(g: Game, p: Player, u: Puppet, won: boolean, tally: strin
   }
 }
 
+/** The host may skip the celebration, but the judgement stands. */
+const decided = (e: unknown) => { if (!(e instanceof Skip)) throw e; };
+
 /** Ten seconds to plead out loud while the room votes. Resolves true when the result must be turned upside down. */
 export async function trial(g: Game, p: Player): Promise<boolean> {
-  const w = g.world, jury = g.all.filter(q => q !== p && !q.bot?.npc && (q.bot || q.on)), [u] = await court(g, [p]) as [Puppet];
+  const w = g.world, jury = g.all.filter(q => q !== p && !q.bot?.npc && (q.bot || q.on) && !q.late), [u] = await court(g, [p]) as [Puppet];
   g.pads({ k: 'pick', ask: `Did it count? Listen to ${p.name}`, cols: 1, opts: [{ t: 'It counted', c: '#23994a' }, { t: 'It did NOT count', c: '#d8392f' }], change: true, end: g.ms + 13500 }, jury);
   g.rest('SPEAK!', [p], 'Out loud. Convince the room!'); g.fx(p, { m: 'SPEAK!', sub: 'Convince the room!', v: [200, 60, 200], ms: 1500 });
   g.hud.prompt('Did it count?', `${p.name} has ten seconds to convince you`);
@@ -60,7 +64,7 @@ export async function trial(g: Game, p: Player): Promise<boolean> {
   await Promise.all([g.gather({ secs: 13, who: jury, done: q => q.choice >= 0 }), g.wait(8)]);
   await g.wait(0.35); const no = jury.filter(q => q.choice === 1).length, yes = jury.filter(q => q.choice === 0).length, won = no > yes;
   g.rest('The judge has decided', g.all); g.hud.prompt(null); w.look({ x: 2.4, y: 4.4, z: 12.5, lx: 2.6, ly: 4, lz: 0 }, 1.4); await g.hush(1.7);
-  await outcome(g, p, u, won, won ? `${no} to ${yes}: it did not count` : `${yes} to ${no}: it counted`); return won;
+  await outcome(g, p, u, won, won ? `${no} to ${yes}: it did not count` : `${yes} to ${no}: it counted`).catch(decided); return won;
 }
 
 const FIVE = 5000;
@@ -79,11 +83,11 @@ export async function duel(g: Game, p: Player, rival: Player): Promise<boolean> 
     s.up = Math.max(t, s.down + 1); s.u.mood = 'idle'; s.u.punch(0.4); g.play('deflate', { vol: 0.6 }); w.tag(s.u, '?', { c: q.c, size: 1.6 }); g.rest('Locked in. Look up!', [q]); } };
   g.botPlay = (q, dt, send) => { const s = at.get(q), b = q.bot!; if (!s) return false; b.t -= dt; if (b.plan !== q.padId) { b.plan = q.padId; b.t = g.rng.range(0.6, 1.8); } if (b.t <= 0) { send({ v: s.down ? 0 : 1, t: g.ms }); b.t = s.down && !s.up ? 5 + g.rng.bell() * (1.3 - b.skill) * 2 : 99; } return true; };
   try {
-    g.pads({ k: 'btn', mode: 'hold', label: 'HOLD', sub: 'Let go after exactly 5 seconds', tone: '#d8392f' }, two); g.pads({ k: 'btn', mode: 'tap', label: 'HONK!', sub: 'Put them off', tone: '#ff7f1f', note: 'And count out loud. Badly!' }, g.all.filter(q => !two.includes(q)));
-    g.hud.prompt('Exactly five seconds!', 'Nearest wins. Everybody else: count out loud and honk');
-    const from = g.now; await g.loop((_, t) => { for (const s of at.values()) if (s.down && !s.up) s.u.spin = Math.sin(t * 22) * 0.05; return [...at.values()].every(s => s.up) || g.now - from > 14; });
+    g.pads({ k: 'btn', mode: 'hold', label: 'HOLD', sub: 'Let go after exactly 5 seconds', tone: '#d8392f' }, two); g.pads({ k: 'btn', mode: 'tap', label: 'HONK!', sub: 'Put them off', tone: '#ff7f1f', note: 'And count out loud. Badly!' }, g.all.filter(q => !two.includes(q) && !q.bot?.npc && !q.late));
+    g.hud.prompt('Exactly five seconds!', 'Nearest wins. Everybody else: honk!');
+    const from = g.now; await g.loop((_, t) => { for (const s of at.values()) if (s.down && !s.up) s.u.spin = Math.sin(t * 22) * 0.05; const l = [...at.values()]; return l.every(s => s.up) || g.now - from > (l.some(s => s.down && !s.up) ? 22 : 14); });
   } finally { g.onInput = oldIn; g.botPlay = oldBot; for (const s of at.values()) s.u.spin = 0; }
-  const off = (q: Player) => { const s = at.get(q)!; return s.up ? Math.abs(s.up - s.down - FIVE) : 1e9; }, say = (q: Player) => { const s = at.get(q)!; return s.up ? ((s.up - s.down) / 1000).toFixed(2) : 'nothing'; }, won = off(p) < off(rival);
-  g.rest('The judge has decided', g.all); g.hud.prompt(null); await g.hush(1.5); for (const q of two) { const s = at.get(q)!; w.tag(s.u, s.up ? say(q) + ' s' : 'never pressed', { c: q.c, size: 1.6 }); g.play('ding', { rate: q === p ? 1 : 1.2 }); await g.wait(0.7); }
-  await outcome(g, p, at.get(p)!.u, won, `${p.name} ${say(p)}, ${rival.name} ${say(rival)}`); return won;
+  const off = (q: Player) => { const s = at.get(q)!; return s.up ? Math.abs(s.up - s.down - FIVE) : 1e9; }, say = (q: Player) => { const s = at.get(q)!; return s.up ? ((s.up - s.down) / 1000).toFixed(2) : s.down ? 'for ever' : 'nothing'; }, won = off(p) < off(rival);
+  g.rest('The judge has decided', g.all); g.hud.prompt(null); await g.hush(1.5); for (const q of two) { const s = at.get(q)!; w.tag(s.u, s.up ? say(q) + ' s' : s.down ? 'never let go' : 'never pressed', { c: q.c, size: 1.6 }); g.play('ding', { rate: q === p ? 1 : 1.2 }); await g.wait(0.7); }
+  await outcome(g, p, at.get(p)!.u, won, `${p.name} ${say(p)}, ${rival.name} ${say(rival)}`).catch(decided); return won;
 }
