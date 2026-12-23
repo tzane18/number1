@@ -227,7 +227,8 @@ function hello() { tell({ t: 'hi', v: PROTO, n: joined ? name : undefined, d: jo
 function connect() {
   link?.stop();
   me = null; padId = -1; early = null; selfie = null;
-  show(h('div.join', null, logo(), h('div.mid', null, 'Finding the room…')), 'plain');
+  const looking = h('div.mid', null, 'Finding the room…'); show(h('div.join', null, logo(), looking), 'plain');
+  setTimeout(() => { if (looking.isConnected) looking.textContent = 'Still looking. Is this phone online? If it is, the TV knows what is wrong.'; }, 7000);
   link = new Link(() => `${wsBase()}/ws/${code}?role=phone&pid=${pid}`, {
     open() { samples = []; hello(); syncClock(); },
     status(up) { app.classList.toggle('off', !up); if (up) document.querySelector('.lost')?.remove(); else if (me && !document.querySelector('.lost')) setTimeout(() => { if (link && !link.up && me && !document.querySelector('.lost')) app.append(h('div.card.lost', null, 'Reconnecting. Your seat is safe.')); }, 1200); },

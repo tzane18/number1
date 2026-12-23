@@ -31,7 +31,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 | A phone lost the TV | Wait five seconds, or reload the page. The seat and the points are kept. |
 | The laptop was restarted | Open the same address in the same browser. Everybody is still there, and the show carries on where it was. |
 | The laptop lost the internet | The show waits, and carries on by itself when the line is back. A phone can lend the laptop its hotspot. |
-| Hours into a big party, nobody gets a line any more | The free server has a daily allowance, see below. |
+| Hours into a big party, the TV says that the free server does not answer | It has a daily allowance, see below. |
 | The announcer cannot say a name | Tap your own face on the phone while you wait, and try a nickname. |
 | The browser built into a smart TV | It may work, but it was not made for this. Use a laptop. |
 | An old phone | iPhones and iPads from iOS 12 on, and Android phones with a Chrome from 2018 or later. |
@@ -39,7 +39,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 
 ## A very big party
 
-The game's server is free and has a daily allowance, shared with everything else in the same Cloudflare account. Read in the strictest way, it lasts for about an hour and a quarter of show with thirty people who never stop tapping, two and a half hours with fifteen and almost four hours with ten, and it starts afresh at midnight UTC (seven in the evening in New York, four in the afternoon in Los Angeles). Most families will never notice. If you expect more than about fifteen people for a whole evening, do one of these two things the day before:
+The game's server is free and has a daily allowance, shared with everything else in the same Cloudflare account. Read in the strictest way, it lasts for about one hour of show with thirty people who never stop tapping, two hours with fifteen and three hours with ten, and it starts afresh at midnight UTC (seven in the evening in New York, four in the afternoon in Los Angeles). Most families will never notice. If you expect more than about fifteen people for a whole evening, do one of these two things the day before:
 
 * switch that Cloudflare account to the paid Workers plan for a month (5 dollars), or
 * let the laptop be the server, see "Run it yourself" in the README. Then there is no limit at all, and no internet is needed either.

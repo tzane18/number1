@@ -115,19 +115,25 @@ export class Show {
     this.hud.join(code, base, url); this.joinInfo = { code, base, url };
     if (!this.players.length && save && !this.opt.auto) { try { this.restore(JSON.parse(save) as Save); } catch { /* old format */ } }
     for (const p of this.players) if (!p.bot) { const on = here.some(x => x.slot === p.slot); if (p.on && !on) this.onLeave(p.slot); p.on = on; if (on) this.greet(p); }
-    this.drawLobby(); this.electHost();
-    if (this.marooned) { this.marooned = false; this.veil?.replaceChildren(h('b.show', null, 'Here we go!'), 'The internet is back.'); setTimeout(() => this.pause(false), 1500); }
+    this.drawLobby(); this.electHost(); clearTimeout(this.adrift);
+    if (this.marooned) { this.marooned = false; this.veil?.replaceChildren(h('b.show', null, 'Here we go!'), 'The phones can hear us again.'); setTimeout(() => this.pause(false), 1500); }
   }
   /** a timer for when the TV has no line, and whether the show is waiting because of it */ private adrift = 0; private marooned = false;
   /** A short wobble is nobody's business. After a few seconds without a line nobody can press anything any more, so the show waits, and carries on by itself. */
-  private line(up: boolean) {
-    clearTimeout(this.adrift); if (up || this.phase === 'gate') return;
-    this.hud.toast('The internet wobbled. Hold on.', '#ff7f1f', 2);
+  private line(up: boolean) { if (up || this.phase === 'gate') return; this.hud.toast('The internet wobbled. Hold on.', '#ff7f1f', 2); this.search(4); }
+  private search(secs: number) {
+    clearTimeout(this.adrift);
     this.adrift = window.setTimeout(() => {
-      if (this.phase === 'lobby') { this.hud.toast('No internet. Is the laptop still on the Wi-Fi?', '#ff7f1f', 8); return; }
       if (this.clock.paused) return;
-      this.marooned = true; this.pause(true, 'One moment!', 'The laptop has lost the internet. The show waits, and carries on by itself.');
-    }, 4000);
+      this.pause(true, 'One moment!', 'Looking for the phones.'); this.marooned = true;
+      void this.blame().then(t => { if (this.marooned && this.veil) this.veil.lastChild!.textContent = t; });
+    }, secs * 1000);
+  }
+  /** The page itself comes from another place than the line to the phones. If that place still answers, it is not the Wi-Fi */
+  private async blame() {
+    const web = await fetch('/icon.svg?' + Date.now(), { cache: 'no-store' }).then(r => r.ok, () => false), wait = this.phase === 'lobby' ? 'As soon as it is back, the doors open.' : 'The show waits, and carries on by itself.';
+    if (web) return 'The free server does not answer. If that lasts, today\u2019s allowance is used up: it starts afresh at midnight UTC. The host guide knows two ways around it.';
+    return (/^(localhost$|[\d.]+$|\[)/.test(location.hostname) ? 'The server on this laptop has stopped. Start it again. ' : 'The laptop has lost the internet. ') + wait;
   }
   joinInfo = { code: '', base: '', url: '' };
 
@@ -280,7 +286,7 @@ export class Show {
     this.phase = 'lobby'; this.now = 'lobby'; this.single = null; this.hostNews(true);
     this.world.strike(); this.hud.clear(); this.hud.showJoin(false); this.hud.root.classList.add('green');
     const set = lobby(this.game); this.onDrawn = p => set.drawn(p); this.onGone = p => set.gone(p); this.onRename = () => set.renamed(); this.onBoop = p => set.tap(p); this.onNew = () => {};
-    this.drawLobby(); await this.hud.open(); this.hud.untitle();
+    this.drawLobby(); if (!this.joinInfo.code) this.search(5); await this.hud.open(); this.hud.untitle();
     const start = new Promise<void>(ok => { this.go = () => { if (this.players.length) ok(); }; });
     for (const p of this.players) this.welcome(p);
     if (this.opt.auto) await this.clock.wait(this.quick ? 0.2 : 1.5).catch(() => {}); else await start;
