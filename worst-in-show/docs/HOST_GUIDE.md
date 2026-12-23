@@ -9,7 +9,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 ## Good to know
 
 * **Explain nothing.** The TV does it, in one sentence, before every event.
-* **The next show starts by itself** after the prizes, in a bigger place. To stop, press "Back to the green".
+* **The next show starts by itself** half a minute after the prizes, in a bigger place. Pause holds it while you fill the glasses (the wheel on the host's phone, or the space bar). To stop, press "Back to the green".
 * **The little wheel on the host's phone** opens a menu: pause, skip an event, never play it again, a short or a long show, just one event, or let somebody else be the host.
 * **Three or four people?** The house lends you a few creatures to fill the stage. They cannot win.
 * **No TV?** A laptop in the middle of the table does the job for a small group. A big tablet should too, but try it first.
@@ -37,7 +37,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 
 ## Keys on the laptop
 
-Space pauses and carries on, N skips an event, the up and down arrows change the volume, F is full screen, B adds a house creature while you wait on the green.
+Space pauses and carries on, also while the next show is counting down. N skips an event, the up and down arrows change the volume, F is full screen, B adds a house creature while you wait on the green.
 
 ## For the best evening
 

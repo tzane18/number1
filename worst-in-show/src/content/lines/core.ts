@@ -127,7 +127,7 @@ export const CORE: Lines = {
     { w: 'R', t: 'One event remains. It is worth a fortune.' }, { w: 'D', t: 'The Grand Final! Anybody can still win this! Anybody!' }, { w: 'R', t: 'Everything is still possible. Unfortunately.' },
   ],
   'winner.wait': [{ w: 'R', t: 'And tonight, the very Best in Show.' }, { w: 'R', t: 'Your champion of the evening.' }],
-  'winner': [{ w: 'R', t: '{p}! Of all people!' }, { w: 'R', t: '{p}! I always knew!' }, { w: 'R', t: '{p}! Somebody ring the mayor!' }],
+  'winner': [{ w: 'R', t: '{p}! Who would have thought it!' }, { w: 'R', t: '{p}! I always knew!' }, { w: 'R', t: '{p}! Somebody ring the mayor!' }],
   'wreck': [{ w: 'R', t: 'And the highest honour of all. Worst in Show, {p}!' }, { w: 'R', t: 'And our most glorious disaster. {p}!' }],
   'encore': [
     { w: 'R', t: 'Nobody move. There is another show.' }, { w: 'D', t: 'Again! Again! Again!' }, { w: 'R', t: 'I am told we are going somewhere bigger.' }, { w: 'D', t: 'One more? Go on. One more!' }, { w: 'R', t: 'Stay where you are. The van is outside.' },

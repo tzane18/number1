@@ -79,7 +79,7 @@ const climb: Round = {
     'climb.trap': [{ w: 'R', t: 'With warm regards from {p}.' }, { w: 'R', t: 'Revenge, by {p}.' }, { w: 'D', t: 'Oh, that one was personal!' }],
     'climb.last': [{ w: 'D', t: 'Everybody back in! One last leap!' }, { w: 'R', t: 'The custard has thrown them all up again. Charming.' }, { w: 'D', t: 'It is anybody\'s! It is really anybody\'s!' }, { w: 'R', t: 'Form an orderly queue. Or do not.' }],
     'climb.miss': [{ w: 'R', t: 'Missed. Oh, that is going to sting.' }, { w: 'D', t: 'So close! And now so far!' }, { w: 'R', t: 'One does not simply sit down.' }],
-    'climb.win': [{ w: 'R', t: 'All rise for {p}!' }, { w: 'R', t: 'The throne belongs to {p}!' }, { w: 'R', t: 'Ruler of all this furniture: {p}!' }],
+    'climb.win': [{ w: 'R', t: 'Everybody, please stand for {p}!' }, { w: 'R', t: 'The throne belongs to {p}!' }, { w: 'R', t: 'Ruler of all this furniture: {p}!' }],
   },
 
   set(g) {

@@ -33,6 +33,16 @@ Merged from every study. When a choice in the code looks odd, the reason is usua
 * **Found:** A blank sheet of paper frightens people who cannot draw. **Now:** A pair of googly eyes is already there, watching the pen.
 * **Found:** With three people a jury is two cousins. **Now:** Below five people an objection is settled by a duel: hold a button for exactly five seconds.
 
+Later eight simulated relatives watched the record of a whole evening, each from their own chair (the prompt is in [prompts/06-relatives-panel.md](prompts/06-relatives-panel.md)). What at least three of them agreed on, and what became of it:
+
+* **Found:** Somebody won the evening by 30 points and the TV never said so. **Now:** The podium says how close it was, and no phone shows the final score before the TV does.
+* **Found:** Half a minute without a job after every event. **Now:** Everybody throws roses and tomatoes at the prize cards, and a second verdict after an appeal takes four seconds.
+* **Found:** Whoever was last got nothing to look forward to. **Now:** The last person always gets a trap for the final, nobody chooses twice in one show, and nobody at the bottom is told they were in the middle.
+* **Found:** A slow thumb lost the duel with one tap. **Now:** A tap does not count as an answer.
+* **Found:** Those who cannot read had to guess the rules. **Now:** Dot says every rule out loud the first time, and every button in a menu has a picture.
+* **Found:** Names were hard to tell apart in a crowd. **Now:** Every name tag has the colour of its owner.
+* **Found:** Sixteen seconds between two shows, and no way to stop the clock. **Now:** Half a minute, and pause works.
+
 
 ## Phone as controller comedy games
 
