@@ -1,0 +1,57 @@
+import { LINES, pieces, voiceKey, type Line } from '../content/lines';
+import { Bag, type Rng } from '../shared/rng';
+import type { Sound } from './audio/audio';
+import type { Clock } from './clock';
+import type { Player } from './players';
+import type { Hud } from './ui/hud';
+
+export interface SayOpts {
+  p?: Player; q?: Player;
+  /** speak over whoever is talking now */ now?: boolean;
+  /** wait for the current line to finish instead of being dropped */ queue?: boolean;
+}
+
+/** The commentary box. Picks a fresh variant, shows the subtitle, plays the recording. */
+export class Talk {
+  private bags = new Map<string, Bag<Line>>();
+  private until = 0;
+  /** everything said this session, for the tests and the critics */
+  log: { at: number; who: string; text: string }[] = [];
+  constructor(private clock: Clock, private hud: Hud, private sound: Sound, private rng: Rng) {}
+
+  get busy() { return this.clock.now < this.until; }
+  /** Resolves when the line is over. Unknown keys are ignored so that content can lag behind code. */
+  async say(key: string, o: SayOpts = {}): Promise<void> {
+    if (this.busy && !o.now) { if (!o.queue) return; await this.clock.wait(this.until - this.clock.now + 0.12); if (this.busy) return; }
+    const line = this.choose(key, o); if (!line) return;
+    const fill = (v: string) => (v === 'q' ? o.q : o.p);
+    const text = line.t.replace(/\{([a-z])\}/g, (_, v: string) => fill(v)?.name ?? '');
+    const parts = pieces(line).map(b => { if ('s' in b) return { line: voiceKey(line.w, b.s) }; const p = fill(b.v)!; const k = this.sound.nameKey(p.name); return k ? { name: k } : { name: '#' + p.cn.toLowerCase() }; });
+    // reading speed as a stand-in when there is no recording
+    let secs = Math.max(1.1, 0.35 + text.length * 0.058);
+    const known = parts.reduce((s, b) => { const d = this.sound.duration(b); return d === null ? NaN : s + d; }, 0);
+    if (!Number.isNaN(known)) secs = known;
+    this.until = this.clock.now + secs + 0.08;
+    this.log.push({ at: this.clock.now, who: line.w, text }); if (this.log.length > 600) this.log.shift();
+    this.hud.caption(line.w, text, secs + 0.35);
+    void this.sound.speak(parts);
+    await this.clock.wait(secs + 0.08);
+  }
+  hush() { this.until = 0; this.sound.shush(); this.hud.hush(); }
+  /** Fetch recordings for lines that are about to be needed. */
+  prime(keys: string[], ps: Player[] = []) {
+    const want: { line?: string; name?: string }[] = [];
+    for (const k of keys) for (const l of LINES[k] ?? []) for (const b of pieces(l)) if ('s' in b) want.push({ line: voiceKey(l.w, b.s) });
+    for (const p of ps) want.push({ name: this.sound.nameKey(p.name) ?? '#' + p.cn.toLowerCase() });
+    this.sound.prime(want);
+  }
+
+  private choose(key: string, o: SayOpts): Line | null {
+    const all = LINES[key]; if (!all?.length) return null;
+    // a line that needs a name we were not given cannot be used
+    const ok = all.filter(l => (!l.t.includes('{p}') || o.p) && (!l.t.includes('{q}') || o.q)); if (!ok.length) return null;
+    const bk = key + (o.p ? 'p' : '') + (o.q ? 'q' : '');
+    let bag = this.bags.get(bk); if (!bag) this.bags.set(bk, (bag = new Bag(ok, this.rng)));
+    return bag.next();
+  }
+}

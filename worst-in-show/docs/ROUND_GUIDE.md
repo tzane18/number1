@@ -1,0 +1,85 @@
+# How to build an event for Worst in Show
+
+Read this first, then your event's brief in `docs/EVENTS.md`, then `src/stage/game.ts` (the whole interface), then `src/stage/rounds/sumo.ts` (a finished event to copy the shape of).
+
+## What we are making
+
+A party game for one family in one living room: 3 to 30 people, aged 6 to 90, on Christmas. One TV shows a paper toy theatre. Everybody holds a phone. Early on, everybody drew a creature with a finger ("Draw yourself as an animal"). Those scribbles got googly eyes, noodle limbs, white gloves and coloured shoes, and they are tonight's contestants in the grandest, most badly judged village show on earth. **The contestants are the comedy.** Your event exists to make them suffer beautifully.
+
+Two people commentate: **Sir Reginald** (R), chief judge, a walrus in a top hat, British, deadly serious, treats all of this as the Olympics; and **Dot** (D), his American co-host, warm, delighted, slightly too honest.
+
+Every event crowns a **Best in Show** and a **Worst in Show**, and they are equal honours. The most glorious disaster is worth cheering for as much as the win.
+
+The bar is a top shelf console party game. Not "works". People must laugh out loud, shout at each other, and ask for it again.
+
+## Laws (from the research, not negotiable)
+
+1. **One verb.** A six year old and a great grandmother understand it from the title card in five seconds. No tutorial, no second rule. If you need the word "but", simplify.
+2. **Nobody waits, nobody is out.** Every phone has a live job from start to finish. Knocked out players keep the same gesture and get a new, meaner purpose (sumo: fall in the custard, fire cabbages). Never more than ten seconds with nothing to do.
+3. **Failure must be funnier than success.** A room full of robots pressing randomly must still be worth watching. Real physics, tumbling, squashing, flailing, dizzy eyes, custard. Hurt bodies, never faces or feelings. No jokes about how somebody looks, their age, money, or their drawing being bad.
+4. **Always know who and why.** When something happens to somebody, say or show their name (`g.spot`, `g.world.tag`, commentary). In a big crowd people must be able to find themselves: `g.world.tagAll(g.players)` at the start does this.
+5. **Skill you can feel, with luck on top.** About 80 percent skill. The same input is as rich with 3 players as with 30. Change the grouping, the arena, the camera and the character scale, not the rules.
+6. **It gets faster and worse.** Every few seconds something escalates. Something surprising happens halfway through anything longer than 30 seconds. Show hazards at least a second before they hurt.
+7. **Tension, silence, release.** Big outcomes get a hush, a beat of silence, then the hit. Use `g.hush()`, slow motion (`g.world.slow = 0.35`), camera pushes, then `g.hit(...)`, confetti, `g.play('win')`. Small outcomes get small effects. Save tier 3 for one moment per event.
+8. **40 to 75 seconds** from curtain up to `g.finish`, never over 90, at any number of players. With only 3 or 4 players an event can finish too quickly: play best of three, or more goes.
+9. **Fair on bad Wi-Fi.** Anything about timing is judged with the timestamp from the phone (`i.t`, `p.heldAt`: already converted to TV milliseconds, corrected for that phone's connection), never by when the message arrived. Wait at least 350 ms after a deadline before you judge it. Presses can arrive up to about 300 ms late. Ties within 50 ms are ties.
+10. **Readable from the sofa.** One thing to look at. Text at least 40 design pixels tall (1920 x 1080 design), on solid cards. Nobody has to read during action. Big shapes, clean silhouettes, strong colours. Use the space: contestants should be as big on screen as the number of players allows.
+
+## What you own
+
+You may create or change ONLY:
+- `src/stage/rounds/<id>.ts` (your event, `export default` a `Round`)
+- `src/phone/pads/custom/<id>.ts` (only if no built in pad does the job; `export default` a `Make`, pad `{ k: 'custom', kind: '<id>', ... }`)
+- `src/stage/rounds/_<id>*.ts` (extra files; the underscore keeps them out of the registry)
+
+Files register themselves by existing. **Never edit shared files** (game, world, hud, audio, show, proto, tools...): other people are working in this folder right now. If something shared is broken or missing, work around it in your own file and say so in your report. Never run git commands that change anything (no add, commit, stash, checkout, reset).
+
+## The toolbox (read the source, it is short and commented)
+
+- `g.players`, `p.name`, `p.c` (their shoe colour), `p.body` (heft, stride, grip, drag, round: 0.82 to 1.2 multipliers from the shape they drew. **Use at least one in every event** so shape matters a little), `p.bot`, `g.rng` (never `Math.random` for anything that matters).
+- Time: `g.now` (s), `g.ms`, `await g.wait(s)`, `await g.loop((dt, t) => done?)`, `g.during(fn)` for physics in the background, `g.later(s, fn)`. All of it pauses, skips and cleans itself up. Never use setTimeout, setInterval, requestAnimationFrame, performance.now or Date. Never catch the `Skip` error thrown by an awaited g.wait; use try/finally if you must tidy up.
+- Phones: `g.pad(p, pad)`, `g.pads(pad or p => pad)`, `g.up(p, {label, sub, note, meter, tone, lock})` to change the pad under their thumb without replacing it, `g.fx(p, {m:'SPLAT!', sub, f:'#colour', v:[60,30,60], s:'hurt', ms})`, `g.rest()` for "Look at the TV!". Pads: `btn` (hold, tap, once), `puff`, `sling`, `pick`, `throw`, `slide`, `beat`, `cut`, `draw`, `text`, `wait`. See `src/shared/proto.ts` and `src/phone/pads/`. Sounds a phone knows: see `src/phone/sound.ts`.
+  Do not send `g.up` or `g.fx` to everybody many times a second: at most about 4 updates a second per phone.
+- Input state lives on the player: `p.held`, `p.heldAt`, `p.taps` (read and reset), `p.aim`, `p.choice`, `p.done`, `p.slide`, `p.fainted`, `p.last`. Or react at once with `g.onInput = (p, i) => {...}`. Putting a new pad on a phone resets them.
+- `await g.gather({ secs, done })` waits with a clock on the TV and never waits for people who wandered off. `g.draw`, `g.choose` build on it.
+- Puppets: `const u = g.puppet(p)`; set `u.x, u.y, u.z` (feet), `u.vx, u.vy, u.vz` (only drives the animation), `u.face`, `u.spin`, `u.scale`, `u.mood` (idle run air flail cheer sad dizzy sit dance brace float freeze), `u.ghost`, `u.flash`, `u.punch(±0.3)` squash, `u.jolt(±0.3)` bend, `u.place(x,y,z)` to teleport. About 2.2 units tall at scale 1. They are flat paper facing the camera: keep the camera low (about 15 to 30 degrees down) or they look like cards on a floor. Move puppets only from `g.loop` or `g.during`, never from `world.every`, or the replay fights you.
+- `g.world`: `look({x,y,z,lx,ly,lz,fov}, secs)` glide the camera, `chase({...}, k)` follow every frame, `shake`, `punch`, `slow`, `hitstop`, `add(object, x,y,z)`, `prop(doodle, height, x,y,z)` hand drawn paper scenery, `extra(doodle, colour)` a puppet that belongs to nobody (put `REGINALD` and `DOT` from `src/content/cast.ts` in the scene!), `every(fn)` for scenery that moves by itself, `bits.burst(kind, x,y,z, count, opts)`, `bits.confetti()`, `spread(r)` for the shadow area.
+- Scenery: `world/kit.ts` (slab, cutShape, disc, hill, poster, sign, fence, bunting, rope, paint, TINT) and `world/sets.ts` (`green`, `theatre`, `marquee`, `crowd`, `judges`). Everything is corrugated cardboard, poster paint and paper. New creatures and props are drawn as doodles with `Pen` from `src/content/sketch.ts` so they match what people drew. Give your event its own place with its own colours: a farm, a kitchen table, a rooftop, a swamp, a cathedral of jelly. Not another green field.
+- `g.moment(p)` at the exact instant something awful happens to somebody: if they end up Worst in Show, it is replayed in slow motion, close up, before the prizes. Always call it.
+- `g.spot(p)` names somebody and buzzes them. `g.bonus(p, points, why)` for small extras (under 250).
+- `g.hud`: `prompt(text, sub, slim)`, `timer(end)`, `await big(text, {secs, c})`, `toast(text, colour)`, `layer` (your own DOM, built with `h()`; sizes as `calc(40 * var(--u))` where `--u` is a design pixel). Prefer things in the world to boxes on top of it. The top right corner belongs to the join code, the top left to the clock, the bottom middle to captions.
+- Sound: `g.play(name, {vol, rate, pan, delay})` names in `src/stage/audio/audio.ts`; `g.sound.ladder(i)` rising notes for counting; `g.sound.hurry(1.15)` speeds the music up; `g.sound.dip(0.2)` pulls it down; `g.sound.beat()` where the beat is. Everything that happens needs a sound.
+- `g.finish({ order, best, worst })` once, at the end. `order` is best first with ties in the same inner array and must contain **every** player in `g.players` exactly once. `best` and `worst.why` are what appears on the prize cards: under nine words, specific to what they did just now, funny, kind, with numbers when there are numbers ("Flew eleven metres. Backwards."). `worst` goes to the most spectacular disaster, not automatically to last place, and never to the winner.
+- `g.botPlay = (p, dt, send) => true` makes robots play properly using `p.bot.skill`, `.nerve`, `.speed` (0 to 1). They must look like real people: some good, some hopeless, all a little random. Families of three play against them, so they matter.
+
+## Commentary
+
+`lines: { '<id>.title': [...], '<id>.something': [...] }`, spoken with `void g.say('<id>.something', { p }).catch(() => {})`. Lines are recorded by voice actors afterwards.
+- 6 to 9 keys, 3 to 5 variants each, 25 to 40 lines in total. At most 10 words each, most about 6. Every line must be able to stand alone and be funny the third time.
+- `<id>.title` is spoken over the title card (about three seconds). Do not repeat the rule in it: people are reading that.
+- Only R may use `{p}` (a player's name) and `{q}` (a second one), and only at the start or the end of a sentence, because names are recorded separately. D never says names.
+- Write numbers as words. Plain letters and simple punctuation only. No dashes used as punctuation anywhere, in lines, code comments, or on screen: use a comma, a colon or a new sentence.
+- Speak rarely: one line every 5 seconds or so. Silence after a big moment is funnier. Jokes come from the characters taking it seriously. No puns about Christmas needed.
+
+## Working method
+
+```bash
+cd /home/user/number1/worst-in-show
+export WIS_ROUNDS=<id> WIS_OUT=/tmp/claude-0/s/849879541069/scratchpad/out-<id>     # your own private build
+node tools/build.mjs --dev                                                              # 2 seconds
+node tools/see.mjs --only=<id> --bots=10 --for=75 --every=2 --out=$WIS_OUT/pics         # plays it with robots, takes pictures
+node tools/see.mjs --only=<id> --bots=30 --nopics --speed=5 --for=30 --seed=3 --out=$WIS_OUT/fast   # quick logic check, prints the result
+node tools/family.mjs --phones=3 --only=<id> --for=70 --out=$WIS_OUT/fam                # real phone pages with thumbs (slower)
+npx tsc --noEmit | grep -E "rounds/_?<id>|custom/<id>"                                  # only your own errors matter
+```
+`see.mjs` writes `sheet-1.png`... (contact sheets of 16 pictures) and single frames `001.png`...: **look at them with the Read tool, every time**. Use `--every=0.4 --for=20` around the important moment to check motion. Only three browsers may run at once on this machine and the others queue, so think first, run second, and never start more than one at a time yourself. This machine has no graphics card: the frame rate in tests is low, judge the picture and the timing, not the smoothness.
+
+Work in this order: get it playable end to end with 10 robots; look; fix the camera and the size of things; make the failure funny; escalate; then 3, 4, 20 and 30 players; then a real phone run; then polish set, sound cues, commentary, prize texts. Then look at it once more as a bored teenager and as a confused grandfather, and fix what they would complain about.
+
+Checklist before you report:
+- [ ] Runs clean ("clean" printed) at 3, 10 and 30 players, 40 to 75 seconds each, several seeds.
+- [ ] `g.finish` always called, order complete, worst is never the winner.
+- [ ] Every phone always has a live job; phones say something useful at every moment.
+- [ ] Nobody can break it: nobody presses anything at all, everybody holds for ever, somebody disconnects (`p.on` false).
+- [ ] The first ten seconds make sense to somebody who did not read the title card.
+- [ ] At least one moment that made you laugh. If there is none, it is not finished.

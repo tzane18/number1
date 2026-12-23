@@ -1,0 +1,53 @@
+// Real phones, real touches: opens the TV and a few phone sized browsers, types names, draws creatures, starts the show and plays with thumbs.
+//   node tools/family.mjs --phones=3 --only=sumo --for=60 --out=/some/dir [--bots=2] [--every=2]
+import { createRequire } from 'node:module';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
+const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = a.out || '/tmp/family', N = +(a.phones || 3), port = +(a.port || 8000 + Math.floor(Math.random() * 900)), secs = +(a.for || 60), every = +(a.every || 2.5);
+rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
+const log = [], say = s => { log.push(s); console.log(s); }; let bad = 0;
+const srv = a.url ? null : spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore', env: { ...process.env, WIS_LAG: String(a.lag || 0) } });
+const base = a.url || `http://localhost:${port}`; await new Promise(ok => setTimeout(ok, 500));
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+const watch = (page, who) => { page.on('console', m => { const t = m.text(); if (/GPU stall|GL Driver|swiftshader/i.test(t) || /\/audio\//.test(m.location().url)) return; if (m.type() === 'error') { bad++; say(`[${who} error] ${t.slice(0, 500)}`); } }); page.on('pageerror', e => { bad++; say(`[${who} CRASH] ${String(e.stack || e).slice(0, 700)}`); }); };
+const NAMES = ['Grandma', 'Dad', 'Mia', 'Uncle Rob', 'Theo', 'Mum', 'Zoe', 'Grandpa'];
+try {
+  const tv = await browser.newPage({ viewport: { width: 960, height: 540 } }); watch(tv, 'tv');
+  await tv.goto(`${base}/tv?${new URLSearchParams({ bots: String(a.bots ?? 0), ...(a.only ? { only: String(a.only) } : {}), ...(a.events ? { events: String(a.events) } : {}), ...(a.seed ? { seed: String(a.seed) } : {}) })}`);
+  await tv.waitForSelector('.gate .go'); await tv.waitForTimeout(500); await tv.screenshot({ path: join(out, 'tv-gate.png') }); await tv.click('.gate .go');
+  await tv.waitForFunction(() => window.wis?.show?.joinInfo?.code); const code = await tv.evaluate(() => window.wis.show.joinInfo.code); await tv.waitForTimeout(1500); await tv.screenshot({ path: join(out, 'tv-empty.png') });
+  const kinds = ['iPhone 13', 'Pixel 7', 'iPhone SE', 'Galaxy S9+', 'iPad Mini'], ph = [];
+  for (let i = 0; i < N; i++) { const cx = await browser.newContext({ ...devices[kinds[i % kinds.length]], deviceScaleFactor: 1 }); const p = await cx.newPage(); watch(p, NAMES[i]); await p.goto(`${base}/${code}`); ph.push(p); }
+  const shots = async name => { for (let i = 0; i < N; i++) await ph[i].screenshot({ path: join(out, `${name}-p${i}.png`) }); };
+  await ph[0].waitForSelector('input', { timeout: 8000 }); await shots('1-name');
+  for (let i = 0; i < N; i++) { await ph[i].fill('input', NAMES[i]); await ph[i].keyboard.press('Enter'); }
+  await ph[0].waitForSelector('.sheet canvas', { timeout: 8000 }); await ph[0].waitForTimeout(700); await shots('2-draw-empty');
+  for (let i = 0; i < N; i++) { const b = await ph[i].locator('.sheet').boundingBox(), m = ph[i].mouse, X = x => b.x + b.width * x, Y = y => b.y + b.height * y; await m.move(X(.3), Y(.3)); await m.down(); for (let k = 0; k <= 24; k++) { const t = k / 24 * 6.4 - 2.4; await m.move(X(.5 + Math.cos(t) * (.22 + .04 * i)), Y(.52 + Math.sin(t) * .27)); } await m.up(); await ph[i].locator('.ink').nth(1 + i).click(); await m.move(X(.42), Y(.62)); await m.down(); for (let k = 0; k <= 8; k++) await m.move(X(.42 + k * .02), Y(.62 + Math.sin(k / 8 * 3.1) * .06)); await m.up(); }
+  await shots('3-drawn'); for (const p of ph) await p.locator('.btn.go').click(); await ph[0].waitForTimeout(1200); await shots('4-ready'); await tv.screenshot({ path: join(out, 'tv-lobby.png') });
+  // the first phone is the host
+  await ph[0].locator('.top .menu').click(); await ph[0].waitForTimeout(400); await ph[0].screenshot({ path: join(out, '5-host.png') }); await ph[0].locator('.host .btn', { hasText: /start/i }).first().click();
+  const t0 = Date.now(); let n = 0, last = '';
+  for (;;) {
+    const s = await tv.evaluate(() => ({ now: window.wis.show.now, errors: window.wis.show.errors.slice(), hist: window.wis.show.history.slice() })); if (s.now !== last) { say(`${((Date.now() - t0) / 1000).toFixed(0)}s > ${s.now}`); last = s.now; }
+    n++; const nm = String(n).padStart(3, '0'); await tv.screenshot({ path: join(out, nm + '-tv.png') }); await shots(nm);
+    const tiles = [nm + '-tv.png', ...ph.map((_, i) => `${nm}-p${i}.png`)].map(f => join(out, f)); execFileSync('convert', [...tiles, '-resize', 'x420', '-background', '#222', '-splice', '6x0', '+append', join(out, nm + '.png')]);
+    // thumbs: do something sensible on whatever is showing
+    for (let i = 0; i < N; i++) await thumb(ph[i], i).catch(() => {});
+    if (s.errors.length) { bad += s.errors.length; say('SHOW ERRORS ' + s.errors.join('\n')); }
+    if ((Date.now() - t0) / 1000 > secs || s.now === 'done') { say('results ' + JSON.stringify(s.hist)); break; }
+    await tv.waitForTimeout(Math.max(30, n * every * 1000 - (Date.now() - t0)));
+  }
+} catch (e) { bad++; say('TOOL ERROR ' + String(e.stack || e).slice(0, 700)); } finally { await browser.close(); srv?.kill(); }
+async function thumb(p, i) {
+  const k = await p.evaluate(() => { const e = document.querySelector('.pad'); return e ? e.className : ''; }); const v = p.viewportSize(), m = p.mouse;
+  if (/sling/.test(k)) { await m.move(v.width / 2, v.height * .55); await m.down(); for (let q = 1; q <= 6; q++) await m.move(v.width / 2 + q * (i % 2 ? 12 : -12), v.height * .55 + q * 16); await m.up(); }
+  else if (/pick/.test(k)) { const o = p.locator('.opt:not([disabled])'), c = await o.count(); if (c) await o.nth((i + Math.floor(Math.random() * c)) % c).click({ timeout: 800 }); }
+  else if (/press|puff/.test(k)) { await m.move(v.width / 2, v.height * .55); await m.down(); await p.waitForTimeout(300 + 200 * i); await m.up(); }
+  else if (/draw/.test(k)) { const b = await p.locator('.sheet').boundingBox(); if (b) { await m.move(b.x + b.width * .3, b.y + b.height * .2); await m.down(); for (let q = 0; q < 12; q++) await m.move(b.x + b.width * (.3 + q * .035), b.y + b.height * (.2 + Math.abs(Math.sin(q)) * .1)); await m.up(); } }
+  else if (/hop|wait/.test(k)) { await p.locator('.hop').click({ timeout: 500 }); }
+}
+writeFileSync(join(out, 'log.txt'), log.join('\n')); console.log(bad ? `PROBLEMS: ${bad}` : 'clean', out); process.exit(bad ? 1 : 0);

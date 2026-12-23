@@ -1,0 +1,384 @@
+import { DOT, REGINALD } from '../content/cast';
+import { addLines } from '../content/lines';
+import { bodyOf } from '../shared/body';
+import { cleanDoodle, inkBox, type Doodle } from '../shared/doodle';
+import { cleanName, colourOf, COLOURS, PROTO, type FromPhone, type ToPhone } from '../shared/proto';
+import { clamp, damp, ordinal, plural, Rng } from '../shared/rng';
+import type { Sound } from './audio/audio';
+import { botDoodle, CAST, newBot, testerName } from './bots';
+import { Skip, type Clock } from './clock';
+import { Game, type Finish, type Round } from './game';
+import { Net } from './net';
+import { blankPlayer, redress, type Player } from './players';
+import { FINALE, ROUNDS } from './programme';
+import { Talk } from './talk';
+import { h, pic, qrSvg, type Hud } from './ui/hud';
+import { slab } from './world/kit';
+import { green } from './world/sets';
+import type { Puppet } from './world/puppet';
+import type { World } from './world/world';
+
+export interface Options {
+  /** robots to add at once, for tests */ bots: number;
+  /** start without anybody pressing anything */ auto: boolean;
+  /** play only these events */ only: string[];
+  /** where phones should go, when this page was opened as localhost */ host: string;
+  code?: string; seed?: number; events: number;
+}
+interface Save { v: 2; shows: number; used: string[]; at: number; prog: string[]; players: { pid: string; slot: number; name: string; c: string; cn: string; d: Doodle | null; bot: boolean; score: number; wear: Player['wear']; prizes: Player['prizes'] }[] }
+
+/** Runs the evening: lets people in, picks the events, hands out the prizes, and starts again. */
+export class Show {
+  readonly players: Player[] = [];
+  readonly game: Game; readonly talk: Talk; readonly rng: Rng; readonly net: Net;
+  phase: 'gate' | 'lobby' | 'show' | 'end' = 'gate';
+  /** what is on right now, for tests */
+  now = '';
+  errors: string[] = [];
+  history: { id: string; secs: number; order: string[][] }[] = [];
+  private shows = 0; private used: string[] = []; private prog: Round[] = []; private at = 0;
+  /** automated tests of single events skip the pomp */
+  private get quick() { return this.opt.auto && this.opt.only.length > 0; }
+  private hostSlot = -1; private go: (() => void) | null = null; private quitting = false;
+  private current: Round | null = null; private startedAt = 0;
+  private objection: Player | null = null; private objectionOpen = false;
+
+  constructor(readonly clock: Clock, readonly world: World, readonly hud: Hud, readonly sound: Sound, readonly opt: Options) {
+    this.rng = new Rng(opt.seed);
+    this.talk = new Talk(clock, hud, sound, this.rng);
+    this.game = new Game(clock, world, hud, sound, this.talk, this.rng, (to, m) => this.net.send(to, m), this.players);
+    hud.mugs = { R: { name: 'Sir Reginald', d: REGINALD, c: '#f5b52e' }, D: { name: 'Dot', d: DOT, c: '#f3a5b5' } };
+    hud.onTick = n => { sound.play(n % 2 ? 'tick' : 'tock', { vol: 0.7 }); };
+    for (const r of [...ROUNDS, FINALE]) if (r.lines) addLines(r.lines);
+    this.net = new Net({
+      ready: (code, here, save) => this.onReady(code, here, save), join: j => { const p = this.bySlot(j.slot); if (p) this.back(p); }, leave: s => this.onLeave(s),
+      msg: (s, m) => this.onMsg(s, m), status: up => { if (!up && this.phase !== 'gate') hud.toast('The internet wobbled. Hold on.', '#ff7f1f', 2); }, replaced: () => { this.clock.paused = true; hud.root.append(h('div.pause', null, h('b.show', null, 'Moved!'), 'The show is running on another screen now.')); },
+    }, opt.code);
+  }
+
+  // ================================================================ people
+  bySlot(s: number) { return this.players.find(p => p.slot === s); }
+  private get humans() { return this.players.filter(p => !p.bot); }
+  get host() { return this.bySlot(this.hostSlot) ?? null; }
+
+  private onReady(code: string, here: { slot: number; pid: string }[], save: string | null) {
+    const base = this.opt.host || location.host, plain = /^(localhost|127\.|\d+\.\d+\.\d+\.\d+|.*:\d+$)/.test(base), url = ((location.protocol === 'https:' && !plain ? 'https://' : 'http://') + base + '/' + code).toUpperCase();
+    this.hud.join(code, base, url); this.joinInfo = { code, base, url };
+    if (!this.players.length && save && !this.opt.auto) { try { this.restore(JSON.parse(save) as Save); } catch { /* old format */ } }
+    for (const p of this.players) if (!p.bot) { const on = here.some(x => x.slot === p.slot); p.on = on; if (on) this.greet(p); }
+    this.drawLobby(); this.electHost();
+  }
+  joinInfo = { code: '', base: '', url: '' };
+
+  private back(p: Player) { p.on = true; p.asleep = false; }
+  private onLeave(slot: number) { const p = this.bySlot(slot); if (!p) return; p.on = false; p.offAt = this.clock.now; p.held = false; }
+
+  private onMsg(slot: number, m: FromPhone) {
+    const p = this.bySlot(slot);
+    if (m.t === 'clk') { if (typeof m.a === 'number') this.net.send(slot, { t: 'clk', a: m.a, b: this.clock.ms }); return; }
+    if (m.t === 'hi') { this.onHi(slot, p, m); return; }
+    if (!p) return;
+    if (m.t === 'in') { if (m.i && typeof m.i === 'object') { if (this.objectionOpen && p === this.objection && m.id === p.padId && m.i.v === 1) { this.objectionOpen = false; } this.game.receive(p, m.id, m.i); } }
+    else if (m.t === 'boop') { p.asleep = false; this.onBoop?.(p); }
+    else if (m.t === 'host' && p.slot === this.hostSlot) this.command(String(m.do));
+  }
+  private onHi(slot: number, p: Player | undefined, m: Extract<FromPhone, { t: 'hi' }>) {
+    if (m.v !== PROTO) { /* an old page from the phone's cache: it still understands the basics */ }
+    if (!p && typeof m.was === 'number') {
+      const old = this.bySlot(m.was);
+      if (old && !old.on && !old.bot) { const from = old.slot; old.slot = slot; if (this.hostSlot === from) this.hostSlot = slot; this.net.forgetPhone(from); p = old; }
+    }
+    const name = cleanName(m.n), d = m.d ? cleanDoodle(m.d) : null;
+    if (!p) {
+      if (!name) { this.net.send(slot, { t: 'ask', who: this.humans.filter(q => !q.on).slice(0, 12).map(q => ({ slot: q.slot, name: q.name, c: q.c, d: q.d })) }); return; }
+      p = blankPlayer(slot, ''); this.dressUp(p, name); this.players.push(p);
+      p.late = this.phase === 'show'; this.onNew?.(p);
+      this.sound.play('join'); if (this.phase === 'show') this.hud.toast(`${p.name} has arrived!`, p.c);
+      if (this.phase === 'lobby') void this.talk.say('join', { p });
+      this.game.pad(p, { k: 'wait', msg: 'You are in!', sub: p.late ? 'You join at the next event.' : 'Tap your creature. Look at the TV!', boop: true });
+      this.electHost();
+    } else if (name && name !== p.name) p.name = this.unique(name, p);
+    if (d && inkBox(d)) { const first = !p.d; if (first || JSON.stringify(d) !== JSON.stringify(p.d)) { p.d = d; redress(p); this.onDrawn?.(p, first); } }
+    this.back(p); this.greet(p); this.drawLobby(); this.keep();
+  }
+  /** Everything a phone needs after it connects. The phone ignores a pad it already has. */
+  private greet(p: Player) { this.sendMe(p); if (this.clock.paused) this.net.send(p.slot, { t: 'hold', on: true, b: this.clock.ms }); if (p.pad) this.net.send(p.slot, { t: 'pad', id: p.padId, pad: p.pad }); this.sendHost(p); }
+  private sendMe(p: Player) { if (p.bot) return; const order = [...this.players].sort((a, b) => b.score - a.score); this.net.send(p.slot, { t: 'me', me: { name: p.name, c: p.c, cn: p.cn, d: p.look ?? p.d, score: p.score, rank: order.findIndex(q => q.score === p.score) + 1, of: order.length, host: p.slot === this.hostSlot } }); }
+  private unique(name: string, me?: Player) { let n = name, k = 2; while (this.players.some(q => q !== me && q.name.toLowerCase() === n.toLowerCase())) n = name.slice(0, 13) + ' ' + k++; return n; }
+  private dressUp(p: Player, name: string) { p.name = this.unique(name, p); let i = 0; const taken = new Set(this.players.map(q => q.c)); while (i < COLOURS.length - 1 && taken.has(COLOURS[i]![1])) i++; const [cn, c] = colourOf(i < COLOURS.length - 1 || !taken.has(COLOURS[i]![1]) ? i : this.players.length); p.c = c; p.cn = cn; }
+
+  addBot(npc: boolean): Player {
+    let slot = 100; while (this.bySlot(slot)) slot++;
+    const p = blankPlayer(slot, 'bot' + slot), n = this.players.filter(q => q.bot).length;
+    p.bot = newBot(this.rng, npc);
+    const cast = CAST.filter(c => !this.players.some(q => q.name === c.name));
+    if (npc && cast.length) { const c = this.rng.pick(cast); this.dressUp(p, c.name); p.d = botDoodle(new Rng(c.d + 5), c.d); } else { this.dressUp(p, testerName(n)); p.d = botDoodle(this.rng); }
+    redress(p); this.players.push(p); p.late = this.phase === 'show'; this.onNew?.(p); this.onDrawn?.(p, true); this.drawLobby(); return p;
+  }
+  dropBots() { for (const p of this.players.filter(q => q.bot)) { this.players.splice(this.players.indexOf(p), 1); this.onGone?.(p); } this.drawLobby(); }
+
+  private electHost() {
+    const h0 = this.host; if (h0 && (h0.on || this.clock.now - h0.offAt < 25)) return;
+    const n = this.humans.filter(p => p.on).sort((a, b) => a.slot - b.slot)[0]; if (!n || n === h0) return;
+    this.hostSlot = n.slot; if (h0) { this.sendMe(h0); this.sendHost(h0); } this.sendMe(n); this.sendHost(n); this.drawLobby();
+  }
+  private sendHost(p: Player) { const me = p.slot === this.hostSlot; const can = !me ? [] : this.clock.paused ? ['resume'] : this.phase === 'lobby' ? ['start', 'bots', ...(this.players.some(q => q.bot) ? ['nobots'] : [])] : this.phase === 'end' ? ['again'] : ['pause', 'skip', 'end']; this.net.send(p.slot, { t: 'host', can, note: me && this.phase === 'lobby' ? `${plural(this.players.length, 'player')} so far` : undefined }); }
+  private hostNews() { const h0 = this.host; if (h0) this.sendHost(h0); }
+
+  command(what: string) {
+    if (what === 'start' || what === 'again') this.go?.();
+    else if (what === 'pause' && this.phase === 'show') this.pause(true);
+    else if (what === 'resume') this.pause(false);
+    else if (what === 'skip' && this.phase === 'show') { this.hud.toast('The host moves us along.', '#24305e', 2); this.clock.abort(); }
+    else if (what === 'end' && this.phase === 'show') { this.quitting = true; this.clock.abort(); }
+    else if (what === 'bots' && this.players.length < 30) { this.addBot(true); this.sound.play('join'); this.hostNews(); }
+    else if (what === 'nobots') { this.dropBots(); this.hostNews(); }
+    else if (what === 'vol+' || what === 'vol-') { const v = this.sound.setVolume(this.sound.vol + (what === 'vol+' ? 0.12 : -0.12)); this.sound.play('ding'); this.hud.toast(`Volume ${Math.round(v * 100)}`, '#24305e', 1.2); }
+  }
+  private veil: HTMLElement | null = null;
+  pause(on: boolean) {
+    if (on === this.clock.paused) return;
+    this.clock.paused = on; this.sound.pause(on); this.net.send('*', { t: 'hold', on, b: this.clock.ms });
+    this.veil?.remove(); this.veil = null; if (on) { this.veil = h('div.pause', null, h('b.show', null, 'Paused'), 'Put the kettle on.'); this.hud.root.append(this.veil); }
+    this.hostNews();
+  }
+
+  // ================================================================ memory
+  private keep() { const s: Save = { v: 2, shows: this.shows, used: this.used, at: this.phase === 'show' ? this.at : 0, prog: this.prog.map(r => r.id), players: this.players.map(p => ({ pid: p.pid, slot: p.slot, name: p.name, c: p.c, cn: p.cn, d: p.d, bot: !!p.bot, score: p.score, wear: p.wear, prizes: p.prizes })) }; this.net.save(JSON.stringify(s)); }
+  private restore(s: Save) {
+    if (s.v !== 2) return;
+    this.shows = s.shows; this.used = s.used; this.at = s.at; this.prog = s.prog.map(id => ROUNDS.find(r => r.id === id)).filter((r): r is Round => !!r); if (this.prog.length !== s.prog.length) { this.at = 0; this.prog = []; }
+    for (const q of s.players) { const p = blankPlayer(q.slot, q.pid); Object.assign(p, { name: q.name, c: q.c, cn: q.cn, d: q.d, score: q.score, wear: q.wear, prizes: q.prizes, on: q.bot }); if (q.bot) p.bot = newBot(this.rng, true); redress(p); this.players.push(p); }
+  }
+
+  // ================================================================ the evening
+  /** Called once per animation frame. */
+  frame(dt: number) { if (dt > 0) { this.game.think(dt); if (this.host && !this.host.on) this.electHost(); else if (!this.host && this.humans.length) this.electHost(); this.watchdog(); } }
+  private watchdog() { if (this.current && this.clock.now - this.startedAt > this.current.secs * 3 + 90) { this.errors.push('stuck: ' + this.current.id); console.error('stuck', this.current.id); this.current = null; this.clock.abort(); } }
+
+  /** Run one part of the evening. A skip or a crash ends the part, never the evening. */
+  private async part(name: string, fn: () => Promise<void>): Promise<boolean> {
+    this.now = name;
+    try { await fn(); return true; } catch (e) { if (!(e instanceof Skip)) { this.errors.push(name + ': ' + String((e as Error)?.stack ?? e)); console.error(name, e); this.hud.toast('Technical difficulties. Carry on!', '#ff7f1f'); this.clock.abort(); } this.talk.hush(); return false; }
+  }
+
+  async run() {
+    for (;;) {
+      if (!this.opt.auto || !this.players.length) for (let i = 0; i < this.opt.bots; i++) this.addBot(false);
+      await this.lobby();
+      do { this.quitting = false; await this.performance(); } while (await this.encore());
+    }
+  }
+
+  // ---------------------------------------------------------------- lobby
+  private onNew: ((p: Player) => void) | null = null; private onDrawn: ((p: Player, first: boolean) => void) | null = null; private onGone: ((p: Player) => void) | null = null; private onBoop: ((p: Player) => void) | null = null;
+  private lobbyEl: HTMLElement | null = null; private footEl: HTMLElement | null = null;
+
+  private drawLobby() {
+    if (this.phase !== 'lobby') return;
+    const { code, base, url } = this.joinInfo, n = this.players.length, h0 = this.host;
+    if (this.lobbyEl?.dataset.url !== url) { this.lobbyEl?.remove(); this.lobbyEl = h('div.card.lobby', null, h('h1.logo', { html: 'Worst<i>IN</i>Show' }), h('div.qr', { html: qrSvg(url) }), h('div.url', null, 'Point your camera here, or go to', h('br'), h('b', null, base)), h('div.code', null, code || '····')); this.lobbyEl.dataset.url = url; this.hud.root.append(this.lobbyEl); }
+    this.footEl?.remove();
+    const msg = n === 0 ? 'Everybody grab a phone!' : h0 && this.humans.some(p => !p.d) ? `${this.humans.filter(p => !p.d).map(p => p.name).slice(0, 3).join(', ')} still drawing…` : h0 ? `${plural(n, 'contestant')}. ${h0.name}, press Start on your phone!` : `${plural(n, 'contestant')}`;
+    this.footEl = h('div.foot', null, h('div.card.msg', null, msg), n ? h('button.go.small.on', { onclick: () => this.go?.() }, 'Start') : null); this.hud.root.append(this.footEl); this.hostNews();
+  }
+
+  private async lobby() {
+    this.phase = 'lobby'; this.now = 'lobby';
+    const w = this.world; w.strike(); w.light('day'); this.hud.showJoin(false); this.sound.music('lobby');
+    green(w, { width: 24 });
+    // the queue panel covers the left third, so everybody gathers right of centre
+    w.look({ x: -2.4, y: 6.4, z: 25, lx: -3.1, ly: 3.7, lz: 0, fov: 31 }, 0);
+    const spots = new Map<Player, { x: number; y: number; z: number }>(), hop = new Map<Puppet, { v: number }>();
+    // hay bales to stand on, so the back row can see (and be seen)
+    for (let r = 1; r < 4; r++) for (let i = 0; i < 6; i++) { const b = slab(2.95, 1.15 * r, 1.7, (i + r) % 2 ? '#e2bd62' : '#d8b055'); w.add(b, -5.2 + i * 3.02 + (r % 2) * 0.5, 0, 3.4 - r * 1.9); }
+    const place = () => {
+      const l = this.players.filter(p => w.puppetOf(p)), n = l.length, [per, sc] = n <= 4 ? [4, 1.8] : n <= 10 ? [5, 1.38] : n <= 18 ? [6, 1.12] : n <= 24 ? [8, 0.9] : [10, 0.8];
+      l.forEach((p, i) => { const r = Math.floor(i / per), c = i % per, inRow = Math.min(per, n - r * per); spots.set(p, { x: 2.5 + ((c - (inRow - 1) / 2) * 16.4) / Math.max(per, 3.4) + (r % 2) * 0.5, y: r * 1.15, z: 3.7 - r * 1.9 }); w.puppetOf(p)!.scale = sc; });
+      w.tagAll(l, 30);
+    };
+    const enter = (p: Player) => { if (!p.d) return; const had = w.puppetOf(p), at = had ? { x: had.x, y: had.y, z: had.z } : null; const u = w.puppet(p, p.look); hop.set(u, { v: at ? 6 : 0 }); place(); const s = spots.get(p)!; if (at) u.place(at.x, at.y, at.z); else { u.place(s.x, 13, s.z); u.mood = 'flail'; this.sound.play('whoosh'); } };
+    for (const p of this.players) enter(p);
+    this.onDrawn = p => enter(p); this.onNew = () => {}; this.onGone = p => { const u = w.puppetOf(p); if (u) { w.bits.burst('puff', u.x, 1, u.z, 14); hop.delete(u); w.removePuppet(u); } spots.delete(p); place(); };
+    this.onBoop = p => { const u = w.puppetOf(p), k = u && hop.get(u); if (u && k && u.y < (spots.get(p)?.y ?? 0) + 0.05) { k.v = 7.5; u.punch(0.2); this.sound.play('boing', { vol: 0.5, rate: 0.8 + (p.slot % 8) * 0.09 }); } };
+    let next = 6;
+    w.every((dt, t) => {
+      for (const [p, s] of spots) {
+        const u = w.puppetOf(p); if (!u) continue; const k = hop.get(u); if (!k) continue;
+        const ox = u.x; u.x = damp(u.x, s.x, 3, dt); u.z = damp(u.z, s.z, 3, dt); u.vx = (u.x - ox) / Math.max(dt, 1e-3);
+        k.v -= 24 * dt; u.y += k.v * dt; u.vy = k.v;
+        if (u.y <= s.y && k.v <= 0) { if (k.v < -9) { w.bits.burst('puff', u.x, s.y + 0.2, u.z + 0.3, 8); u.punch(-0.35); this.sound.play('land', { vol: 0.6 }); this.sound.ladder(this.players.indexOf(p), 0.35); w.shake(0.12); } else if (k.v < -3) u.punch(-0.12); u.y = s.y; k.v = 0; u.vy = 0; u.mood = Math.abs(u.vx) > 0.8 ? 'run' : p.on ? 'idle' : 'sad'; } else if (u.mood !== 'flail') u.mood = 'air';
+      }
+      if (t > next && spots.size) { next = t + this.rng.range(1.2, 3); const l = [...spots.keys()].filter(p => p.bot || this.rng.chance(0.2)); if (l.length) this.onBoop?.(this.rng.pick(l)); }
+    });
+    this.drawLobby(); await this.hud.open();
+    const start = new Promise<void>(ok => { this.go = () => { if (this.players.length) ok(); }; });
+    this.game.pads({ k: 'wait', msg: 'You are in!', sub: 'Tap your creature. Look at the TV!', boop: true }, this.players);
+    if (this.opt.auto) await this.clock.wait(this.quick ? 0.2 : 1.5).catch(() => {}); else await start;
+    this.go = null; this.onDrawn = this.onNew = this.onGone = this.onBoop = null;
+    this.lobbyEl?.remove(); this.footEl?.remove(); this.lobbyEl = this.footEl = null;
+    // three is a crowd, two is a chat: the house sends somebody
+    while (this.players.length < 3) this.addBot(true);
+  }
+
+  // ---------------------------------------------------------------- one show
+  /** Tonight's events: nothing repeats until everything has been seen, and neighbours never feel alike. */
+  private pickProgramme(n: number): Round[] {
+    const count = this.players.length;
+    if (this.opt.only.length) return this.opt.only.map(id => [...ROUNDS, FINALE].find(r => r.id === id)).filter((r): r is Round => !!r);
+    const fits = ROUNDS.filter(r => count >= r.min && count <= r.max); let fresh = fits.filter(r => !this.used.includes(r.id));
+    if (fresh.length < n) { this.used = this.used.slice(-Math.min(3, fits.length - n)); fresh = [...fresh, ...fits.filter(r => !this.used.includes(r.id) && !fresh.includes(r))]; if (fresh.length < n) fresh = fits; }
+    let best: Round[] = [], score = -Infinity;
+    for (let t = 0; t < 400; t++) {
+      const s = this.rng.shuffle(fresh).slice(0, n); let v = 0;
+      s.forEach((r, i) => { const q = s[i - 1]; if (q) { if (q.mood === r.mood) v -= 5; if (q.thumb === r.thumb) v -= 3; } });
+      if (s[0] && (s[0].mood === 'chaos' || s[0].id === 'derby')) v += this.shows === 0 ? 9 : 3; // open with something everybody gets at once
+      v -= 6 * Math.max(0, s.filter(r => r.mood === 'art').length - 1); v += new Set(s.map(r => r.mood)).size * 2;
+      if (v > score) { score = v; best = s; }
+    }
+    return best;
+  }
+
+  private async performance() {
+    const resume = this.at > 0 && this.prog.length > this.at;
+    if (!resume) { this.at = 0; this.prog = this.pickProgramme(this.opt.events); for (const p of this.players) { p.score = 0; p.gain = 0; p.prizes = []; p.spot = 0; p.wear = { plasters: 0, crown: false }; redress(p); } }
+    this.phase = 'show'; this.hud.showJoin(true); this.hostNews();
+    for (const p of this.players) p.late = false;
+    if (!resume && !this.quick) await this.part('opening', () => this.opening());
+    for (; this.at < this.prog.length && !this.quitting; this.at++) {
+      const r = this.prog[this.at]!; this.keep();
+      await this.event(r, `Event ${this.at + 1} of ${this.prog.length + 1}`, r === FINALE);
+      if (this.opt.only.length === 0 && this.at === 1 && !this.quitting) await this.part('makeover', () => this.makeover());
+    }
+    if (!this.quitting && !this.quick) await this.event(FINALE, 'The Grand Final', true);
+    this.used.push(...this.prog.map(r => r.id)); this.shows++;
+    if (!this.quitting && !this.quick) await this.part('ceremony', () => this.ceremony());
+    this.at = 0; this.prog = []; this.keep();
+  }
+
+  private async opening() {
+    this.sound.music(null); this.sound.play('fanfare'); await this.hud.close();
+    this.hud.title('Worst in Show', '', this.shows ? `Show number ${this.shows + 1} tonight` : 'Live from the village hall'); this.game.rest('The show is starting!');
+    await this.clock.wait(1.4); await this.talk.say('show.open', { now: true }); await this.talk.say('show.open2', { now: true });
+  }
+
+  /** Title card, scenery, event, prizes, standings. */
+  private async event(r: Round, no: string, final: boolean) {
+    const g = this.game, all = this.players;
+    for (const p of all) { p.gain = 0; p.late = false; }
+    g.players = all.filter(p => p.bot || p.on || this.clock.now - p.offAt < 40); if (g.players.length < 2) g.players = [...all];
+    g.result = null; g.onInput = null; g.botPlay = null; g.robotArt = null; g.rng = new Rng((this.opt.seed ?? Math.floor(Math.random() * 1e9)) + this.at * 77 + this.shows * 1009);
+    const t0 = this.clock.now, before = new Map(all.map(p => [p, p.score]));
+    const ok = await this.part(r.id, async () => {
+      this.current = r; this.startedAt = t0;
+      await this.hud.close(); this.world.strike(); this.hud.clear(); this.world.light(r.light ?? 'day'); this.world.crew.update(0.016);
+      this.sound.hurry(1); this.sound.dip(1, 0.3); this.sound.music(r.music);
+      this.hud.title(r.name, r.how, no); this.sound.play('stamp'); g.rest(r.how, g.players, r.name);
+      const shown = this.clock.now; await r.set?.(g); void this.talk.say(r.id + '.title', { now: true }).catch(() => {});
+      await this.clock.wait(Math.max(0.6, 3.4 - (this.clock.now - shown))); await this.hud.open();
+      await r.play(g);
+      this.clock.abort(true); this.world.flushMoments(); this.world.slow = 1;
+      const w = (g.result as Finish | null)?.worst, m = w && this.world.moments.get(w.p);
+      if (m) await this.replay(m.p.name, this.world.startReplay(m));
+    });
+    this.clock.abort(true); this.hud.replay(null); this.current = null; g.onInput = null; g.botPlay = null; this.hud.timer(null); this.hud.prompt(null); this.sound.hurry(1); this.sound.dip(1, 0.3);
+    const f = g.result as Finish | null;
+    this.history.push({ id: r.id, secs: Math.round(this.clock.now - t0), order: f?.order.map(q => q.map(p => p.name)) ?? [] });
+    if (!f) { if (ok) this.errors.push(r.id + ': ended without a result'); return; }
+    this.points(f, final); if (this.quitting) return;
+    await this.part(r.id + ' verdict', () => this.verdict(f));
+    if (!final && !this.quick) await this.part(r.id + ' standings', () => this.standings(before));
+    for (const p of all) this.sendMe(p);
+  }
+
+  /** One disaster, once more, slowly. */
+  private async replay(name: string, step: (k: number) => void) {
+    this.hud.prompt(null); this.hud.timer(null); this.hud.replay(name); this.game.rest('Watch this again', this.players); this.sound.dip(0.35, 0.2); this.sound.play('zap'); step(0);
+    const secs = 3.6; let hit = false;
+    await this.clock.loop((_, t) => { const k = t / secs; step(k); if (!hit && k > 0.42) { hit = true; this.sound.play('ooh', { rate: 0.72 }); this.sound.play('thud', { rate: 0.5, vol: 0.8 }); } return k >= 1; });
+    this.sound.dip(1, 0.4);
+  }
+
+  private points(f: Finish, final: boolean) {
+    const top = f.top ?? (final ? 2500 : 1000), n = f.order.reduce((s, q) => s + q.length, 0); let at = 0;
+    for (const q of f.order) { const k = at / Math.max(1, n - 1), pts = at === 0 ? top : Math.round((top * (0.82 - 0.72 * k)) / 10) * 10; for (const p of q) p.gain += pts; at += q.length; }
+    if (f.worst) { f.worst.p.gain += Math.round(top * 0.5); f.worst.p.prizes.push({ title: 'Worst in Show', why: f.worst.why }); f.worst.p.wear.plasters = Math.min(7, f.worst.p.wear.plasters + 1); redress(f.worst.p); }
+    for (const p of f.order[0] ?? []) p.prizes.push({ title: 'Best in Show', why: f.best ?? '' });
+    for (const p of this.players) p.score += p.gain;
+    const lead = [...this.players].sort((a, b) => b.score - a.score)[0]; for (const p of this.players) { const c = p === lead && p.score > 0; if (c !== p.wear.crown) { p.wear.crown = c; redress(p); } }
+  }
+
+  /** Best and Worst get exactly the same honours. */
+  private async verdict(f: Finish) {
+    const g = this.game, best = f.order[0] ?? [], b = best[0]; if (!b) return;
+    g.rest('The judges have decided', this.players); await this.hud.close();
+    const card = (p: Player, title: string, why: string, colour: string, extra = 0) => h('div.card.prize', { style: `--c:${colour}` }, h('div.ribbon.show', null, title), h('div.pic', null, pic(p.look ?? p.d, 420)), h('b', null, extra > 0 ? `${p.name} and ${plural(extra, 'other')}` : p.name), h('span', null, why));
+    const box = h('div.verdict'); this.hud.layer.replaceChildren(box); this.hud.untitle();
+    const wrap = h('div.board', { style: 'z-index:40;background:none' }, box); this.hud.root.append(wrap);
+    try {
+      this.sound.dip(0.35, 0.2); this.sound.play('roll'); await this.clock.wait(0.9);
+      box.append(card(b, 'Best in Show', f.best ?? 'The judges are unanimous', '#f5b52e', best.length - 1)); this.sound.play('stamp'); this.sound.play('win', { delay: 0.12 }); this.world.shake(0.4);
+      g.fx(best, { f: '#f5b52e', m: 'BEST!', sub: 'Best in Show', s: 'win', v: [60, 40, 60, 40, 160], ms: 1800 }); await this.talk.say('best', { p: b, now: true }); await this.clock.wait(0.3);
+      if (f.worst) { box.append(card(f.worst.p, 'Worst in Show', f.worst.why, '#8a3fd1')); this.sound.play('stamp'); this.sound.play('horn', { delay: 0.12 }); g.fx(f.worst.p, { f: '#8a3fd1', m: 'WORST!', sub: 'An equal honour', s: 'win', v: [200, 60, 200], ms: 1800 }); await this.talk.say('worst', { p: f.worst.p, now: true }); }
+      this.sound.dip(1, 0.6); await this.clock.wait(1.9);
+    } finally { wrap.remove(); this.hud.layer.replaceChildren(); this.sound.dip(1, 0.3); }
+  }
+
+  private async standings(before: Map<Player, number>) {
+    const g = this.game, l = [...this.players].sort((a, b) => b.score - a.score);
+    for (const p of this.players) { this.sendMe(p); g.pad(p, { k: 'wait', msg: `${ordinal(l.findIndex(q => q.score === p.score) + 1)} of ${l.length}`, sub: p.gain ? `+${p.gain.toLocaleString()} points` : 'No points. Character building.', boop: true }); }
+    void this.talk.say('standings').catch(() => {});
+    await this.hud.board(this.players, { before, secs: 2.6, sub: this.at + 1 < this.prog.length ? undefined : 'One event left, and it is worth a fortune', onStep: i => this.sound.ladder(i, 0.4) });
+  }
+
+  /** Halfway through everybody may add to their masterpiece. */
+  private async makeover() {
+    const g = this.game, w = this.world, ps = this.players.filter(p => p.bot || p.on); g.players = ps;
+    await this.hud.close(); w.strike(); this.hud.clear(); w.light('day'); green(w, { width: 24 }); w.look({ x: 0, y: 5.4, z: 21, lx: 0, ly: 2.5, lz: 0, fov: 30 }, 0);
+    this.sound.music('draw'); this.hud.title('The Makeover', 'Add one thing to your contestant.', 'Half time'); void this.talk.say('makeover', { now: true }).catch(() => {});
+    const per = ps.length > 16 ? 10 : ps.length > 8 ? 8 : 8, sc = ps.length > 16 ? 0.72 : ps.length > 8 ? 0.85 : 1.1;
+    const stand = (p: Player, i: number) => { const r = Math.floor(i / per), c = i % per, n = Math.min(per, ps.length - r * per), u = w.puppet(p, p.look); u.scale = sc; u.place((c - (n - 1) / 2) * 2.5 * sc + (r % 2) * 0.8, 0, 3 - r * 2.3); u.mood = 'idle'; return u; };
+    ps.forEach(stand); w.tagAll(ps, 30); await this.clock.wait(2.2); await this.hud.open();
+    for (const p of ps) if (p.d) { p.d = { s: p.d.s.slice(0, 120), e: p.d.e }; }
+    this.hud.prompt('Add one thing!', 'A hat. Wings. A bigger bottom.');
+    const out = await g.draw({ ask: 'Add one thing!', sub: 'It changes how they perform', secs: 25, under: p => p.d ?? undefined, eyes: false, keep: false, done: 'Lovely!' });
+    this.hud.prompt(null);
+    for (const [p, d] of out) { p.d = cleanDoodle({ s: d.s, e: p.d?.e ?? d.e }); redress(p); }
+    let i = 0; for (const p of ps) { const u = stand(p, i); w.bits.burst('puff', u.x, 1, u.z + 0.3, 10); u.punch(0.4); this.sound.ladder(i, 0.4); u.mood = 'cheer'; w.tag(u, p.name, { c: p.c }); await this.clock.wait(Math.min(0.14, 1.8 / ps.length)); i++; }
+    void this.talk.say('makeover.done', { now: true }).catch(() => {}); await this.clock.wait(3.2);
+  }
+
+  /** Podium, trophies, and everybody gets something. */
+  private async ceremony() {
+    const g = this.game, w = this.world, l = [...this.players].sort((a, b) => b.score - a.score); g.players = this.players; const win = l[0]; if (!win) return;
+    const wreck = [...this.players].sort((a, b) => b.prizes.filter(q => q.title === 'Worst in Show').length - a.prizes.filter(q => q.title === 'Worst in Show').length || b.wear.plasters - a.wear.plasters || a.score - b.score)[0]!;
+    await this.hud.close(); w.strike(); this.hud.clear(); w.light('day'); green(w, { width: 24 }); this.sound.music('awards'); g.rest('And the winner is…', this.players);
+    this.hud.title('Prize Giving', '', 'The moment of truth');
+    const { slab, rosette, TINT, sign } = await import('./world/kit');
+    const spots: [Player | undefined, number, number, string][] = [[l[1], -3.1, 1.3, '2'], [l[0], 0, 2.1, '1'], [l[2], 3.1, 0.8, '3']];
+    const cheer: Puppet[] = [];
+    for (const [p, x, y, n] of spots) { w.add(slab(2.7, y, 2, TINT.paper), x, 0, 0); w.add(rosette(n === '1' ? '#f5b52e' : n === '2' ? '#9fb0bd' : '#c07a45', n, 0.46), x, y * 0.56 + 0.1, 1.06); if (p) { const u = w.puppet(p, p.look); u.place(x, 16, 0); u.visible = false; } }
+    const rest = l.slice(3); rest.forEach((p, i) => { const r = Math.floor(i / 9), c = i % 9, n = Math.min(9, rest.length - r * 9), side = c % 2 ? 1 : -1; const u = w.puppet(p, p.look); u.scale = 0.72; u.place(side * (6 + Math.floor(c / 2) * 1.5) * (n > 0 ? 1 : 1), 0, 1.5 - r * 1.9); u.face = -side; u.mood = 'idle'; cheer.push(u); });
+    w.look({ x: 0, y: 4.6, z: 17, lx: 0, ly: 3, lz: 0, fov: 34 }, 0); await this.clock.wait(1.2); await this.hud.open(); w.look({ z: 15 }, 6);
+    const land = async (p: Player | undefined, x: number, y: number, tier: 1 | 2 | 3) => { if (!p) return; const u = w.puppet(p); u.visible = true; u.mood = 'flail'; let v = 0; await this.clock.loop(dt => { v -= 34 * dt; u.y += v * dt; u.vy = v; if (u.y <= y) { u.y = y; u.vy = 0; return true; } }); void x; u.mood = 'cheer'; u.punch(-0.5); g.hit(u, tier, p.c); this.sound.play('land'); w.tag(u, p.name, { c: p.c, size: 1.2 }); };
+    await land(l[2], 3.1, 0.8, 1); this.sound.play('clap'); await this.clock.wait(0.9); await land(l[1], -3.1, 1.3, 2); this.sound.play('clap'); await this.clock.wait(0.7);
+    void this.talk.say('winner.wait', { now: true }).catch(() => {}); await g.hush(2); await land(win, 0, 2.1, 3); w.bits.confetti(); this.sound.play('fanfare'); this.sound.play('cheer'); w.punch(1.4); for (const u of cheer) u.mood = 'cheer';
+    g.fx(win, { f: '#f5b52e', m: 'CHAMPION', sub: 'Best in Show', s: 'win', v: [100, 50, 100, 50, 300], ms: 4000 }); await this.talk.say('winner', { p: win, now: true }); await this.clock.wait(2.4);
+    // the other top prize
+    const cup = w.add(sign('Worst in Show', 4.6, 1.1, { bg: '#8a3fd1', colour: '#fffaf0', font: 'Abril, serif' }), 0, 6.6, 1.6); cup.scale.setScalar(0.01); let k = 0; void this.clock.loop(dt => { k = clamp(k + dt * 3); cup.scale.setScalar(k * (1 + Math.sin(k * Math.PI) * 0.2)); return k >= 1; }).catch(() => {});
+    this.sound.play('horn'); const u = w.puppet(wreck); w.tag(u, wreck.name, { c: '#8a3fd1', size: 1.5 }); u.punch(0.5); g.fx(wreck, { f: '#8a3fd1', m: 'WORST IN SHOW', sub: 'The highest honour there is', s: 'win', v: [300], ms: 3500 });
+    await this.talk.say('wreck', { p: wreck, now: true }); w.bits.burst('star', u.x, u.y + 1.4, u.z + 0.5, 50, { speed: 7 }); await this.clock.wait(2.2);
+  }
+
+  /** Straight into another show unless somebody objects. */
+  private async encore(): Promise<boolean> {
+    this.phase = 'end'; this.hostNews(); if (this.opt.auto) { this.now = 'done'; await this.clock.wait(1).catch(() => {}); if (this.opt.only.length) { await new Promise(() => {}); } return true; }
+    const win = [...this.players].sort((a, b) => b.score - a.score)[0]; void win;
+    this.sound.music('credits'); this.game.rest('Again?', this.players, 'The next show starts by itself');
+    let left = 25, stop = false; const label = h('b.show', { style: 'font-size:calc(120*var(--u))' }), box = h('div.foot', { style: 'left:0;right:0;justify-content:center;bottom:calc(60*var(--u))' }, h('div.card.msg', { style: 'text-align:center' }, label, h('br'), 'Different events. Same questionable contestants.'), h('button.go.small.on', { onclick: () => { stop = true; } }, 'Back to the green')); this.hud.root.append(box);
+    let now = false; this.go = () => { now = true; };
+    await this.clock.loop(dt => { left -= dt; label.textContent = `Next show in ${Math.max(0, Math.ceil(left))}`; return now || stop || left <= 0; }).catch(() => {});
+    box.remove(); this.go = null; return !stop;
+  }
+}
+void bodyOf;

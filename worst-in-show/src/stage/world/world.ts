@@ -1,0 +1,234 @@
+import * as THREE from 'three';
+import { clamp, damp, lerp, smooth } from '../../shared/rng';
+import type { Doodle } from '../../shared/doodle';
+import type { Player } from '../players';
+import { Crew, Puppet } from './puppet';
+import { Bits } from './bits';
+import { Prop } from './kit';
+
+export type Mix = 'day' | 'theatre' | 'dusk' | 'night' | 'space';
+const LIGHT: Record<Mix, { sky: string; hemi: [string, string, number]; sun: [string, number, [number, number, number]] }> = {
+  day: { sky: '#bfe8f2', hemi: ['#fff8e6', '#d8b27c', 1.75], sun: ['#fff4dc', 2.5, [7, 15, 12]] },
+  theatre: { sky: '#6d1f2c', hemi: ['#ffe9d0', '#7c3a3a', 1.25], sun: ['#fff0d0', 2.9, [3, 15, 14]] },
+  dusk: { sky: '#ffb787', hemi: ['#ffe2c2', '#a06a7c', 1.5], sun: ['#ffd9a0', 2.4, [-12, 9, 10]] },
+  night: { sky: '#232a52', hemi: ['#aab6ff', '#3a3560', 1.15], sun: ['#cfd8ff', 1.9, [-6, 15, 10]] },
+  space: { sky: '#171433', hemi: ['#b9b3ff', '#4a2f6e', 1.25], sun: ['#ffffff', 2.2, [6, 12, 12]] },
+};
+
+/** Where the camera is and what it looks at. */
+export interface Shot { x: number; y: number; z: number; lx: number; ly: number; lz: number; fov: number }
+
+/**
+ * The toy theatre. One renderer, one crew of puppets, one bag of confetti, and a `set` group
+ * that each round fills with its own cardboard and that is thrown away afterwards.
+ */
+export class World {
+  readonly scene = new THREE.Scene();
+  readonly cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 400);
+  readonly renderer: THREE.WebGLRenderer;
+  readonly crew = new Crew(72);
+  readonly bits: Bits;
+  /** put this round's scenery in here */
+  set = new THREE.Group();
+  readonly sun: THREE.DirectionalLight;
+  private hemi: THREE.HemisphereLight;
+  private props: Prop[] = [];
+  private tags = new Map<Puppet, Tag>();
+  private byPlayer = new Map<Player, Puppet>();
+  private ticks: ((dt: number, t: number) => void)[] = [];
+  private t = 0;
+  // camera rig
+  shot: Shot = { x: 0, y: 7, z: 24, lx: 0, ly: 2.4, lz: 0, fov: 30 };
+  private goal: Shot = { ...this.shot };
+  private from: Shot | null = null; private moveT = 0; private moveFor = 0; private follow = 5;
+  private trauma = 0; private kick = 0;
+  /** seconds of frozen puppets left, for impacts */
+  private stop = 0;
+  slow = 1;
+  quality = 1;
+  /** skip the drawing itself, for fast automated games */
+  blind = false;
+  // replay tape: the last few seconds of everybody
+  private tape: { t: number; s: Snap[] }[] = []; private tapeAt = 0; private wanted: { p: Player; u: Puppet; at: number; how: number }[] = [];
+  readonly moments = new Map<Player, Moment>();
+  replaying = false;
+
+  constructor(readonly canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.hemi = new THREE.HemisphereLight();
+    this.sun = new THREE.DirectionalLight('#fff', 2);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.035; this.sun.shadow.radius = 3;
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.set, this.crew.group);
+    this.bits = new Bits(this.scene);
+    this.light('day');
+    this.size();
+    addEventListener('resize', () => this.size());
+  }
+
+  size() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2, 2560 / w) * this.quality);
+    this.renderer.setSize(w, h, false);
+    this.cam.aspect = w / h;
+  }
+  /** Turn detail down when the laptop is struggling. */
+  setQuality(q: number) { if (q === this.quality) return; this.quality = q; this.sun.shadow.mapSize.setScalar(q < 0.75 ? 1024 : 2048); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.size(); }
+
+  light(m: Mix, o: { sky?: string; spread?: number } = {}) {
+    const L = LIGHT[m];
+    this.scene.background = new THREE.Color(o.sky ?? L.sky);
+    this.hemi.color.set(L.hemi[0]); this.hemi.groundColor.set(L.hemi[1]); this.hemi.intensity = L.hemi[2];
+    this.sun.color.set(L.sun[0]); this.sun.intensity = L.sun[1];
+    this.sunDir.set(...L.sun[2]).normalize();
+    this.spread(o.spread ?? 16);
+  }
+  private sunDir = new THREE.Vector3(1, 2, 2);
+  /** half width of the area that receives crisp shadows, centred on where the camera looks */
+  spread(r: number) { const c = this.sun.shadow.camera; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 110; c.updateProjectionMatrix(); }
+
+  // ------------------------------------------------------------ camera
+  /** Glide to a shot over `secs`. 0 cuts. */
+  look(s: Partial<Shot>, secs = 1.2) {
+    this.goal = { ...this.goal, ...s };
+    if (secs <= 0) { this.shot = { ...this.goal }; this.from = null; } else { this.from = { ...this.shot }; this.moveT = 0; this.moveFor = secs; }
+  }
+  /** Keep chasing a moving target. Call every frame. `k` is how tightly. */
+  chase(s: Partial<Shot>, k = 4) { this.goal = { ...this.goal, ...s }; this.from = null; this.follow = k; }
+  /** 0..1. Tiny for a bump, 0.6 for the winner. */
+  shake(v: number) { this.trauma = Math.min(1, this.trauma + v); }
+  /** A quick lens punch in. */
+  punch(v = 1) { this.kick += v * 2.4; }
+  /** Freeze the actors for a few hundredths of a second so a hit lands. */
+  hitstop(s = 0.06) { this.stop = Math.max(this.stop, Math.min(0.2, s)); }
+
+  // ------------------------------------------------------------ actors
+  /** This player's puppet for this round. Give a drawing to use instead of their usual contestant. */
+  puppet(p: Player, d?: Doodle | null): Puppet {
+    const old = this.byPlayer.get(p);
+    if (old && !d) return old;
+    if (old) this.removePuppet(old);
+    const u = this.crew.add(d ?? p.look ?? p.d ?? BLANK, p.c);
+    this.byPlayer.set(p, u);
+    return u;
+  }
+  puppetOf(p: Player): Puppet | undefined { return this.byPlayer.get(p); }
+  /** A puppet that belongs to nobody. */
+  extra(d: Doodle, colour = '#1d1a26', res = 256): Puppet { return this.crew.add(d, colour, res); }
+  removePuppet(u: Puppet) { this.untag(u); for (const [p, q] of this.byPlayer) if (q === u) this.byPlayer.delete(p); this.crew.remove(u); }
+  /** Float a name over a puppet. `secs` makes it temporary. */
+  tag(u: Puppet, text: string, o: { c?: string; secs?: number; size?: number } = {}) {
+    const old = this.tags.get(u);
+    if (old && old.text === text) { old.left = o.secs ?? Infinity; return; }
+    this.untag(u);
+    this.tags.set(u, new Tag(this.scene, text, o.c ?? '#1d1a26', o.secs ?? Infinity, o.size ?? 1));
+  }
+  untag(u: Puppet) { const t = this.tags.get(u); if (t) { t.dispose(); this.tags.delete(u); } }
+  /** Name everybody for as long as there is room. In a big crowd names show for a few seconds, long enough to find yourself. */
+  tagAll(ps: Player[], limit = 12) { for (const p of ps) { const u = this.byPlayer.get(p); if (u) this.tag(u, p.name, ps.length <= limit ? { c: p.c } : { c: p.c, secs: 4.5, size: 0.8 }); } }
+
+  // ------------------------------------------------------------ instant replay
+  /** Something glorious is happening to this player right now. */
+  moment(p: Player, how = 1) { const u = this.byPlayer.get(p); if (!u || this.replaying) return; const old = this.moments.get(p); if (old && old.how > how) return; this.wanted = this.wanted.filter(w => w.p !== p); this.wanted.push({ p, u, at: this.t, how }); }
+  private record() {
+    if (this.replaying || this.t - this.tapeAt < 1 / 32) return; this.tapeAt = this.t;
+    this.tape.push({ t: this.t, s: this.crew.puppets.map(u => ({ u, x: u.x, y: u.y, z: u.z, vx: u.vx, vy: u.vy, vz: u.vz, spin: u.spin, turn: u.turn, scale: u.scale, face: u.face, mood: u.mood, visible: u.visible })) });
+    while (this.tape.length && this.tape[0]!.t < this.t - 3.2) this.tape.shift();
+    for (const w of [...this.wanted]) if (this.t > w.at + 0.95) this.keepMoment(w);
+  }
+  private keepMoment(w: { p: Player; u: Puppet; at: number; how: number }) { this.wanted.splice(this.wanted.indexOf(w), 1); const f = this.tape.filter(q => q.t > w.at - 0.85 && q.t < w.at + 0.95); if (f.length > 12) this.moments.set(w.p, { p: w.p, u: w.u, how: w.how, at: w.at, frames: f }); }
+  /** Call when an event ends, so a disaster in the very last second still counts. */
+  flushMoments() { for (const w of [...this.wanted]) this.keepMoment(w); }
+  /** Show a moment again, close and slow. `step` is called with 0..1 and returns nothing. Drive it from the show clock. */
+  startReplay(m: Moment): (k: number) => void {
+    this.replaying = true; const f = m.frames, a = f[0]!.t, b = f[f.length - 1]!.t; let i = 0;
+    const seen = new Set(f.flatMap(q => q.s.map(z => z.u)));
+    for (const u of this.crew.puppets) if (!seen.has(u)) u.visible = false;
+    const first = f[0]!.s.find(z => z.u === m.u)!, sg = first.x > 0 ? -1 : 1;
+    return k => {
+      const t = a + (b - a) * clamp(k); while (i < f.length - 2 && f[i + 1]!.t < t) i++;
+      const p = f[i]!, q = f[i + 1]!, h = clamp((t - p.t) / Math.max(1e-3, q.t - p.t));
+      for (const z of p.s) { const n = q.s.find(y => y.u === z.u) ?? z, u = z.u; u.x = lerp(z.x, n.x, h); u.y = lerp(z.y, n.y, h); u.z = lerp(z.z, n.z, h); u.vx = z.vx * 0.45; u.vy = z.vy * 0.45; u.vz = z.vz * 0.45; u.spin = lerp(z.spin, n.spin, h); u.turn = z.turn; u.scale = z.scale; u.face = z.face; u.mood = z.mood; u.visible = z.visible && (u === m.u || !(u.z > m.u.z + 0.9 && Math.abs(u.x - m.u.x) < 5)); }
+      const u = m.u, big = Math.max(0.8, u.scale); this.chase({ x: u.x + sg * 3.2 * big, y: u.y + 2.6 * big, z: u.z + 8.6 * big, lx: u.x, ly: u.y + 1.15 * big, lz: u.z, fov: 30 }, k === 0 ? 1000 : 9);
+    };
+  }
+
+  // ------------------------------------------------------------ set building
+  add<T extends THREE.Object3D>(o: T, x = 0, y = 0, z = 0): T { o.position.set(x, y, z); this.set.add(o); return o; }
+  /** A hand drawn paper prop that shimmers like the contestants do. */
+  prop(d: Doodle, height: number, x = 0, y = 0, z = 0, o: { still?: boolean; res?: number } = {}): Prop { const p = new Prop(d, height, o.res ?? 256, o.still); p.mesh.position.set(x, y, z); this.set.add(p.mesh); this.props.push(p); return p; }
+  /** Run a function every frame until the set is struck. */
+  every(fn: (dt: number, t: number) => void) { this.ticks.push(fn); }
+  /** Clear the stage completely. */
+  strike() {
+    for (const t of this.tags.values()) t.dispose();
+    this.tags.clear(); this.byPlayer.clear(); this.crew.clear(); this.bits.clear();
+    for (const p of this.props) p.dispose();
+    this.props = []; this.ticks = [];
+    this.set.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !(m.geometry.userData.keep)) m.geometry.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; for (const k of Array.isArray(mat) ? mat : mat ? [mat] : []) if (!k.userData.keep) { (k as THREE.MeshStandardMaterial).map?.dispose?.(); k.dispose(); } });
+    this.set.removeFromParent();
+    this.set = new THREE.Group(); this.scene.add(this.set);
+    this.slow = 1; this.trauma = 0; this.stop = 0; this.tape = []; this.wanted = []; this.moments.clear(); this.replaying = false;
+  }
+
+  /** Screen position in pixels of a point in the world, for DOM overlays. */
+  screen(x: number, y: number, z: number): { x: number; y: number; on: boolean } { const v = V.set(x, y, z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 }; }
+
+  frame(dt: number) {
+    const act = dt * this.slow;
+    this.t += act;
+    this.stop -= dt;
+    for (const f of this.ticks) f(act, this.t);
+    this.crew.update(this.stop > 0 ? 0.0001 : act); this.record();
+    for (const p of this.props) p.update(act);
+    this.bits.update(act, this.cam);
+    // camera
+    const s = this.shot, g = this.goal, keys = ['x', 'y', 'z', 'lx', 'ly', 'lz', 'fov'] as const;
+    if (this.from) { this.moveT += dt; const k = smooth(this.moveT / this.moveFor); for (const q of keys) s[q] = lerp(this.from[q], g[q], k); if (this.moveT >= this.moveFor) this.from = null; }
+    else for (const q of keys) s[q] = damp(s[q], g[q], this.follow, dt);
+    this.trauma = Math.max(0, this.trauma - dt * 1.35); this.kick = damp(this.kick, 0, 7, dt);
+    const sh = this.trauma * this.trauma, n = (k: number) => Math.sin(this.t * 43 * k + k * 9) * Math.cos(this.t * 29 * k + k);
+    // narrow windows (tablets) pull back so nothing important falls off the sides
+    const wide = clamp((16 / 9) / this.cam.aspect, 1, 1.6), px = s.lx + (s.x - s.lx) * wide, py = s.ly + (s.y - s.ly) * wide, pz = s.lz + (s.z - s.lz) * wide;
+    this.cam.position.set(px + n(1) * sh * 0.5, py + n(1.3) * sh * 0.45, pz);
+    this.cam.lookAt(s.lx + n(0.8) * sh * 0.3, s.ly + n(1.1) * sh * 0.3, s.lz);
+    this.cam.rotateZ(n(0.7) * sh * 0.02);
+    const fov = s.fov - this.kick; if (Math.abs(fov - this.cam.fov) > 0.001 || this.asp !== this.cam.aspect) { this.cam.fov = fov; this.asp = this.cam.aspect; this.cam.updateProjectionMatrix(); }
+    this.sun.target.position.set(s.lx, s.ly * 0.4, s.lz); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 50);
+    for (const [u, t] of this.tags) if (!t.update(dt, u, this.cam)) { t.dispose(); this.tags.delete(u); }
+    if (!this.blind) this.renderer.render(this.scene, this.cam);
+  }
+  private asp = 0;
+}
+interface Snap { u: Puppet; x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number; turn: number; scale: number; face: Puppet['face']; mood: Puppet['mood']; visible: boolean }
+export interface Moment { p: Player; u: Puppet; how: number; at: number; frames: { t: number; s: Snap[] }[] }
+const V = new THREE.Vector3();
+const BLANK: Doodle = { s: [{ c: 0, w: 26, p: [340, 260, 660, 260, 700, 740, 300, 740, 340, 260] }, { c: 0, w: 30, p: [440, 420, 500, 360, 560, 420, 500, 500, 500, 560] }, { c: 0, w: 34, p: [500, 640, 502, 642] }], e: [[400, 330, 1], [600, 330, 1]] };
+
+/** A name on a paper label, always the same size on screen. */
+class Tag {
+  private s: THREE.Sprite; private life = 0;
+  constructor(scene: THREE.Scene, readonly text: string, colour: string, public left: number, private size: number) {
+    const c = document.createElement('canvas'), g = c.getContext('2d')!, F = '800 54px Shantell, sans-serif';
+    g.font = F; const w = Math.ceil(g.measureText(text).width) + 56, h = 84; c.width = w; c.height = h;
+    g.font = F; g.fillStyle = '#fffdf6'; g.strokeStyle = colour; g.lineWidth = 7; g.beginPath(); g.roundRect(5, 5, w - 10, h - 10, 26); g.fill(); g.stroke();
+    g.fillStyle = '#1d1a26'; g.textBaseline = 'middle'; g.fillText(text, 28, h / 2 + 3);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+    this.s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, sizeAttenuation: false }));
+    this.s.renderOrder = 50; this.s.userData.a = w / h; scene.add(this.s);
+  }
+  update(dt: number, u: Puppet, cam: THREE.PerspectiveCamera): boolean {
+    this.life += dt; this.left -= dt;
+    const out = clamp(this.left * 5), k = Math.min(1, this.life * 6), pop = k < 1 ? 1 + Math.sin(k * Math.PI) * 0.25 : 1;
+    // 40 px high at 1080p whatever the lens is doing
+    const h = 0.041 * 2 * Math.tan((cam.fov * Math.PI) / 360) * this.size * pop * out;
+    this.s.scale.set(h * (this.s.userData.a as number), h, 1);
+    this.s.position.set(u.x, u.y + u.tall + 0.28 * u.scale, u.z);
+    this.s.visible = u.visible && u.ghost < 0.9;
+    return this.left > 0;
+  }
+  dispose() { this.s.removeFromParent(); this.s.material.map?.dispose(); this.s.material.dispose(); }
+}

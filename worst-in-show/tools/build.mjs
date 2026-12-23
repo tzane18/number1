@@ -1,0 +1,62 @@
+// Builds everything into dist/: the web app, the local server and the Cloudflare worker.
+//   node tools/build.mjs [--dev] [--only=web|server|worker]
+import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readFile, rm, writeFile, readdir, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const dev = process.argv.includes('--dev');
+const only = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
+const out = process.env.WIS_OUT || join(root, 'dist');
+const want = k => !only || only === k;
+await mkdir(join(out, 'web'), { recursive: true });
+
+// Every file in src/stage/rounds and src/phone/pads/custom registers itself: no list to keep up to date.
+// WIS_ROUNDS=derby,sumo builds with only those, so one half finished event can never break another one's build.
+const some = (process.env.WIS_ROUNDS || '').split(',').filter(Boolean);
+const scan = {
+  name: 'scan', setup(b) {
+    b.onResolve({ filter: /^virtual:(rounds|pads)$/ }, a => ({ path: a.path.slice(8), namespace: 'scan' }));
+    b.onLoad({ filter: /.*/, namespace: 'scan' }, async a => {
+      const dir = join(root, a.path === 'rounds' ? 'src/stage/rounds' : 'src/phone/pads/custom');
+      const files = (existsSync(dir) ? await readdir(dir) : []).filter(f => f.endsWith('.ts') && !f.startsWith('_') && !f.endsWith('.d.ts')).map(f => f.slice(0, -3)).sort()
+        .filter(f => !some.length || some.includes(f) || (a.path === 'pads' && some.some(r => f.startsWith(r))) || (a.path === 'rounds' && f === 'climb'));
+      const js = files.map((f, i) => `import r${i} from ${JSON.stringify('./' + f + '.ts')};`).join('\n') + (a.path === 'rounds' ? `\nexport default [${files.map((_, i) => 'r' + i)}];` : `\nexport default {${files.map((f, i) => JSON.stringify(f) + ':r' + i)}};`);
+      return { contents: js, resolveDir: dir, loader: 'ts' };
+    });
+  },
+};
+
+if (want('web')) {
+  const web = join(out, 'web');
+  await rm(web, { recursive: true, force: true });
+  await mkdir(join(web, 'a'), { recursive: true });
+  const res = await build({
+    entryPoints: { phone: join(root, 'src/phone/main.ts'), stage: join(root, 'src/stage/main.ts') },
+    bundle: true, format: 'esm', splitting: true, minify: !dev, sourcemap: dev ? 'inline' : false, target: ['es2022', 'safari16'],
+    outdir: join(web, 'a'), entryNames: '[name]-[hash]', chunkNames: 'c-[hash]', assetNames: '[name]-[hash]', metafile: true,
+    loader: { '.woff2': 'file', '.svg': 'text', '.png': 'file', '.jpg': 'file' }, define: { __DEV__: String(dev) }, logLevel: 'warning', legalComments: 'none',
+    plugins: [scan], external: ['/fonts/*', '/audio/*'], // served from public/ as they are
+  });
+  const files = Object.entries(res.metafile.outputs);
+  const find = (name, ext) => { const f = files.find(([p, o]) => o.entryPoint?.endsWith(name) || (p.endsWith(ext) && p.includes('/' + name.split('/').at(-2) + '-') && ext === '.css')); return f && '/a/' + f[0].split('/').at(-1); };
+  const js = { phone: find('src/phone/main.ts', '.js'), stage: find('src/stage/main.ts', '.js') };
+  const css = {};
+  for (const [p, o] of files) if (o.entryPoint && o.cssBundle) css[o.entryPoint.includes('/phone/') ? 'phone' : 'stage'] = '/a/' + o.cssBundle.split('/').at(-1);
+  if (existsSync(join(root, 'public'))) await cp(join(root, 'public'), web, { recursive: true });
+  for (const [page, file] of [['phone', 'index.html'], ['stage', 'tv.html']]) {
+    let html = await readFile(join(root, 'src', page, 'index.html'), 'utf8');
+    html = html.replace('<!--css-->', css[page] ? `<link rel="stylesheet" href="${css[page]}">` : '').replace('<!--js-->', `<script type="module" src="${js[page]}"></script>`);
+    await writeFile(join(web, file), html);
+  }
+  await writeFile(join(web, '_headers'), '/a/*\n  Cache-Control: public, max-age=31536000, immutable\n/audio/*\n  Cache-Control: public, max-age=604800\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n');
+  if (!dev) for (const [p, o] of files) if (o.bytes > 60000) console.log(p.split('/').at(-1), Math.round(o.bytes / 1024) + ' KB');
+}
+if (want('server')) await build({ entryPoints: [join(root, 'src/server/node.ts')], bundle: true, platform: 'node', format: 'esm', target: 'node20', outfile: join(out, 'server.mjs'), logLevel: 'warning', banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } });
+if (want('worker')) await build({ entryPoints: [join(root, 'src/server/worker.ts')], bundle: true, format: 'esm', target: 'es2022', outfile: join(out, 'worker.js'), minify: true, logLevel: 'warning', external: ['cloudflare:*'] });
+
+async function size(d) { let n = 0; for (const f of await readdir(d)) { const s = await stat(join(d, f)); n += s.isDirectory() ? await size(join(d, f)) : s.size; } return n; }
+console.log('built', only || 'all', Math.round(await size(out) / 1024) + ' KB total', createHash('sha1').update(String(Date.now())).digest('hex').slice(0, 6));

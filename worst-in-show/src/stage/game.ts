@@ -1,0 +1,207 @@
+import type { Lines } from '../content/lines';
+import { cleanDoodle, inkBox, type Doodle } from '../shared/doodle';
+import type { Choice, DrawPad, Fx, Input, Pad, PadKind, ToPhone } from '../shared/proto';
+import { Rng } from '../shared/rng';
+import type { Sfx, Sound } from './audio/audio';
+import { botDoodle, botThink } from './bots';
+import type { Clock } from './clock';
+import { resetPad, type Player } from './players';
+import type { SayOpts, Talk } from './talk';
+import type { Hud } from './ui/hud';
+import { PARTY } from './world/bits';
+import type { Puppet } from './world/puppet';
+import type { Mix, World } from './world/world';
+
+/** One event on tonight's programme. Every file in rounds/ exports one of these. */
+export interface Round {
+  id: string;
+  /** title card, three words or fewer */
+  name: string;
+  /** the whole rule in twelve words or fewer, starting with a verb */
+  how: string;
+  /** two events in a row never share a mood or a gesture */
+  mood: 'chaos' | 'nerve' | 'art' | 'wits' | 'rhythm' | 'team';
+  thumb: PadKind;
+  min: number; max: number;
+  /** rough length in seconds with ten players */
+  secs: number;
+  /** track name in the audio manifest */
+  music: string;
+  light?: Mix;
+  lines?: Lines;
+  /** build the scenery. Runs behind the closed curtain, so take the time to make it lovely */
+  set?(g: Game): void | Promise<void>;
+  /** curtain up. Resolve when the event is decided, having called g.finish */
+  play(g: Game): Promise<void>;
+}
+
+export interface Finish {
+  /** best first. People who tie share an inner array */
+  order: Player[][];
+  /** why the winner won, eight words or fewer, no full stop */
+  best?: string;
+  /** the most glorious disaster, honoured as much as the winner */
+  worst?: { p: Player; why: string };
+  /** points for the winner, default 1000 */
+  top?: number;
+}
+
+/**
+ * What a round sees of the world. A round never touches the network, the DOM outside `hud.layer`,
+ * or real time: everything goes through here, so pausing, skipping, replaying and robot players just work.
+ */
+export class Game {
+  /** everybody playing this event, bots included */
+  players: Player[] = [];
+  result: Finish | null = null;
+  /** set by a round to react the instant a thumb moves */
+  onInput: ((p: Player, i: Input) => void) | null = null;
+  /** set by a round to make robots play it properly. Return true when handled, false to use the general one */
+  botPlay: ((p: Player, dt: number, send: (i: Input) => void) => boolean) | null = null;
+  private padSeq = 0;
+
+  constructor(
+    readonly clock: Clock, readonly world: World, readonly hud: Hud, readonly sound: Sound, readonly talk: Talk, public rng: Rng,
+    private out: (to: number[], m: ToPhone) => void,
+    /** everybody in the room, including people who arrived too late for this event */
+    readonly all: Player[],
+  ) {}
+
+  // ------------------------------------------------------------ time
+  /** show time in seconds */
+  get now() { return this.clock.now; }
+  /** the same in milliseconds, for `t`, `t0` and `end` in pads */
+  get ms() { return this.clock.ms; }
+  wait(s: number) { return this.clock.wait(s); }
+  /** every frame until it returns true. dt never exceeds a thirtieth of a second */
+  loop(fn: (dt: number, t: number) => boolean | void) { return this.clock.loop(fn); }
+  /** every frame in the background until the event ends or it returns true */
+  during(fn: (dt: number, t: number) => boolean | void) { this.clock.loop(fn, true).catch(e => { if ((e as Error)?.name !== 'Skip') console.error(e); }); }
+  /** run something later without waiting for it */
+  later(s: number, fn: () => void) { this.clock.wait(s, true).then(fn).catch(e => { if ((e as Error)?.name !== 'Skip') console.error(e); }); }
+
+  // ------------------------------------------------------------ phones
+  /** Put a pad on somebody's phone. Clears their previous input. */
+  pad(p: Player, pad: Pad) { resetPad(p); p.pad = pad; p.padId = ++this.padSeq; if (!p.bot) this.out([p.slot], { t: 'pad', id: p.padId, pad }); }
+  pads(pad: Pad | ((p: Player) => Pad), who: Player[] = this.players) { for (const p of who) this.pad(p, typeof pad === 'function' ? pad(p) : pad); }
+  /** Change fields of the pad they already have (label, note, meter, lock...) without losing their thumb. */
+  up(p: Player, up: Record<string, unknown>) { if (p.pad) Object.assign(p.pad, up); if (!p.bot && p.pad) this.out([p.slot], { t: 'up', id: p.padId, up }); }
+  ups(up: Record<string, unknown> | ((p: Player) => Record<string, unknown>), who: Player[] = this.players) { for (const p of who) this.up(p, typeof up === 'function' ? up(p) : up); }
+  /** "Look at the TV." */
+  rest(msg = 'Look at the TV!', who: Player[] = this.players, sub?: string) { this.pads({ k: 'wait', msg, sub, up: true }, who); }
+  /** Flash, word, buzz or sound on phones. */
+  fx(to: Player | Player[], fx: Fx) { const s = (Array.isArray(to) ? to : [to]).filter(p => !p.bot && p.on).map(p => p.slot); if (s.length) this.out(s, { t: 'fx', fx }); }
+
+  /** Everything a phone or a robot sends arrives here. */
+  receive(p: Player, padId: number, i: Input) {
+    p.asleep = false;
+    if (padId !== p.padId || !p.pad) return;
+    p.touched = true;
+    const k = p.pad.k, now = this.ms, t = typeof i.t === 'number' && Number.isFinite(i.t) ? Math.min(now, Math.max(now - 1500, i.t)) : now; i.t = t;
+    if (k === 'btn' || k === 'puff') {
+      if (typeof i.v === 'number') { p.held = i.v === 1; p.heldAt = t; p.fainted = i.v === 2; if (k === 'btn' && p.pad.mode === 'once' && i.v === 1) p.done = true; }
+      if (typeof i.n === 'number' && k === 'btn') p.taps += Math.min(12, Math.max(0, i.n | 0));
+    } else if (k === 'draw') { if (i.d) { const d = cleanDoodle(i.d); if (inkBox(d)) p.draft = d; } if (i.done) p.done = true; }
+    else if (k === 'sling') { if (typeof i.a === 'number' && typeof i.p === 'number' && Number.isFinite(i.a + i.p)) { p.aim = { a: i.a, p: Math.min(1, Math.max(0, i.p)) }; p.done = true; } }
+    else if (k === 'pick') { const n = p.pad.opts.length; if (Array.isArray(i.m)) { p.choices = [...new Set(i.m.filter(x => Number.isInteger(x) && x >= 0 && x < n))].slice(0, p.pad.max ?? 1); p.choice = p.choices[0] ?? -1; } else if (Number.isInteger(i.i) && i.i! >= 0 && i.i! < n) { p.choice = i.i!; p.choices = [i.i!]; } p.done = p.choices.length > 0; }
+    else if (k === 'slide') { if (typeof i.v === 'number' && Number.isFinite(i.v)) p.slide = Math.min(1, Math.max(0, i.v)); }
+    else if (k === 'text') { if (typeof i.s === 'string') p.words = i.s.replace(/[\p{C}<>]/gu, '').slice(0, p.pad.max); if (i.done) p.done = true; }
+    else if (i.done || k === 'cut') p.done = true;
+    p.last = i;
+    this.onInput?.(p, i);
+  }
+  /** Robots think once a frame. */
+  think(dt: number) {
+    for (const p of this.all) if (p.bot && p.pad) {
+      const send = (i: Input) => this.receive(p, p.padId, i);
+      if (!this.botPlay?.(p, dt, send)) botThink(p, dt, this.ms, this.rng, (q, i) => this.receive(q, q.padId, i), q => this.robotArt?.(q) ?? botDoodle(this.rng));
+    }
+  }
+  /** what robots draw, when the round wants something particular */
+  robotArt: ((p: Player) => Doodle) | null = null;
+
+  // ------------------------------------------------------------ asking everybody something
+  /**
+   * Wait for answers. Shows the clock, ends early once everyone who is awake has finished,
+   * and never waits for somebody who has wandered off.
+   */
+  async gather(o: { secs: number; who?: Player[]; done?: (p: Player) => boolean; clock?: boolean; grace?: number }) {
+    const who = o.who ?? this.players, done = o.done ?? (p => p.done), end = this.now + o.secs;
+    if (o.clock !== false) this.hud.timer(end);
+    const awake = () => who.filter(p => (p.bot || p.on) && !p.asleep);
+    let hurry = end;
+    await this.loop(() => {
+      const a = awake(), left = a.filter(p => !done(p)).length;
+      if (!left && a.length) return true;
+      // most people have answered: last call for the rest
+      if (left <= Math.floor(a.length * 0.2) && a.length > 4 && hurry === end && end - this.now > 7) { hurry = this.now + 7; if (o.clock !== false) this.hud.timer(hurry); for (const p of a) if (!done(p)) this.fx(p, { m: 'Last call!', v: [60, 50, 60], ms: 900 }); }
+      return this.now >= hurry;
+    });
+    if (o.grace) { const g = this.now + o.grace; await this.loop(() => this.now >= g || awake().every(done)); }
+    this.hud.timer(null);
+    for (const p of who) if (!p.bot && !p.touched) p.asleep = !p.on || p.asleep; 
+  }
+
+  /** Everybody draws. Resolves with a drawing for each player, whatever happened to their phone. */
+  async draw(o: Omit<DrawPad, 'k' | 'ask' | 'end' | 'under' | 'guide' | 'start'> & { ask: string | ((p: Player) => string); secs: number; who?: Player[]; under?: (p: Player) => Doodle | undefined; guide?: (p: Player) => Doodle | undefined; start?: (p: Player) => Doodle | undefined; what?: string | ((p: Player) => string); keep?: boolean }): Promise<Map<Player, Doodle>> {
+    const { ask, secs, who = this.players, under, guide, start, what, keep, ...rest } = o, end = this.ms + secs * 1000;
+    this.pads(p => ({ ...rest, k: 'draw', ask: typeof ask === 'function' ? ask(p) : ask, end, under: under?.(p), guide: guide?.(p), start: start?.(p) }), who);
+    await this.gather({ secs, who, done: p => p.done });
+    // phones hand their paper in by themselves when the time is up: give the slow ones a moment
+    const till = this.now + 1.4; await this.loop(() => this.now > till || who.every(p => p.done || p.bot || !p.on));
+    const out = new Map<Player, Doodle>();
+    for (const p of who) { const mine = p.draft, u = under?.(p); let d = mine; if (d && u) d = { s: [...u.s, ...d.s], e: d.e }; d ??= p.bot ? (this.robotArt?.(p) ?? botDoodle(this.rng)) : (u ?? BLOB); out.set(p, d); if (mine && keep !== false) p.art.push({ d, what: typeof what === 'function' ? what(p) : what ?? (typeof ask === 'function' ? ask(p) : ask) }); }
+    this.rest('Pencils down! Look up!', who);
+    return out;
+  }
+  /** Everybody chooses. Resolves with the index each player picked, or -1. */
+  async choose(o: { ask: string | ((p: Player) => string); opts: Choice[] | ((p: Player) => Choice[]); secs: number; cols?: number; who?: Player[]; clock?: boolean }): Promise<Map<Player, number>> {
+    const who = o.who ?? this.players, end = this.ms + o.secs * 1000;
+    this.pads(p => ({ k: 'pick', ask: typeof o.ask === 'function' ? o.ask(p) : o.ask, opts: typeof o.opts === 'function' ? o.opts(p) : o.opts, cols: o.cols, end }), who);
+    await this.gather({ secs: o.secs, who, clock: o.clock });
+    return new Map(who.map(p => [p, p.choice]));
+  }
+
+  // ------------------------------------------------------------ show business
+  say(key: string, o: SayOpts = {}) { return this.talk.say(key, o); }
+  play(name: Sfx, o?: Parameters<Sound['play']>[1]) { this.sound.play(name, o); }
+  puppet(p: Player, d?: Doodle | null): Puppet { return this.world.puppet(p, d); }
+  /** 3, 2, 1. Phones buzz along. */
+  async countdown(word = 'GO!') { for (const n of ['3', '2', '1']) { this.play('drum', { vol: 0.8 }); this.fx(this.players, { v: [18] }); await this.hud.big(n, { secs: 0.62, c: '#ffd34d' }); } this.play('go'); this.fx(this.players, { v: [90] }); void this.hud.big(word, { secs: 0.55 }).catch(() => {}); }
+  /** Hold everybody's breath: music drops, drums roll. Follow it with a reveal. */
+  async hush(secs = 1.6) { this.sound.dip(0.12, 0.2); this.play('roll', { vol: 0.9 }); await this.wait(secs); this.sound.dip(1, 0.6); }
+  /** An impact. 1 small, 2 good, 3 once an event. */
+  hit(u: { x: number; y: number; z: number; tall?: number }, tier: 1 | 2 | 3 = 1, colour?: string) {
+    const y = u.y + (u.tall ?? 1) * 0.5, crowd = this.players.length > 20 ? 0.6 : this.players.length > 8 ? 0.8 : 1;
+    this.world.bits.burst('puff', u.x, y, u.z + 0.2, tier * 5, { speed: 2 + tier });
+    if (tier > 1) this.world.bits.burst('star', u.x, y, u.z + 0.3, tier * 6, { speed: 4 + tier * 2, colours: colour ? [colour, '#ffffff', '#ffc61a'] : PARTY });
+    this.world.shake([0.12, 0.3, 0.6][tier - 1]! * crowd); this.world.hitstop([0.03, 0.06, 0.12][tier - 1]!);
+  }
+  /** Name somebody on the TV and buzz their phone. Counts towards everybody getting a turn in the light. */
+  spot(p: Player, text?: string, secs = 1.6) { p.spot++; const u = this.world.puppetOf(p); if (u) this.world.tag(u, text ?? p.name, { c: p.c, secs, size: 1.15 }); this.fx(p, { v: [40, 30, 40] }); }
+  /**
+   * Remember this instant for the slow motion replay. Call it the moment a disaster happens to somebody.
+   * When the event ends, the best one belonging to the "worst" player is shown again up close.
+   */
+  moment(p: Player, how = 1) { this.world.moment(p, how); }
+  /** Somebody who has not been picked for a while. */
+  leastSeen(from: Player[] = this.players): Player { const m = Math.min(...from.map(p => p.spot)); return this.rng.pick(from.filter(p => p.spot === m)); }
+
+  /** A small extra on top of placing: a bet that came in, a trick, a knock-out. Keep it under 250 or it upsets the evening. */
+  bonus(p: Player, points: number, why: string) { p.gain += Math.round(points / 10) * 10; this.fx(p, { m: '+' + Math.round(points / 10) * 10, sub: why, s: 'coin', ms: 1100 }); }
+
+  // ------------------------------------------------------------ deciding it
+  /** Declare the result. The show takes it from here: awards, points, standings. */
+  finish(f: Finish) { this.result = f; }
+  /** Turn numbers into an order, highest first. Equal numbers share a place. */
+  rank(score: Map<Player, number> | ((p: Player) => number), who: Player[] = this.players, eps = 1e-6): Player[][] {
+    const f = typeof score === 'function' ? score : (p: Player) => score.get(p) ?? -Infinity;
+    const list = who.map(p => ({ p, v: f(p) })).sort((a, b) => b.v - a.v), out: Player[][] = []; let last = NaN;
+    for (const { p, v } of list) { if (out.length && Math.abs(v - last) <= eps) out[out.length - 1]!.push(p); else out.push([p]); last = v; }
+    return out;
+  }
+  /** Split into teams of roughly equal size, mixing strong and weak so far. */
+  teams(n: number, who: Player[] = this.players): Player[][] { const s = [...who].sort((a, b) => b.score - a.score || this.rng.next() - 0.5), t: Player[][] = Array.from({ length: n }, () => []); s.forEach((p, i) => { const r = Math.floor(i / n), k = i % n; t[r % 2 ? n - 1 - k : k]!.push(p); }); return t; }
+}
+/** When a phone dies in the middle of drawing: a very disappointing blob. */
+export const BLOB: Doodle = { s: [{ c: 0, w: 40, p: [420, 520, 460, 440, 560, 430, 600, 520, 540, 590, 450, 580, 420, 520] }], e: [[480, 490, 1], [545, 500, 1]] };

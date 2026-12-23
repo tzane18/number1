@@ -1,0 +1,154 @@
+import { clamp, Rng } from '../../shared/rng';
+
+/** Every effect the show can ask for. Files live in public/audio/sfx/<name>-<n>.mp3; missing ones are synthesised. */
+export type Sfx =
+  | 'pop' | 'boing' | 'splat' | 'thud' | 'whoosh' | 'slide' | 'squeak' | 'ding' | 'buzz' | 'tick' | 'tock' | 'go' | 'join' | 'step' | 'jump' | 'land' | 'crash' | 'crack' | 'bang' | 'splash'
+  | 'coin' | 'fanfare' | 'win' | 'lose' | 'drum' | 'cymbal' | 'roll' | 'stamp' | 'paper' | 'pencil' | 'curtain' | 'whistle' | 'horn' | 'bell' | 'gasp' | 'cheer' | 'laugh' | 'boo' | 'aww' | 'ooh' | 'clap'
+  | 'chime' | 'zap' | 'creak' | 'stretch' | 'inflate' | 'deflate' | 'snore' | 'growl' | 'munch' | 'gallop' | 'rattle' | 'wind' | 'bubble' | 'sting';
+
+interface Manifest { sfx: Record<string, string[]>; music: Record<string, { f: string; gain?: number; bpm?: number; beat0?: number; from?: number; to?: number }>; lines: Record<string, { f: string; d: number }>; names: Record<string, { f: string; d: number }> }
+
+/**
+ * All sound comes out of the TV. Music ducks under speech, effects never pile up into mush,
+ * and everything still works (just quieter) if a file fails to load.
+ */
+export class Sound {
+  ctx: AudioContext | null = null;
+  private master!: GainNode; private musicBus!: GainNode; private duck!: GainNode; private sfxBus!: GainNode; private voiceBus!: GainNode; private bedBus!: GainNode;
+  private man: Manifest = { sfx: {}, music: {}, lines: {}, names: {} };
+  private bufs = new Map<string, Promise<AudioBuffer | null>>();
+  private cur: { name: string; src: AudioBufferSourceNode; gain: GainNode; at: number } | null = null;
+  private wantMusic: string | null = null;
+  private live: { at: number; name: string }[] = [];
+  private rng = new Rng();
+  private volume = 0.9;
+  ready: Promise<void>;
+
+  constructor() {
+    try { const v = Number(localStorage.getItem('wis.vol')); if (v > 0) this.volume = v; } catch { /* private window */ }
+    this.ready = fetch('/audio/manifest.json').then(r => (r.ok ? r.json() : null)).then(m => { if (m) this.man = { ...this.man, ...(m as Manifest) }; }).catch(() => {});
+  }
+
+  /** Must be called from a click: browsers keep pages silent until then. */
+  unlock() {
+    if (this.ctx) { void this.ctx.resume(); return; }
+    const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
+    const g = (v: number, to: AudioNode) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
+    const limit = c.createDynamicsCompressor(); limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 14; limit.attack.value = 0.003; limit.release.value = 0.16; limit.connect(c.destination);
+    this.master = g(this.volume, limit); this.duck = g(1, this.master); this.musicBus = g(0.5, this.duck); this.bedBus = g(0.4, this.duck); this.sfxBus = g(0.85, this.master); this.voiceBus = g(1.15, this.master);
+    void c.resume();
+    void this.ready.then(() => { for (const n of ['pop', 'boing', 'ding', 'tick', 'go', 'join', 'whoosh', 'curtain', 'cheer', 'thud', 'splat'] as Sfx[]) for (const f of this.man.sfx[n] ?? []) void this.load('/audio/sfx/' + f); if (this.wantMusic) this.music(this.wantMusic); });
+  }
+  setVolume(v: number) { this.volume = clamp(v, 0.05, 1.4); try { localStorage.setItem('wis.vol', String(this.volume)); } catch { /* private window */ } if (this.ctx) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.05); return this.volume; }
+  get vol() { return this.volume; }
+
+  load(url: string): Promise<AudioBuffer | null> {
+    let p = this.bufs.get(url);
+    if (!p) { p = fetch(url).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then(b => this.ctx!.decodeAudioData(b)).catch(() => { this.bufs.delete(url); return null; }); this.bufs.set(url, p); }
+    return p;
+  }
+
+  // ---------------------------------------------------------------- effects
+  /** Play an effect. `rate` changes pitch, `pan` -1..1, `delay` in seconds. */
+  play(name: Sfx, o: { vol?: number; rate?: number; pan?: number; delay?: number; vary?: number } = {}) {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const n = c.currentTime + (o.delay ?? 0);
+    // the same sound many times at once is just noise: thin it out
+    this.live = this.live.filter(l => n - l.at < 0.09);
+    if (this.live.filter(l => l.name === name).length >= 3 || this.live.length > 12) return;
+    this.live.push({ at: n, name });
+    const files = this.man.sfx[name], rate = (o.rate ?? 1) * (1 + (this.rng.next() - 0.5) * (o.vary ?? 0.12));
+    const vol = o.vol ?? 1;
+    if (!files?.length) { synth(c, this.out(vol, o.pan), name, rate, n); return; }
+    void this.load('/audio/sfx/' + this.rng.pick(files)).then(b => { if (!b) { synth(c, this.out(vol, o.pan), name, rate, c.currentTime); return; } const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = rate; s.connect(this.out(vol, o.pan)); s.start(Math.max(c.currentTime, n)); });
+  }
+  private out(vol: number, pan = 0): AudioNode { const c = this.ctx!, g = c.createGain(); g.gain.value = vol; if (pan) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p).connect(this.sfxBus); } else g.connect(this.sfxBus); return g; }
+  /** One rung of a rising scale, for points and arrivals. */
+  ladder(i: number, vol = 0.5) { const scale = [0, 2, 4, 7, 9], st = scale[i % 5]! + 12 * Math.floor(Math.min(i, 14) / 5); this.play('chime', { rate: 2 ** (st / 12), vol, vary: 0.01 }); }
+
+  /** Play a player's own noise, recorded on their phone or picked from the drawer. */
+  noise(b: AudioBuffer | null, o: { rate?: number; vol?: number; pan?: number } = {}) { const c = this.ctx; if (!c || !b || c.state !== 'running') return false; const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = o.rate ?? 1; s.connect(this.out(o.vol ?? 1, o.pan)); s.start(); return true; }
+
+  // ---------------------------------------------------------------- music
+  /** Cross-fade to a track, or fade out with null. */
+  music(name: string | null, fade = 0.9) {
+    this.wantMusic = name;
+    const c = this.ctx; if (!c) return;
+    if (this.cur?.name === name) return;
+    const old = this.cur; this.cur = null;
+    if (old) { old.gain.gain.setTargetAtTime(0, c.currentTime, fade / 3); old.src.stop(c.currentTime + fade * 2); }
+    const t = name ? this.man.music[name] : undefined; if (!name || !t) return;
+    void this.load('/audio/music/' + t.f).then(b => {
+      if (!b || this.wantMusic !== name || this.cur) return;
+      const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true;
+      if (t.to) { s.loopStart = t.from ?? 0; s.loopEnd = t.to; }
+      g.gain.value = 0; g.gain.setTargetAtTime(t.gain ?? 1, c.currentTime, fade / 4); s.connect(g).connect(this.musicBus); s.start(0, 0); this.cur = { name, src: s, gain: g, at: c.currentTime };
+      s.playbackRate.value = this.tempo;
+    });
+  }
+  /**
+   * Where the beat is, for anything that has to happen on it: milliseconds from now until the next beat is heard,
+   * and milliseconds per beat. Null until a track with a known tempo is playing.
+   */
+  beat(): { next: number; gap: number } | null {
+    const c = this.ctx, m = this.cur; if (!c || !m) return null; const t = this.man.music[m.name]; if (!t?.bpm) return null;
+    const gap = 60000 / t.bpm / this.tempo, late = (c.outputLatency || c.baseLatency || 0) * 1000, at = ((c.currentTime - m.at) * 1000 - (t.beat0 ?? 0) * 1000 / this.tempo) % gap;
+    return { next: ((gap - at) % gap) + late, gap };
+  }
+  private tempo = 1;
+  /** Speed the band up for the last stretch. 1 is normal. */
+  hurry(rate: number) { this.tempo = rate; if (this.cur && this.ctx) this.cur.src.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, 0.25); }
+  /** Pull the music right down for a hush, or let it back up. */
+  dip(level: number, secs = 0.25) { if (this.ctx) this.duck.gain.setTargetAtTime(level, this.ctx.currentTime, secs / 2); this.floor = level; }
+  private floor = 1;
+
+  // ---------------------------------------------------------------- speech
+  /** How long a recorded line lasts, or null if there is no recording. */
+  lineLength(key: string) { return this.man.lines[key]?.d ?? null; }
+  hasLine(key: string) { return !!this.man.lines[key]; }
+  duration(k: { line?: string; name?: string }): number | null { return (k.line ? this.man.lines[k.line] : k.name ? this.man.names[k.name] : undefined)?.d ?? null; }
+  /** Looks up a recorded first name. */
+  nameKey(name: string): string | null { const k = name.toLowerCase().normalize('NFD').replace(/[^a-z ]/g, '').trim(); return this.man.names[k] ? k : this.man.names[k.split(' ')[0]!] ? k.split(' ')[0]! : null; }
+  private talking: AudioBufferSourceNode[] = [];
+  /** Fetch recordings ahead of time so they start on cue. */
+  prime(keys: { line?: string; name?: string }[]) { if (!this.ctx) return; for (const k of keys) { const f = k.line ? this.man.lines[k.line] : k.name ? this.man.names[k.name] : undefined; if (f) void this.load('/audio/voice/' + f.f); } }
+  /** Speak recordings back to back. Resolves with the total length in seconds, or 0 when nothing could be played. */
+  async speak(parts: { line?: string; name?: string }[]): Promise<number> {
+    const c = this.ctx; if (!c || c.state !== 'running') return 0;
+    const files = parts.map(p => (p.line ? this.man.lines[p.line] : p.name ? this.man.names[p.name] : undefined));
+    if (files.some(f => !f)) return 0;
+    const bufs = await Promise.all(files.map(f => this.load('/audio/voice/' + f!.f)));
+    if (bufs.some(b => !b)) return 0;
+    this.shush();
+    let t = c.currentTime + 0.02; const t0 = t;
+    for (const b of bufs) { const s = c.createBufferSource(); s.buffer = b; s.connect(this.voiceBus); s.start(t); this.talking.push(s); t += b!.duration - 0.03; }
+    const len = t - t0; this.duck.gain.cancelScheduledValues(c.currentTime); this.duck.gain.setTargetAtTime(0.3 * this.floor, c.currentTime, 0.05); this.duck.gain.setTargetAtTime(this.floor, c.currentTime + len, 0.2);
+    return len;
+  }
+  shush() { for (const s of this.talking) { try { s.stop(); } catch { /* finished */ } } this.talking = []; if (this.ctx) { this.duck.gain.cancelScheduledValues(this.ctx.currentTime); this.duck.gain.setTargetAtTime(this.floor, this.ctx.currentTime, 0.15); } }
+  pause(on: boolean) { if (!this.ctx) return; if (on) void this.ctx.suspend(); else void this.ctx.resume(); }
+}
+
+/** Quick cartoon noises made from nothing, used when a recording is missing. */
+function synth(c: AudioContext, to: AudioNode, name: Sfx, rate: number, t: number) {
+  const tone = (f0: number, f1: number, d: number, type: OscillatorType = 'triangle', v = 0.3, at = 0) => { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0 * rate, t + at); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1 * rate), t + at + d); g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(v, t + at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + at + d); o.connect(g).connect(to); o.start(t + at); o.stop(t + at + d + 0.03); };
+  const hiss = (d: number, f: number, v = 0.25, at = 0, q = 0.8) => { const n = Math.floor(c.sampleRate * d), b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2; const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); fl.type = 'bandpass'; fl.frequency.value = f * rate; fl.Q.value = q; g.gain.value = v; s.buffer = b; s.connect(fl).connect(g).connect(to); s.start(t + at); };
+  switch (name) {
+    case 'pop': case 'join': case 'bubble': tone(260, 900, 0.08, 'sine', 0.4); break;
+    case 'boing': case 'jump': tone(170, 460, 0.2, 'triangle', 0.35); tone(460, 240, 0.22, 'triangle', 0.2, 0.18); break;
+    case 'tick': case 'tock': tone(name === 'tick' ? 1300 : 900, 700, 0.05, 'square', 0.12); break;
+    case 'go': case 'horn': case 'whistle': tone(523, 523, 0.5, 'sawtooth', 0.18); tone(784, 784, 0.5, 'sawtooth', 0.14); break;
+    case 'ding': case 'chime': case 'coin': case 'bell': tone(880, 880, 0.5, 'sine', 0.3); tone(1760, 1760, 0.3, 'sine', 0.1); break;
+    case 'thud': case 'land': case 'drum': case 'stamp': case 'step': tone(170, 55, 0.18, 'sine', 0.6); hiss(0.06, 500, 0.2); break;
+    case 'whoosh': case 'slide': case 'curtain': case 'wind': hiss(0.4, 900, 0.35); break;
+    case 'splat': case 'splash': case 'munch': hiss(0.18, 700, 0.6); tone(300, 80, 0.16, 'sine', 0.4); break;
+    case 'crash': case 'bang': case 'crack': case 'cymbal': case 'zap': hiss(0.5, 1800, 0.6); tone(140, 40, 0.3, 'sine', 0.5); break;
+    case 'squeak': case 'creak': case 'stretch': case 'inflate': tone(700, 1500, 0.14, 'square', 0.08); break;
+    case 'lose': case 'deflate': case 'aww': tone(420, 130, 0.6, 'sawtooth', 0.16); break;
+    case 'win': case 'fanfare': case 'sting': [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.32, 'triangle', 0.3, i * 0.1)); break;
+    case 'buzz': case 'boo': tone(150, 130, 0.45, 'square', 0.16); break;
+    case 'roll': for (let i = 0; i < 16; i++) hiss(0.05, 350, 0.3, i * 0.06); break;
+    case 'cheer': case 'clap': case 'ooh': case 'gasp': case 'laugh': for (let i = 0; i < 14; i++) hiss(0.07, 1500, 0.16, Math.random() * 0.8); break;
+    default: tone(400, 300, 0.1, 'triangle', 0.2);
+  }
+}
