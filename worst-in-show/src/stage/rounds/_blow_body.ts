@@ -42,6 +42,8 @@ export class Balloon {
   /** 0 empty, 1 enormous */
   get full() { return clamp((this.u.scale / this.sc - 1) / GROW); }
   set full(f: number) { this.u.scale = this.sc * (1 + GROW * clamp(f)); }
+  /** far too full: 1 is the size of a small house. Only for the winner */
+  set huge(k: number) { this.u.scale = this.sc * (1 + GROW) * (1 + k * 0.9); }
   /** what is left after a bang. 1 is a complete rag */
   set rag(k: number) { this.u.scale = this.sc * lerp(1, RAG, clamp(k)); }
 

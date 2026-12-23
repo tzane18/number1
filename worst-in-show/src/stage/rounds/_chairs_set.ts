@@ -13,7 +13,7 @@ export const GOOSE = new Pen(7, 71)
   .line(5, 46, 640, 215, 760, 230).line(5, 46, 640, 255, 750, 290).line(0, 14, 640, 235, 750, 258).line(0, 16, 400, 690, 500, 740, 600, 680)
   .eyes([570, 205, 46]).done();
 
-export type Kind = 'wood' | 'arm' | 'loo' | 'throne';
+export type Kind = 'wood' | 'arm' | 'loo' | 'hop' | 'cake' | 'throne';
 export interface Chair { o: THREE.Group; kind: Kind; no: number; c: string; seat: number; x: number; z: number; tx: number; tz: number; hop: number; away: boolean; by: number[]; cushion: THREE.Mesh; puff: number; shake: number }
 
 /** chair paint: soft colours, so that shoes stay the brightest thing on stage */
@@ -22,7 +22,8 @@ export const SEATS = ['#f0b94a', '#7fb7d8', '#e98a7b', '#8fc77e', '#c39add', '#f
 function plate(w: number, h: number, no: number, hex: string) {
   return poster(w, h, (g, W, H) => { g.fillStyle = hex; g.fillRect(0, 0, W, H); g.fillStyle = TINT.paper; g.beginPath(); g.arc(W / 2, H * 0.44, Math.min(W, H) * 0.38, 0, 7); g.fill(); letter(g, String(no), W / 2, H * 0.47, W * 0.66, H * 0.62); }, { px: 90, depth: 0.12, both: true });
 }
-export function chair(kind: Kind, no: number, hex: string): Chair {
+/** `smart` paints the porcelain, for an evening when everybody gets one */
+export function chair(kind: Kind, no: number, hex: string, smart = false): Chair {
   const o = new THREE.Group(); let seat = 0.78; const put = (m: THREE.Object3D, x: number, y: number, z: number) => { m.position.set(x, y, z); o.add(m); return m; };
   if (kind === 'wood') {
     for (const x of [-0.44, 0.44]) for (const z of [-0.36, 0.36]) put(slab(0.13, 0.66, 0.13, '#9a6a3c', { raw: true }), x, 0, z);
@@ -31,26 +32,34 @@ export function chair(kind: Kind, no: number, hex: string): Chair {
     put(slab(1.2, 0.62, 1.0, hex, { raw: true }), 0, 0.1, 0); put(plate(1.24, 1.3, no, hex), 0, 0.6, -0.46);
     for (const x of [-0.66, 0.66]) { put(slab(0.24, 0.98, 1.05, hex, { raw: true }), x, 0.08, 0); const r = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 1.07, 14), paint(hex)); r.rotation.x = Math.PI / 2; r.castShadow = true; put(r, x, 1.06, 0); }
   } else if (kind === 'loo') {
-    const w = '#f7f8fa', b = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.34, 0.72, 22), paint(w)); b.castShadow = b.receiveShadow = true; put(b, 0, 0.36, 0.06);
-    const s = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.13, 10, 26), paint('#c98a4b')); s.rotation.x = Math.PI / 2; s.castShadow = true; put(s, 0, 0.76, 0.06);
+    const w = smart ? hex : '#f7f8fa', b = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.34, 0.72, 22), paint(w)); b.castShadow = b.receiveShadow = true; put(b, 0, 0.36, 0.06);
+    const s = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.13, 10, 26), paint(smart ? '#fffdf6' : '#c98a4b')); s.rotation.x = Math.PI / 2; s.castShadow = true; put(s, 0, 0.76, 0.06);
     const wtr = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20), paint('#6cc3e6')); wtr.rotation.x = -Math.PI / 2; put(wtr, 0, 0.735, 0.06);
     put(plate(1.16, 0.95, no, w), 0, 0.86, -0.5); put(slab(1.28, 0.13, 0.4, w, { raw: true }), 0, 1.8, -0.5); const f = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), paint(TINT.gold)); put(f, 0.44, 1.98, -0.5); seat = 0.84;
+  } else if (kind === 'hop') {
+    // a bouncing ball with ears. Nobody has ever looked dignified on one
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.62, 22, 16), paint(hex, 0.5)); b.castShadow = true; put(b, 0, 0.56, 0.05); for (const x of [-0.42, 0.42]) { const e = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.34, 4, 10), paint(hex, 0.5)); e.rotation.z = -x * 0.8; e.castShadow = true; put(e, x, 1.2, 0.2); }
+    put(slab(0.12, 1.2, 0.1, '#9a6a3c', { raw: true }), 0, 0, -0.62); put(plate(1.06, 1.0, no, hex), 0, 1.02, -0.6); seat = 0.98;
+  } else if (kind === 'cake') {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.5, 24), paint('#e9b877')), i = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.64, 0.22, 24), paint(hex, 0.6)), d = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.7, 0.1, 26), paint('#fffdf6', 0.6)); for (const [m, y] of [[d, 0.05], [c, 0.35], [i, 0.7]] as const) { m.castShadow = m.receiveShadow = true; put(m, 0, y, 0.05); }
+    for (let k = 0; k < 7; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), paint(k % 2 ? '#fffdf6' : TINT.red)); put(m, Math.cos(k * 0.9) * 0.52, 0.86, 0.05 + Math.sin(k * 0.9) * 0.52); }
+    put(slab(0.12, 1.2, 0.1, '#9a6a3c', { raw: true }), 0, 0, -0.62); put(plate(1.06, 1.0, no, hex), 0, 1.0, -0.6); seat = 0.8;
   } else {
-    const g = '#f5b52e'; put(slab(1.7, 0.2, 1.4, '#a5282f', { raw: true }), 0, 0, 0); put(slab(1.36, 0.56, 1.05, g, { raw: true }), 0, 0.2, 0); put(slab(1.2, 0.18, 0.95, TINT.red, { raw: true }), 0, 0.76, 0.02);
+    const g = '#f5b52e'; put(slab(1.7, 0.2, 1.4, '#a5282f', { raw: true }), 0, 0, 0); if (smart) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.36, 0.66, 24), paint('#fffdf6', 0.4)); b.castShadow = true; put(b, 0, 0.5, 0.16); const s = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.14, 10, 28), paint(TINT.red)); s.rotation.x = Math.PI / 2; put(s, 0, 0.86, 0.16); const q = new THREE.Mesh(new THREE.CircleGeometry(0.44, 22), paint('#6cc3e6')); q.rotation.x = -Math.PI / 2; put(q, 0, 0.84, 0.16); } else { put(slab(1.36, 0.56, 1.05, g, { raw: true }), 0, 0.2, 0); put(slab(1.2, 0.18, 0.95, TINT.red, { raw: true }), 0, 0.76, 0.02); }
     const back = cutShape([-0.8, 0, 0.8, 0, 0.86, 2.1, 1.0, 2.9, 0.48, 2.45, 0, 3.15, -0.48, 2.45, -1.0, 2.9, -0.86, 2.1], 0.16, g); put(back, 0, 0.7, -0.6); const pad = cutShape([-0.56, 0, 0.56, 0, 0.6, 1.8, 0, 2.15, -0.6, 1.8], 0.06, TINT.red); put(pad, 0, 0.9, -0.43);
     for (const [x, y] of [[-1, 3.65], [0, 3.92], [1, 3.65]] as const) { const j = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), paint('#e5342b')); j.castShadow = true; put(j, x, y, -0.52); }
     for (const x of [-0.78, 0.78]) put(slab(0.24, 1.25, 1.1, g, { raw: true }), x, 0.2, 0); seat = 0.95;
   }
   const cu = new THREE.Mesh(new THREE.SphereGeometry(0.62, 20, 12), paint('#ff5f9e', 0.5)); cu.castShadow = true; cu.visible = false; put(cu, 0, seat, 0.05);
   const nz = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.17, 0.4, 10), paint('#ff5f9e', 0.5)); nz.rotation.z = -Math.PI / 2; nz.position.x = 0.72; cu.add(nz);
-  return { o, kind, no, c: kind === 'loo' ? '#f7f8fa' : hex, seat, x: 0, z: 0, tx: 0, tz: 0, hop: 0, away: false, by: [], cushion: cu, puff: 0, shake: 0 };
+  return { o, kind, no, c: kind === 'loo' && !smart ? '#f7f8fa' : hex, seat, x: 0, z: 0, tx: 0, tz: 0, hop: 0, away: false, by: [], cushion: cu, puff: 0, shake: 0 };
 }
 
 export interface Stage {
   R: number; rec: THREE.Group; plat: THREE.Mesh; horn: THREE.Group; crank: THREE.Group; arm: THREE.Group; goose: Puppet; judges: Puppet[];
   signs: Map<string, THREE.Mesh>; mouth: { x: number; y: number; z: number }; bench: (i: number) => { x: number; y: number; z: number };
 }
-export const REAL = 'SIT!', LURES = ['SIP!', 'SOUP!', 'KNIT!', 'SPIT!', 'SAT!', 'SIX!'];
+export const REAL = 'SIT!', LURES = ['SIP!', 'SOUP!', 'KNIT!', 'SPIT!', 'SAT!', 'SIX!', 'SOCK!', 'SKIP!', 'NIT!', 'SHH!'];
 
 function recordTop(R: number): THREE.Mesh {
   const S = 1024, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!, m = S / 2;
@@ -102,7 +111,7 @@ export function build(g: Game, R: number, seats: number, benchScale: number): St
   // the arm with the needle comes in from the right
   const arm = new THREE.Group(); const tube = rope([[0, 0.9, 0], [-0.8, 1.1, 0.3], [-1.7, 0.7, 0.8]], 0.13, '#e8b23a'); arm.add(tube); const head = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.26, 20), paint('#e8b23a')); head.rotation.z = 1.2; head.position.set(-1.8, 0.62, 0.86); head.castShadow = true; arm.add(head); const post = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 1.2, 14), paint('#c98a2b')); post.position.y = 0.3; post.castShadow = true; arm.add(post); w.add(arm, R + 0.9, -0.3, -R * 0.62);
   // fat books behind the record: the losers' bench
-  const rows = seats > 7 ? 2 : 1, per = Math.ceil(seats / rows), bw = Math.min(W + 5, per * 1.75 * benchScale + 1), tone = ['#b8433f', '#3f6fa8'], y0 = 0.5, step = 0.95;
+  const rows = seats > 7 ? 2 : 1, per = Math.max(3, Math.ceil(seats / rows)), bw = Math.min(W + 5, per * 1.75 * benchScale + 1), tone = ['#b8433f', '#3f6fa8'], y0 = 0.5, step = 0.95;
   for (let j = 0; j < rows; j++) { const y = -0.55, h = y0 + 0.55 + j * step, b = slab(bw + (rows - j) * 0.4, h, 1.25, tone[j]!, { raw: true }); w.add(b, 0, y, back - j * 1.25); const p = slab(bw + (rows - j) * 0.4 - 0.3, h * 0.62, 0.06, '#fff3dd', { raw: true }); w.add(p, 0, y + h * 0.18, back - j * 1.25 + 0.62); }
   const bench = (i: number) => { const j = Math.floor(i / per) % rows, k = i % per, n = per, s = (k % 2 ? 1 : -1) * Math.ceil(k / 2); return { x: ((s - (n % 2 ? 0 : 0.5)) * (bw - 0.6)) / n, y: y0 + j * step, z: back - j * 1.25 + 0.1 }; };
   // the judges take tea
@@ -120,4 +129,17 @@ export function build(g: Game, R: number, seats: number, benchScale: number): St
   const signs = new Map<string, THREE.Mesh>(); for (const s of [REAL, ...LURES]) { const m = poster(4.9, 2.3, (c, a, b) => { c.fillStyle = '#ffd34d'; c.fillRect(0, 0, a, b); c.strokeStyle = TINT.ink; c.lineWidth = b * 0.05; c.strokeRect(b * 0.06, b * 0.06, a - b * 0.12, b - b * 0.12); letter(c, s, a / 2, b * 0.55, a * 0.86, b * 0.82, { weight: 800 }); }, { px: 90 }); m.visible = false; w.add(m, mouth.x, mouth.y - 1.15, mouth.z + 0.5); signs.set(s, m); }
 
   return { R, rec, plat, horn, crank, arm, goose, judges, signs, mouth, bench };
+}
+
+/** Two standard lamps for the evening when they go out with the music. Returns everything that shines. */
+export function lamps(g: Game, S: Stage): THREE.Object3D[] {
+  const w = g.world, out: THREE.Object3D[] = [], warm = new THREE.MeshBasicMaterial({ color: '#ffe29a' }), beam = new THREE.MeshBasicMaterial({ color: '#ffcf6b', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }), pool = new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.2, depthWrite: false });
+  for (const s of [-1, 1]) {
+    const x = s * (S.R + 1.4), z = -S.R - 2.9, cord = slab(0.09, 9, 0.09, '#1d1a26', { raw: true }); w.add(cord, x, 5.6, z);
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 1.25, 1.1, 24, 1, true), new THREE.MeshStandardMaterial({ color: '#c8443c', side: THREE.DoubleSide, roughness: 0.8 })); w.add(shade, x, 5.1, z);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), warm); w.add(bulb, x, 4.65, z);
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.9, 4.9, 28, 1, true), beam); w.add(cone, x, 2.2, z); const spot = new THREE.Mesh(new THREE.CircleGeometry(2.9, 32), pool); spot.rotation.x = -Math.PI / 2; w.add(spot, x, -0.38, z); out.push(bulb, cone, spot);
+  }
+  const mid = new THREE.Mesh(new THREE.CircleGeometry(S.R * 0.98, 48), pool); mid.rotation.x = -Math.PI / 2; w.add(mid, 0, 0.32, 0); out.push(mid);
+  return out;
 }

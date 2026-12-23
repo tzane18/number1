@@ -46,6 +46,7 @@ export class World {
   private stop = 0;
   slow = 1;
   quality = 1;
+  private odd = false;
   /** skip the drawing itself, for fast automated games */
   blind = false;
   // replay tape: the last few seconds of everybody
@@ -227,7 +228,10 @@ export class World {
     for (const f of this.ticks) f(act, this.t);
     this.sun.target.position.set(s.lx, s.ly * 0.4, s.lz); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 50);
     for (const [u, t] of [...this.tags]) if (!t.update(dt, u, this.cam)) { t.dispose(); this.tags.delete(u); const n = this.names.get(u); if (n) this.tag(u, n.text, n); }
-    if (!this.blind) this.renderer.render(this.scene, this.cam);
+    if (this.blind) return;
+    // a tired laptop draws the shadows only for every second picture, which is hard to see and saves a lot
+    const map = this.renderer.shadowMap; map.autoUpdate = this.quality > 0.65; if (!map.autoUpdate && (this.odd = !this.odd)) map.needsUpdate = true;
+    this.renderer.render(this.scene, this.cam);
   }
   private asp = 0;
 }
