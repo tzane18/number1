@@ -53,14 +53,15 @@ export class World {
   readonly moments = new Map<Player, Moment>();
   replaying = false;
 
-  constructor(readonly canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.shadowMap.enabled = true;
+  /** `draft` leaves out shadows and smoothing, for test pictures on machines without a graphics card */
+  constructor(readonly canvas: HTMLCanvasElement, draft = false) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !draft, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = !draft;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.hemi = new THREE.HemisphereLight();
     this.sun = new THREE.DirectionalLight('#fff', 2);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.setScalar(draft ? 1024 : 2048);
     this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.035; this.sun.shadow.radius = 3;
     this.scene.add(this.hemi, this.sun, this.sun.target, this.set, this.crew.group);
     this.bits = new Bits(this.scene);

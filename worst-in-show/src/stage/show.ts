@@ -1,4 +1,5 @@
 import { DOT, REGINALD } from '../content/cast';
+import { ceremony, ceremonyLines } from './acts/ceremony';
 import { makeover } from './acts/makeover';
 import { choose } from './acts/choose';
 import { anyObjections, duel, trial } from './acts/objection';
@@ -27,6 +28,7 @@ export interface Options {
   /** play only these events */ only: string[];
   /** where phones should go, when this page was opened as localhost */ host: string;
   code?: string; seed?: number; events: number;
+  /** for tests: which edition is on, how far the evening has come, what the grand final has been given */ edition?: string; venue?: number; traps?: string[]; played?: string[];
   /** let house contestants fill the stage even in automated tests of single events */ fill?: boolean;
 }
 /** Honours for the people in between. All of them are true. */
@@ -70,7 +72,9 @@ export class Show {
     this.game = new Game(clock, world, hud, sound, this.talk, this.rng, (to, m) => this.net.send(to, m), this.players);
     hud.mugs = { R: { name: 'Sir Reginald', d: REGINALD, c: '#f5b52e' }, D: { name: 'Dot', d: DOT, c: '#f3a5b5' } };
     hud.onTick = n => { sound.play(n % 2 ? 'tick' : 'tock', { vol: 0.7 }); };
+    this.shows = opt.venue ?? 0;
     for (const r of [...ROUNDS, FINALE]) if (r.lines) addLines(r.lines);
+    addLines(ceremonyLines);
     this.net = new Net({
       ready: (code, here, save) => this.onReady(code, here, save), join: j => { const p = this.bySlot(j.slot); if (p) this.back(p); }, leave: s => this.onLeave(s),
       msg: (s, m) => this.onMsg(s, m), status: up => { if (!up && this.phase !== 'gate') hud.toast('The internet wobbled. Hold on.', '#ff7f1f', 2); }, replaced: () => { this.clock.paused = true; hud.root.append(h('div.pause', null, h('b.show', null, 'Moved!'), 'The show is running on another screen now.')); },
@@ -291,7 +295,7 @@ export class Show {
     return best;
   }
   /** What is different this time. The first visit is always the plain one, and so is every visit after the twists run out. */
-  private twist(r: Round) { const n = this.visits[r.id] ?? 0, l = r.editions ?? []; return n && l.length ? l[(n - 1) % (l.length + 1)] ?? null : null; }
+  private twist(r: Round) { if (this.opt.edition) return r.editions?.find(e => e.id === this.opt.edition) ?? null; const n = this.visits[r.id] ?? 0, l = r.editions ?? []; return n && l.length ? l[(n - 1) % (l.length + 1)] ?? null : null; }
 
   private venue(n = this.shows) { const i = Math.min(n, VENUES.length - 1); return { i, name: VENUES[i]![0] + (n > i ? ` ${n - i + 1}` : ''), from: VENUES[i]![1] }; }
 
@@ -350,7 +354,7 @@ export class Show {
     g.players = all.filter(p => this.here(p)); if (g.players.length < 2) g.players = [...all]; this.sound.room = this.people.length;
     g.result = null; g.onInput = null; g.botPlay = null; g.robotArt = null; g.rng = new Rng((this.opt.seed ?? Math.floor(Math.random() * 1e9)) + this.at * 77 + this.shows * 1009);
     const t0 = this.clock.now, before = new Map(all.map(p => [p, p.score])), ed = this.twist(r), rec = this.records[r.id];
-    g.edition = ed?.id ?? ''; g.venue = this.venue().i; g.played = this.prog.slice(0, this.at).map(q => q.id); if (!final) g.traps = [];
+    g.edition = ed?.id ?? ''; g.venue = this.venue().i; g.played = this.prog.slice(0, this.at).map(q => q.id); if (!final) g.traps = []; else if (this.opt.traps?.length) g.traps = this.opt.traps.map((what, i) => ({ p: all[i % all.length]!, what: what as Trap })); if (this.opt.played?.length) g.played = this.opt.played;
     if (this.idea) { no += `, ${this.idea}’s idea`; this.idea = ''; }
     const ok = await this.part(r.id, async () => {
       this.current = r; this.startedAt = t0; this.hostNews();
@@ -482,26 +486,7 @@ export class Show {
   private async makeover() { const g = this.game, ps = g.players = this.players.filter(p => p.bot || p.on); await makeover(g, ps, p => redress(p)); }
 
   /** Podium, trophies, and everybody gets something. */
-  private async ceremony() {
-    const g = this.game, w = this.world, l = [...this.players].sort((a, b) => b.score - a.score); g.players = this.players; const win = l[0]; if (!win) return;
-    const wreck = [...this.players].sort((a, b) => b.prizes.filter(q => q.title === 'Worst in Show').length - a.prizes.filter(q => q.title === 'Worst in Show').length || b.wear.plasters - a.wear.plasters || a.score - b.score)[0]!;
-    await this.hud.close(); w.strike(); this.hud.clear(); w.light('day'); green(w, { width: 24 }); this.sound.music('awards'); g.rest('And the winner is…', this.players);
-    this.hud.title('Prize Giving', '', 'The moment of truth');
-    const { slab, rosette, TINT, sign } = await import('./world/kit');
-    const spots: [Player | undefined, number, number, string][] = [[l[1], -3.1, 1.3, '2'], [l[0], 0, 2.1, '1'], [l[2], 3.1, 0.8, '3']];
-    const cheer: Puppet[] = [];
-    for (const [p, x, y, n] of spots) { w.add(slab(2.7, y, 2, TINT.paper), x, 0, 0); w.add(rosette(n === '1' ? '#f5b52e' : n === '2' ? '#9fb0bd' : '#c07a45', n, 0.46), x, y * 0.56 + 0.1, 1.06); if (p) { const u = w.puppet(p, p.look); u.place(x, 16, 0); u.visible = false; } }
-    const rest = l.slice(3); rest.forEach((p, i) => { const r = Math.floor(i / 9), c = i % 9, n = Math.min(9, rest.length - r * 9), side = c % 2 ? 1 : -1; const u = w.puppet(p, p.look); u.scale = 0.72; u.place(side * (6 + Math.floor(c / 2) * 1.5) * (n > 0 ? 1 : 1), 0, 1.5 - r * 1.9); u.face = -side; u.mood = 'idle'; cheer.push(u); });
-    w.look({ x: 0, y: 4.6, z: 17, lx: 0, ly: 3, lz: 0, fov: 34 }, 0); await this.clock.wait(1.2); await this.hud.open(); w.look({ z: 15 }, 6);
-    const land = async (p: Player | undefined, x: number, y: number, tier: 1 | 2 | 3) => { if (!p) return; const u = w.puppet(p); u.visible = true; u.mood = 'flail'; let v = 0; await this.clock.loop(dt => { v -= 34 * dt; u.y += v * dt; u.vy = v; if (u.y <= y) { u.y = y; u.vy = 0; return true; } }); void x; u.mood = 'cheer'; u.punch(-0.5); g.hit(u, tier, p.c); this.sound.play('land'); w.tag(u, p.name, { c: p.c, size: 1.2 }); };
-    await land(l[2], 3.1, 0.8, 1); this.sound.play('clap'); await this.clock.wait(0.9); await land(l[1], -3.1, 1.3, 2); this.sound.play('clap'); await this.clock.wait(0.7);
-    void this.talk.say('winner.wait', { now: true }).catch(() => {}); await g.hush(2); await land(win, 0, 2.1, 3); w.bits.confetti(); this.sound.play('fanfare'); this.sound.play('cheer'); w.punch(1.4); for (const u of cheer) u.mood = 'cheer';
-    g.fx(win, { f: '#f5b52e', m: 'CHAMPION', sub: 'Best in Show', s: 'win', v: [100, 50, 100, 50, 300], ms: 4000 }); await this.talk.say('winner', { p: win, now: true }); await this.clock.wait(2.4);
-    // the other top prize
-    const cup = w.add(sign('Worst in Show', 4.6, 1.1, { bg: '#8a3fd1', colour: '#fffaf0', font: 'Abril, serif' }), 0, 6.6, 1.6); cup.scale.setScalar(0.01); let k = 0; void this.clock.loop(dt => { k = clamp(k + dt * 3); cup.scale.setScalar(k * (1 + Math.sin(k * Math.PI) * 0.2)); return k >= 1; }).catch(() => {});
-    this.sound.play('horn'); const u = w.puppet(wreck); w.tag(u, wreck.name, { c: '#8a3fd1', size: 1.5 }); u.punch(0.5); g.fx(wreck, { f: '#8a3fd1', m: 'WORST IN SHOW', sub: 'The highest honour there is', s: 'win', v: [300], ms: 3500 });
-    await this.talk.say('wreck', { p: wreck, now: true }); w.bits.burst('star', u.x, u.y + 1.4, u.z + 0.5, 50, { speed: 7 }); await this.clock.wait(2.2);
-  }
+  private async ceremony() { const all = this.rivals; if (all.length) { this.game.players = all; await ceremony(this.game, all, this.flop() ?? all[all.length - 1]!); } }
 
   /** Straight into another show unless somebody objects. Resolves false to go back to the green. */
   private async encore(): Promise<boolean> {

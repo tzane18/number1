@@ -27,7 +27,7 @@ type Say = { line?: string; name?: string };
  */
 export class Sound {
   ctx: AudioContext | null = null;
-  private master!: GainNode; private musicBus!: GainNode; private duck!: GainNode; private sfxBus!: GainNode; private voiceBus!: GainNode; private bedBus!: GainNode;
+  private master!: GainNode; private musicBus!: GainNode; private duck!: GainNode; private level!: GainNode; private sfxBus!: GainNode; private voiceBus!: GainNode; private bedBus!: GainNode;
   private man: Manifest = { sfx: {}, music: {}, voices: [], lines: {}, names: {} };
   private bufs = new Map<string, Promise<AudioBuffer | null>>();
   private cur: { name: string; src: AudioBufferSourceNode; gain: GainNode; at: number } | null = null;
@@ -53,7 +53,7 @@ export class Sound {
     const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
     const g = (v: number, to: AudioNode) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
     const limit = c.createDynamicsCompressor(); limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 14; limit.attack.value = 0.003; limit.release.value = 0.16; limit.connect(c.destination);
-    this.master = g(this.volume, limit); this.duck = g(1, this.master); this.musicBus = g(0.5, this.duck); this.bedBus = g(0.4, this.duck); this.sfxBus = g(0.85, this.master); this.voiceBus = g(1.15, this.master);
+    this.master = g(this.volume, limit); this.level = g(1, this.master); this.duck = g(1, this.level); this.musicBus = g(0.5, this.duck); this.bedBus = g(0.4, this.duck); this.sfxBus = g(0.85, this.master); this.voiceBus = g(1.15, this.master);
     void c.resume();
     void this.ready.then(() => { for (const n of ['pop', 'boing', 'ding', 'tick', 'go', 'join', 'whoosh', 'curtain', 'cheer', 'thud', 'splat'] as Sfx[]) for (const f of this.man.sfx[n] ?? []) void this.load('/audio/sfx/' + f); if (this.wantMusic) this.music(this.wantMusic); });
   }
@@ -118,8 +118,9 @@ export class Sound {
   /** Speed the band up for the last stretch. 1 is normal. */
   hurry(rate: number) { this.tempo = rate; if (this.cur && this.ctx) this.cur.src.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, 0.25); }
   /** Pull the music right down for a hush, or let it back up. */
-  dip(level: number, secs = 0.25) { if (this.ctx) this.duck.gain.setTargetAtTime(level, this.ctx.currentTime, secs / 2); this.floor = level; }
-  private floor = 1;
+  dip(level: number, secs = 0.25) { if (this.ctx) { this.level.gain.cancelScheduledValues(this.ctx.currentTime); this.level.gain.setTargetAtTime(level, this.ctx.currentTime, secs / 2); } }
+  /** is there a recording of this track? */
+  hasMusic(name: string) { return !!this.man.music[name]; }
 
   // ---------------------------------------------------------------- speech
   /** Seconds a recording lasts, or null when there is none. */
@@ -157,12 +158,12 @@ export class Sound {
     this.quiet();
     let t = c.currentTime + 0.02; const t0 = t;
     for (const b of bufs) { const s = c.createBufferSource(); s.buffer = b; s.connect(this.voiceBus); s.start(t); this.talking.push(s); t += b!.duration - 0.03; }
-    const len = t - t0; this.duck.gain.cancelScheduledValues(c.currentTime); this.duck.gain.setTargetAtTime(0.3 * this.floor, c.currentTime, 0.05); this.duck.gain.setTargetAtTime(this.floor, c.currentTime + len, 0.2);
+    const len = t - t0; this.duck.gain.cancelScheduledValues(c.currentTime); this.duck.gain.setTargetAtTime(0.3, c.currentTime, 0.05); this.duck.gain.setTargetAtTime(1, c.currentTime + len, 0.2);
     return len;
   }
   private speech = 0;
   private quiet() { for (const s of this.talking) { try { s.stop(); } catch { /* finished */ } } this.talking = []; }
-  shush() { this.speech++; this.quiet(); if (this.ctx) { this.duck.gain.cancelScheduledValues(this.ctx.currentTime); this.duck.gain.setTargetAtTime(this.floor, this.ctx.currentTime, 0.15); } }
+  shush() { this.speech++; this.quiet(); if (this.ctx) { this.duck.gain.cancelScheduledValues(this.ctx.currentTime); this.duck.gain.setTargetAtTime(1, this.ctx.currentTime, 0.15); } }
   pause(on: boolean) { if (!this.ctx) return; if (on) void this.ctx.suspend(); else void this.ctx.resume(); }
 }
 

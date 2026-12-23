@@ -110,6 +110,8 @@ export class Game {
   /** Change fields of the pad they already have (label, note, meter, lock...) without losing their thumb. */
   up(p: Player, up: Record<string, unknown>) { if (p.pad) Object.assign(p.pad, up); if (!p.bot && p.pad) this.out([p.slot], { t: 'up', id: p.padId, up }); }
   ups(up: Record<string, unknown> | ((p: Player) => Record<string, unknown>), who: Player[] = this.players) { for (const p of who) this.up(p, typeof up === 'function' ? up(p) : up); }
+  /** The same change for many people in one message, for something big like a photograph. They must have been given their pads together, with `pads`. */
+  share(up: Record<string, unknown>, who: Player[] = this.players) { const id = who.find(p => p.pad)?.padId ?? -1, l = who.filter(p => p.pad && p.padId === id); for (const p of l) Object.assign(p.pad!, up); const to = l.filter(p => !p.bot && p.on).map(p => p.slot); if (to.length) this.out(to, { t: 'up', id, up }); }
   /** "Look at the TV." */
   rest(msg = 'Look at the TV!', who: Player[] = this.players, sub?: string) { this.pads({ k: 'wait', msg, sub, up: true }, who); }
   /** Flash, word, buzz or sound on phones. */

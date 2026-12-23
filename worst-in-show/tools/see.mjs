@@ -1,11 +1,13 @@
 // Watch the show without a TV: runs the built game in a headless browser, takes pictures, reports errors.
-//   node tools/see.mjs --only=sumo --bots=10 --for=60 --every=2 --out=/some/dir [--phones=2] [--w=960] [--h=540] [--speed=1] [--seed=1] [--q='extra=1']
+//   node tools/see.mjs --only=sumo --bots=10 --for=60 --every=2 --draft --out=/some/dir [--edition=<id>] [--venue=0..4] [--traps=goose,jelly,piano] [--played=derby,cake] [--phones=2] [--w=960] [--h=540] [--speed=1] [--seed=1] [--q='extra=1']
+// --draft leaves out shadows and smoothing and is almost three times as fast. Use it for everything except judging the beauty.
 // Writes 001.png..., sheet-N.png (contact sheets), log.txt and prints a summary: errors, results, how long each part took.
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { slot } from './slot.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
@@ -14,10 +16,7 @@ const out = a.out || '/tmp/see', W = +(a.w || 800), H = +(a.h || 450), secs = +(
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 const log = []; const say = s => { log.push(s); if (!a.quiet) console.log(s); };
 
-// at most three of these run at once on one machine; the others queue here
-const SLOTS = +(process.env.WIS_SLOTS || 3); let slot = '';
-for (let t = 0; !slot; t++) { for (let i = 0; i < SLOTS && !slot; i++) { const d = `/tmp/wis-slot-${i}`; try { mkdirSync(d); slot = d; } catch { try { if (Date.now() - statSync(d).mtimeMs > 200000) rmSync(d, { recursive: true, force: true }); } catch { /* gone already */ } } } if (!slot) { if (t === 0) say('(waiting for a free browser slot)'); await new Promise(ok => setTimeout(ok, 1000)); } }
-const free = () => { if (slot) rmSync(slot, { recursive: true, force: true }); slot = ''; }; process.on('exit', free); for (const e of ['SIGINT', 'SIGTERM']) process.on(e, () => { free(); process.exit(2); });
+const free = await slot({ light: !!a.nopics, say });
 const srv = spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' });
 await new Promise(ok => setTimeout(ok, 500));
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
@@ -28,7 +27,7 @@ const watch = (page, who) => {
 };
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: +(a.dpr || 1) }); watch(page, 'tv');
-  const q = new URLSearchParams({ bots: String(a.bots ?? 6), speed: String(speed), ...(a.lobby ? {} : { auto: '1' }), ...(a.nopics ? { blind: '1' } : {}), ...(a.only ? { only: String(a.only) } : {}), ...(a.seed ? { seed: String(a.seed) } : {}), ...(a.events ? { events: String(a.events) } : {}) });
+  const q = new URLSearchParams({ bots: String(a.bots ?? 6), speed: String(speed), ...(a.lobby ? {} : { auto: '1' }), ...(a.nopics ? { blind: '1' } : {}), ...(a.draft ? { draft: '1' } : {}), ...(a.only ? { only: String(a.only) } : {}), ...(a.seed ? { seed: String(a.seed) } : {}), ...Object.fromEntries(['edition', 'venue', 'traps', 'played'].filter(k => a[k] !== undefined).map(k => [k, String(a[k])])), ...(a.events ? { events: String(a.events) } : {}) });
   await page.goto(`http://localhost:${port}/tv?${q}${a.q ? '&' + a.q : ''}`);
   if (a.lobby) { await page.waitForSelector('.gate .go'); await page.waitForTimeout(400); await page.screenshot({ path: join(out, 'gate.png') }); await page.click('.gate .go'); }
   await page.waitForFunction(() => window.wis?.show?.joinInfo?.code, null, { timeout: 20000 });
