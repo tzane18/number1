@@ -1,4 +1,4 @@
-import type { Game, Round } from '../game';
+import type { Edition, Game, Round } from '../game';
 import type { Player } from '../players';
 import { h, pic } from '../ui/hud';
 
@@ -6,18 +6,19 @@ const COLOURS = ['#d8392f', '#2563d9', '#23994a'];
 
 /**
  * The person who needs it most picks the next event from three posters, while everybody else shouts advice.
- * Poster colours match the buttons on the phone, so "the red one!" works as a shout.
+ * Poster colours match the buttons on the phone, so "the red one!" works as a shout. An event that has been on
+ * before shows its new twist, so they also choose what goes wrong.
  */
-export async function choose(g: Game, who: Player, from: Round[]): Promise<Round> {
-  const stars = g.rng.shuffle(g.all.filter(p => p.look)), cards = from.map((r, i) => {
-    const s = stars[i % Math.max(1, stars.length)];
-    return h('div.card.poster.show' + (r.name.length > 14 ? '.long' : ''), { style: `--c:${COLOURS[i]};--i:${i}` }, h('b', null, r.name), h('div.pic', null, pic(s?.look, 320)), h('i', null, s ? `starring ${s.name}` : ''), h('p', null, r.how));
+export async function choose(g: Game, who: Player, from: Round[], o: { twist?: (r: Round) => Edition | null; /** the room voted to see this one again */ again?: string } = {}): Promise<{ r: Round; /** they chose, rather than running out of time */ said: boolean }> {
+  const stars = g.rng.shuffle(g.people.filter(p => p.look)), name = (r: Round) => o.twist?.(r)?.name ?? r.name, cards = from.map((r, i) => {
+    const s = stars[i % Math.max(1, stars.length)], t = name(r);
+    return h('div.card.poster.show' + (t.length > 14 ? '.long' : ''), { style: `--c:${COLOURS[i]};--i:${i}` }, h('b', null, t), h('div.pic', null, pic(s?.look, 320)), h('i', null, s ? `starring ${s.name}` : ''), h('p', null, o.twist?.(r)?.note ?? r.how), r.id === o.again ? h('span.again', null, 'Back by demand!') : null);
   });
   const wrap = h('div.board.choose', null, h('h3.show', null, `${who.name} chooses`, h('small', null, 'The underdog decides what happens next')), h('div.posters', null, ...cards));
   g.hud.root.append(wrap);
   try {
     g.rest(`${who.name} is choosing`, g.all.filter(p => p !== who), 'Shout your advice!');
-    g.pad(who, { k: 'pick', ask: 'What happens next?', cols: 1, opts: from.map((r, i) => ({ t: r.name, c: COLOURS[i] })), end: g.ms + 9000 });
+    g.pad(who, { k: 'pick', ask: 'What happens next?', cols: 1, opts: from.map((r, i) => ({ t: name(r), c: COLOURS[i] })), end: g.ms + 9000 });
     g.fx(who, { m: 'YOU CHOOSE!', v: [80, 40, 80], s: 'chime', ms: 900 }); g.play('drum');
     from.forEach((_, i) => g.play('paper', { delay: 0.15 + i * 0.12, rate: 0.9 + i * 0.1 }));
     void g.say('choose', { p: who, now: true }).catch(() => {});
@@ -26,6 +27,6 @@ export async function choose(g: Game, who: Player, from: Round[]): Promise<Round
     cards.forEach((c, i) => c.classList.add(i === k ? 'yes' : 'no'));
     g.play('stamp'); g.play('ooh', { delay: 0.1 }); if (said) g.fx(who, { m: 'So be it!', s: 'win', ms: 900 });
     void g.say(said ? 'choose.done' : 'choose.none', { now: true }).catch(() => {});
-    await g.wait(1.9); return r;
+    await g.wait(1.9); return { r, said };
   } finally { wrap.remove(); g.hud.timer(null); }
 }

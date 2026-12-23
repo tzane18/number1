@@ -97,6 +97,11 @@ export const CORE: Lines = {
   'objection.yes': [
     { w: 'R', t: 'Good grief. We were holding the results upside down.' }, { w: 'R', t: 'The room has spoken. Turn it all upside down!' }, { w: 'D', t: 'It worked! I cannot believe that worked!' },
   ],
+  // an event comes back with a twist
+  edition: [{ w: 'R', t: 'You know this one. We have made it worse.' }, { w: 'D', t: 'Same game, brand new problem!' }, { w: 'R', t: 'We read your complaints. We ignored them.' }, { w: 'D', t: 'It is back! And something is wrong with it!' }, { w: 'R', t: 'An old favourite. Freshly ruined.' }],
+  record: [{ w: 'D', t: 'Stop everything! {p} broke the record!' }, { w: 'R', t: 'A new record. {p} will be unbearable.' }, { w: 'R', t: 'Somebody wake the historians. {p} did it.' }],
+  previously: [{ w: 'R', t: 'Previously, on Worst in Show.' }, { w: 'R', t: 'If you slept through the last one, good.' }, { w: 'D', t: 'Last time! Remember? I cried!' }],
+  traps: [{ w: 'R', t: 'Our disasters may now ruin the final.' }, { w: 'D', t: 'If you were Worst, pick a trap! Any trap!' }, { w: 'R', t: 'Revenge is on your phones.' }],
   // three people make a poor jury, so the two of them settle it by counting
   'objection.duel': [{ w: 'R', t: 'You are too few for a jury. Trial by counting!' }, { w: 'R', t: 'Hold your button for five seconds. Exactly five.' }, { w: 'D', t: 'Everybody else, count out loud and ruin it!' }],
   // a house contestant crossed the line first, and house contestants work here

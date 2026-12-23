@@ -1,5 +1,5 @@
 // Plays one part of the evening that is not an event, with robots, and takes pictures of it.
-//   node tools/act.mjs --run=choice|trial|duel|opening|makeover|ceremony|encore|standings|verdict [--bots=10] [--for=20] [--every=0.8] [--out=DIR] [--yes] [--seed=1]
+//   node tools/act.mjs --run=choice|trial|duel|opening|previously|record|traps|makeover|ceremony|encore|standings|verdict [--bots=10] [--for=20] [--every=0.8] [--out=DIR] [--yes] [--seed=1] [--speed=0.4 to catch more pictures on a busy computer]
 // It honours WIS_OUT like the other tools, and queues for the same three browser slots.
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
@@ -17,7 +17,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 try {
   const page = await browser.newPage({ viewport: { width: +(a.w || 960), height: +(a.h || 540) }, deviceScaleFactor: +(a.dpr || 1) });
   page.on('console', m => { const t = m.text(); if (/GPU stall|GL Driver|swiftshader/i.test(t) || /\/audio\//.test(m.location().url)) return; if (m.type() === 'error') { bad++; console.log('[error]', t.slice(0, 600)); } }); page.on('pageerror', e => { bad++; console.log('[crash]', String(e.stack || e).slice(0, 900)); });
-  await page.goto(`http://localhost:${port}/tv?bots=${a.bots ?? 10}&seed=${a.seed ?? 1}`); await page.waitForSelector('.gate .go'); await page.waitForTimeout(300); await page.click('.gate .go'); await page.waitForTimeout(1600);
+  await page.goto(`http://localhost:${port}/tv?bots=${a.bots ?? 10}&seed=${a.seed ?? 1}&speed=${a.speed ?? 1}`); await page.waitForSelector('.gate .go'); await page.waitForTimeout(300); await page.click('.gate .go'); await page.waitForTimeout(1600);
   await page.evaluate(({ run, yes }) => {
     const { show, clock, hud, acts, ROUNDS } = window.wis, g = show.game, P = show.players; g.players = P; window.actDone = false;
     P.forEach((p, i) => { p.score = 900 * ((i * 7) % P.length) + 300; p.gain = 100 * ((i * 5) % 9); if (i % 3 === 0) p.prizes.push({ title: 'Best in Show', why: 'Flew eleven metres. Backwards' }); if (i % 4 === 1) { p.prizes.push({ title: 'Worst in Show', why: 'Arrived first, at the wrong place' }); p.wear.plasters = 1 + i % 3; } });
@@ -25,8 +25,12 @@ try {
     const by = [...P].sort((x, y) => y.score - x.score), f = { order: by.map(p => [p]), best: 'Stayed on the cheese longest', worst: { p: by[by.length - 1], why: 'Sank without a sound. Twice' } };
     const jobs = {
       choice: async () => { await hud.close(); await acts.choose(g, by[by.length - 1], ROUNDS.slice(0, 3)); }, trial: async () => { await hud.close(); if (yes !== undefined) g.botPlay = (p, dt, send) => { if (p.pad?.k === 'pick' && p.choice < 0 && Math.random() < 0.01) send({ i: yes ? 1 : 0, t: g.ms }); return true; }; await acts.trial(g, by[by.length - 1]); },
-      duel: async () => { await hud.close(); await acts.duel(g, by[by.length - 1], by[0]); }, opening: () => show.opening(), makeover: () => show.makeover(), ceremony: () => show.ceremony(), standings: async () => { await hud.close(); await show.standings(new Map(P.map(p => [p, p.score - p.gain * 6]))); }, verdict: async () => { await hud.close(); await show.verdict(f, by.slice(-2)); }, encore: async () => { await show.ceremony(); await show.encore(); },
+      duel: async () => { await hud.close(); await acts.duel(g, by[by.length - 1], by[0]); }, opening: () => show.opening(), previously: () => { show.shows = 1; show.champ = by[0].slot; show.recap = show.remember(by[0], show.flop()); return show.opening(); },
+      record: async () => { await hud.close(); const R = ROUNDS[0]; show.records[R.id] = { name: 'Ruth', n: 9.1, say: '9.1 metres' }; for (const p of P) p.marks[R.id] = 3; const m = { ...f, marks: { of: new Map(P.map((p, i) => [p, 12.4 - i])), say: n => n.toFixed(1) + ' metres' } }; await show.verdict(m, [], null, show.measure(R, m)); },
+      traps: async () => { await hud.close(); show.at = 3; await show.standings(new Map(P.map(p => [p, p.score - p.gain * 6]))); },
+      makeover: () => show.makeover(), ceremony: () => show.ceremony(), standings: async () => { await hud.close(); await show.standings(new Map(P.map(p => [p, p.score - p.gain * 6]))); }, verdict: async () => { await hud.close(); await show.verdict(f, by.slice(-2)); }, encore: async () => { await show.ceremony(); await show.encore(); },
     };
+    if (!jobs[run]) console.error('no such act: ' + run);
     clock.wait(0.1).then(jobs[run]).then(() => { window.actDone = true; }, e => { console.error('act failed ' + (e?.stack ?? e)); window.actDone = true; });
   }, { run: a.run || 'choice', yes: a.yes === undefined ? undefined : a.yes === true || a.yes === '1' });
   const t0 = Date.now(); let n = 0; for (;;) { n++; await page.screenshot({ path: join(out, String(n).padStart(3, '0') + '.png') }); const t = (Date.now() - t0) / 1000, done = await page.evaluate(() => window.actDone); if (t > secs || (done && !a.stay)) { console.log('ended after', t.toFixed(1), 's', done ? '(finished)' : '(cut off)'); break; } await page.waitForTimeout(Math.max(20, n * every * 1000 - (Date.now() - t0))); }

@@ -12,6 +12,12 @@ import { PARTY } from './world/bits';
 import type { Puppet } from './world/puppet';
 import type { Mix, World } from './world/world';
 
+/** A return visit: same thumb, same goal, and one change you could shout across the room. The first visit is always the plain one. */
+export interface Edition { id: string; /** goes on the title card: "The Foggy Derby" */ name: string; /** what is different, nine words or fewer */ note: string }
+
+/** The number behind a result, so that there is a record to beat and everybody can beat their own last go. */
+export interface Marks { of: Map<Player, number>; /** small is good */ less?: boolean; /** "11.2 metres" */ say(n: number): string }
+
 /** One event on tonight's programme. Every file in rounds/ exports one of these. */
 export interface Round {
   id: string;
@@ -29,6 +35,8 @@ export interface Round {
   music: string;
   light?: Mix;
   lines?: Lines;
+  /** twists for return visits, best first. `g.edition` says which one is on */
+  editions?: Edition[];
   /** build the scenery. Runs behind the closed curtain, so take the time to make it lovely */
   set?(g: Game): void | Promise<void>;
   /** curtain up. Resolve when the event is decided, having called g.finish */
@@ -44,7 +52,12 @@ export interface Finish {
   worst?: { p: Player; why: string };
   /** points for the winner, default 1000 */
   top?: number;
+  /** a number worth remembering for each player: metres flown, seconds out */
+  marks?: Marks;
 }
+
+/** What people who were Worst in Show tonight may put on the tower in the grand final. */
+export type Trap = 'goose' | 'jelly' | 'piano';
 
 /**
  * What a round sees of the world. A round never touches the network, the DOM outside `hud.layer`,
@@ -56,6 +69,14 @@ export class Game {
   /** the real people among them. Use this for rules, votes and turns: a house contestant has nobody in the room to cheer for */
   get people(): Player[] { const l = this.players.filter(p => !isHouse(p)); return l.length ? l : this.players; }
   result: Finish | null = null;
+  /** id of the edition that is on, or '' for the plain first visit */
+  edition = '';
+  /** how far tonight has come: 0 the village, 1 the county, 2 the Nationals, 3 the World Finals, 4 the moon */
+  venue = 0;
+  /** ids of the events already played in this show, for props in the grand final */
+  played: string[] = [];
+  /** traps for the grand final, each chosen by somebody who was Worst in Show tonight. Label them: "Goose, by Ruth" */
+  traps: { p: Player; what: Trap }[] = [];
   /** set by a round to react the instant a thumb moves */
   onInput: ((p: Player, i: Input) => void) | null = null;
   /** set by a round to make robots play it properly. Return true when handled, false to use the general one */

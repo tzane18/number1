@@ -39,6 +39,8 @@ export interface Player {
   medals: { best: number; worst: number };
   /** prizes collected in this show */
   prizes: { title: string; why: string }[];
+  /** their own latest result in each event that has numbers, so that they can beat themselves */
+  marks: Record<string, number>;
   /** everything they have drawn tonight */
   art: { d: Doodle; what: string }[];
   /** the noise their contestant makes, recorded or picked */
@@ -79,7 +81,7 @@ export const isHouse = (p: Player) => !!p.bot?.npc;
 
 export function blankPlayer(slot: number, pid: string): Player {
   return {
-    slot, pid, name: '', c: '#e5342b', cn: 'Red', d: null, wear: { plasters: 0, crown: false }, look: null, body: bodyOf(null), on: true, offAt: 0, bot: null, score: 0, gain: 0, spot: 0, asleep: false, missed: 0, late: false, medals: { best: 0, worst: 0 }, prizes: [], art: [], voice: null, noise: slot,
+    slot, pid, name: '', c: '#e5342b', cn: 'Red', d: null, wear: { plasters: 0, crown: false }, look: null, body: bodyOf(null), on: true, offAt: 0, bot: null, score: 0, gain: 0, spot: 0, asleep: false, missed: 0, late: false, medals: { best: 0, worst: 0 }, prizes: [], marks: {}, art: [], voice: null, noise: slot,
     pad: null, padId: -1, held: false, heldAt: 0, fainted: false, taps: 0, aim: { a: Math.PI / 2, p: 0 }, choice: -1, choices: [], slide: 0.5, draft: null, words: '', done: false, touched: false, last: null,
   };
 }

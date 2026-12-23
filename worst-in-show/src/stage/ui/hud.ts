@@ -95,7 +95,7 @@ export class Hud {
   async close() { if (this.shut) return; this.shut = true; this.curtain.classList.add('moving'); void this.curtain.offsetWidth; this.curtain.classList.add('shut'); await this.clock.wait(0.64); }
   async open() { if (!this.shut) return; this.shut = false; this.curtain.querySelector('.titlecard')?.remove(); this.curtain.classList.remove('shut'); await this.clock.wait(0.62); if (!this.shut) this.curtain.classList.remove('moving'); }
   /** Paint a title on the closed curtain. */
-  title(name: string, how: string, no = '') { this.curtain.querySelector('.titlecard')?.remove(); this.curtain.append(h('div.titlecard', null, no ? h('div.no', null, no) : null, h('h2.show' + (name.length > 15 ? '.long' : ''), null, name), how ? h('p.card', null, how) : null)); }
+  title(name: string, how: string, no = '', o: { /** what is different this time */ twist?: string; /** tonight's record */ record?: string } = {}) { this.curtain.querySelector('.titlecard')?.remove(); this.curtain.append(h('div.titlecard', null, no ? h('div.no', null, no) : null, h('h2.show' + (name.length > 14 ? '.long' : ''), null, name), how ? h('p.card', null, how) : null, o.twist ? h('div.twist', null, h('b', null, 'This time: '), o.twist) : null, o.record ? h('div.rec', null, o.record) : null)); }
   untitle() { this.curtain.querySelector('.titlecard')?.remove(); }
 
   // ---------------------------------------------------------------- standings
@@ -104,8 +104,8 @@ export class Hud {
     const list = [...all].sort((a, b) => b.score - a.score), old = o.before ?? new Map(list.map(p => [p, p.score - p.gain]));
     const was = [...all].sort((a, b) => old.get(b)! - old.get(a)! || a.slot - b.slot);
     const many = list.length > 12, shown = many ? list.slice(0, 10) : list, cols = shown.length > 6 ? 2 : 1, per = Math.ceil(shown.length / cols);
-    const H = Math.min(116, Math.floor(720 / per) - 12), box = h('div.rows', { style: `grid-template-rows:repeat(${per}, ${this.px(H)});--h:${this.px(H)};--w:${this.px(cols === 2 ? 830 : 1040)};--f:${this.px(Math.min(58, H * 0.6))}` });
-    const row = (p: Player) => { const el = h('div.card.row', null, h('span.r', null, ''), h('span.pic', null, pic(p.d, 140)), h('i.blob', { style: `--c:${p.c}` }), h('span.n', null, p.name, ...Array.from({ length: Math.min(4, p.medals.best) }, () => h('i.medal')), ...Array.from({ length: Math.min(4, p.medals.worst) }, () => h('i.medal.w'))), h('span.g', null, p.gain > 0 ? '+' + p.gain.toLocaleString() : ''), h('span.s', null, old.get(p)!.toLocaleString())); return el; };
+    const H = Math.min(116, Math.floor(720 / per) - 12), box = h('div.rows', { style: `grid-template-rows:repeat(${per}, ${this.px(H)});--h:${this.px(H)};--w:${this.px(cols === 2 ? 905 : 1040)};--f:${this.px(Math.min(58, H * 0.6))}` });
+    const row = (p: Player) => { const el = h('div.card.row', { style: `--c:${p.c}` }, h('span.r', null, ''), h('span.pic', null, pic(p.look ?? p.d, 140)), h('span.n', p.name.length > 10 ? { style: `font-size:${Math.max(0.72, 10.5 / p.name.length)}em` } : null, p.name, ...Array.from({ length: Math.min(4, p.medals.best) }, () => h('i.medal')), ...Array.from({ length: Math.min(4, p.medals.worst) }, () => h('i.medal.w'))), h('span.g', null, p.gain > 0 ? '+' + p.gain.toLocaleString() : ''), h('span.s', null, old.get(p)!.toLocaleString())); return el; };
     const rows = new Map(shown.map(p => [p, row(p)]));
     const place = (order: Player[], rank: Player[]) => { order.forEach(p => box.append(rows.get(p)!)); for (const p of order) { const el = rows.get(p)!, r = rank.indexOf(p) + 1; el.firstElementChild!.textContent = String(r); el.classList.toggle('first', r === 1); } };
     place(shown.slice().sort((a, b) => was.indexOf(a) - was.indexOf(b)), was);
