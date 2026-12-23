@@ -59,7 +59,7 @@ export const slide: Make<SlidePad> = (pad, ctx) => {
   el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } set(e); ctx.play('tick'); });
   el.addEventListener('pointermove', e => { if (e.buttons) set(e); });
   paint();
-  frames(el, () => { const n = performance.now(); if (Math.abs(v - sentV) > 0.008 && n - last > 80) { last = n; sentV = v; ctx.send({ v, t: ctx.now() }); } });
+  frames(el, () => { const n = performance.now(); if (Math.abs(v - sentV) > 0.008 && n - last > 150) { last = n; sentV = v; ctx.send({ v, t: ctx.now() }); } });
   return { el, close() { if (v !== sentV) ctx.send({ v, t: ctx.now() }); } };
 };
 

@@ -38,20 +38,20 @@ function clocked(a: number, b: number) {
   if (frozen !== null) return;
   const n = performance.now(), rtt = n - a;
   samples.push({ rtt, off: b - (a + n) / 2, at: n });
-  samples = samples.filter(s => n - s.at < 60000).slice(-24);
+  samples = samples.filter(s => n - s.at < 240000).slice(-24);
   const best = samples.reduce((x, y) => (y.rtt < x.rtt ? y : x));
   // glide small corrections so nothing on screen jumps, jump big ones
   offset = Math.abs(best.off - offset) > 60 ? best.off : offset + (best.off - offset) * 0.5;
 }
 let clockTimer = 0;
-function syncClock() { clearInterval(clockTimer); for (let i = 0; i < 7; i++) setTimeout(sample, 60 + i * 140); clockTimer = window.setInterval(sample, 6000); }
+function syncClock() { clearInterval(clockTimer); for (let i = 0; i < 7; i++) setTimeout(sample, 60 + i * 140); clockTimer = window.setInterval(() => { if (!document.hidden) sample(); }, 40000); }
 
 const tell = (m: FromPhone) => link?.send(JSON.stringify(m)) ?? false;
 
 // ---------------------------------------------------------------- staying awake
 let lock: { released: boolean } | null = null;
 async function awake() { if (document.hidden || (lock && !lock.released)) return; try { lock = await (navigator as unknown as { wakeLock: { request(t: string): Promise<{ released: boolean }> } }).wakeLock.request('screen'); } catch { /* low battery or old phone */ } }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { void awake(); rewakeSound(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { void awake(); rewakeSound(); if (link?.up) { samples = []; syncClock(); } } });
 addEventListener('pointerup', () => { unlockSound(); void awake(); }, { passive: true });
 
 // ---------------------------------------------------------------- browser gestures that would steal the game
@@ -76,8 +76,10 @@ function show(el: HTMLElement, mode: 'plain' | 'mine' | 'dark') {
 const ctx: PadCtx = {
   get me() { return me!; }, now,
   send(i: Input) { const m: FromPhone = { t: 'in', id: padId, i }; if (!tell(m)) queue.push(m); },
-  boop() { tell({ t: 'boop' }); }, play, buzz,
+  boop() { const n = performance.now(); if (n - hopped < 620) return; hopped = n; tell({ t: 'boop' }); }, play, buzz,
 };
+/** the contestant on the TV is in the air for this long anyway */
+let hopped = 0;
 let queue: FromPhone[] = [];
 
 function mount(id: number, pad: Pad) {
@@ -103,7 +105,7 @@ function fx(f: Fx) {
 
 // ---------------------------------------------------------------- host controls
 let hostCan: string[] = [], hostNote = '', hostList: [string, string][] = [], free = false;
-const HOST: Record<string, [string, string]> = { start: ['Start the show!', 'go'], short: ['Shorter show, 8 minutes', 'pale'], long: ['Longer show, 15 minutes', 'pale'], one: ['Play just one event…', 'pale'], lobby: ['Back to the green', 'pale'], again: ['Again!', 'go'], pause: ['Pause', 'pale'], resume: ['Carry on', 'go'], skip: ['Skip this event', 'pale'], bots: ['Add a house player', 'pale'], nobots: ['Remove house players', 'pale'], end: ['End the show here', 'warn'] };
+const HOST: Record<string, [string, string]> = { start: ['Start the show!', 'go'], short: ['Short show, 8 min', 'pale'], long: ['Long show, 15 min', 'pale'], one: ['Play just one event…', 'pale'], lobby: ['Back to the green', 'pale'], again: ['Again!', 'go'], pause: ['Pause', 'pale'], resume: ['Carry on', 'go'], skip: ['Skip this event', 'pale'], ban: ['Never play this one again', 'pale'], bots: ['Add a house player', 'pale'], nobots: ['Remove house players', 'pale'], end: ['End the show here', 'warn'] };
 function openHost() {
   const close = () => veil.remove();
   const veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.mid', null, 'You are the host'), hostNote ? h('div.small', null, hostNote) : null,
@@ -157,7 +159,7 @@ function askDoodle() {
     selfie = { el: keep }; show(keep, 'mine'); return;
   }
   const local: PadCtx = { ...ctx, me: me!, now: () => performance.now(), send(i) { if (i.d && i.done) { const d = cleanDoodle(i.d); if (!inkBox(d)) return; doodle = d; store.set('doodle', JSON.stringify(d)); const mine = selfie; hello(); setTimeout(() => { if (padId < 0 && selfie === mine) { selfie = null; showWaiting(); } }, 1300); } }, boop() {}, play, buzz };
-  const w = PADS.draw({ k: 'draw', ask: SUBJECTS[subject]!, end: performance.now() + 3.6e6, done: 'That is me!' } as never, local);
+  const w = PADS.draw({ k: 'draw', ask: SUBJECTS[subject]!, end: performance.now() + 3.6e6, done: 'Done!', look: true } as never, local);
   w.el.querySelector('.ask')!.append(press(h('button', { style: 'text-decoration:underline;font-size:17px;padding:4px 10px;opacity:.9' }, 'ask me something else'), () => { subject = (subject + 1) % SUBJECTS.length; askDoodle(); }));
   w.el.querySelector<HTMLElement>('.bar')!.style.visibility = 'hidden';
   widget = null; padId = -1; selfie = w; show(w.el, 'mine');

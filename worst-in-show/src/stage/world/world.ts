@@ -124,7 +124,8 @@ export class World {
     const old = this.tags.get(u);
     if (old && old.text === text) { old.left = o.secs ?? Infinity; return; }
     this.untag(u);
-    this.tags.set(u, new Tag(this.scene, text, o.c ?? '#1d1a26', o.secs ?? Infinity, o.size ?? 1));
+    let small = ''; for (const [p, q] of this.byPlayer) if (q === u && p.extra && text === p.name) small = p.extra === 'walk' ? 'asleep' : 'house';
+    this.tags.set(u, new Tag(this.scene, text, o.c ?? '#1d1a26', o.secs ?? Infinity, o.size ?? 1, small));
   }
   untag(u: Puppet) { const t = this.tags.get(u); if (t) { t.dispose(); this.tags.delete(u); } }
   /** Name everybody for as long as there is room. In a big crowd names show for a few seconds, long enough to find yourself. */
@@ -142,17 +143,32 @@ export class World {
   private keepMoment(w: { p: Player; u: Puppet; at: number; how: number }) { this.wanted.splice(this.wanted.indexOf(w), 1); const f = this.tape.filter(q => q.t > w.at - 0.85 && q.t < w.at + 0.95); if (f.length > 12) this.moments.set(w.p, { p: w.p, u: w.u, how: w.how, at: w.at, frames: f }); }
   /** Call when an event ends, so a disaster in the very last second still counts. */
   flushMoments() { for (const w of [...this.wanted]) this.keepMoment(w); }
+  /** Where to stand for a replay so that no scenery is in the way. Small things that still block the view are taken off. */
+  private vantage(m: Moment): { x: number; y: number; z: number } {
+    const f = m.frames, big = Math.max(0.8, m.u.scale), spots = [0.05, 0.3, 0.5, 0.7, 0.95].map(k => f[Math.round(k * (f.length - 1))]!.s.find(z => z.u === m.u)).filter((z): z is Snap => !!z), sg = (spots[0]?.x ?? 0) > 0 ? -1 : 1;
+    const views = [{ x: sg * 3.2, y: 2.6, z: 8.6 }, { x: -sg * 3.2, y: 2.6, z: 8.6 }, { x: sg * 1.4, y: 5.2, z: 7.6 }, { x: 0, y: 8, z: 5 }], ray = new THREE.Raycaster(), at = new THREE.Vector3(), to = new THREE.Vector3(); ray.camera = this.cam;
+    const shown = (o: THREE.Object3D | null): boolean => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+    this.set.updateMatrixWorld(true);
+    let best = views[0]!, least = Infinity, block = new Set<THREE.Object3D>();
+    for (const v of views) {
+      let n = 0; const hit = new Set<THREE.Object3D>();
+      for (const s of spots) for (const up of [0.5, 1.6]) { at.set(s.x + v.x * big, s.y + v.y * big, s.z + v.z * big); to.set(s.x, s.y + up * big, s.z).sub(at); ray.far = to.length() - big * 0.9; ray.set(at, to.normalize()); const h = ray.intersectObjects(this.set.children, true).filter(q => shown(q.object)); if (h.length) { n++; for (const q of h) hit.add(q.object); } }
+      if (n < least) { least = n; best = v; block = hit; } if (!n) break;
+    }
+    const box = new THREE.Box3(), size = new THREE.Vector3(); for (const o of block) if (box.setFromObject(o).getSize(size).length() < 9 * big) o.visible = false;
+    return best;
+  }
   /** Show a moment again, close and slow. `step` is called with 0..1 and returns nothing. Drive it from the show clock. */
   startReplay(m: Moment): (k: number) => void {
     this.replaying = true; const f = m.frames, a = f[0]!.t, b = f[f.length - 1]!.t; let i = 0;
     const seen = new Set(f.flatMap(q => q.s.map(z => z.u)));
     for (const u of this.crew.puppets) if (!seen.has(u)) u.visible = false;
-    const first = f[0]!.s.find(z => z.u === m.u)!, sg = first.x > 0 ? -1 : 1;
+    const from = this.vantage(m);
     return k => {
       const t = a + (b - a) * clamp(k); while (i < f.length - 2 && f[i + 1]!.t < t) i++;
       const p = f[i]!, q = f[i + 1]!, h = clamp((t - p.t) / Math.max(1e-3, q.t - p.t));
       for (const z of p.s) { const n = q.s.find(y => y.u === z.u) ?? z, u = z.u; u.x = lerp(z.x, n.x, h); u.y = lerp(z.y, n.y, h); u.z = lerp(z.z, n.z, h); u.vx = z.vx * 0.45; u.vy = z.vy * 0.45; u.vz = z.vz * 0.45; u.spin = lerp(z.spin, n.spin, h); u.turn = z.turn; u.scale = z.scale; u.face = z.face; u.mood = z.mood; u.visible = z.visible && (u === m.u || !(u.z > m.u.z + 0.9 && Math.abs(u.x - m.u.x) < 5)); }
-      const u = m.u, big = Math.max(0.8, u.scale); this.chase({ x: u.x + sg * 3.2 * big, y: u.y + 2.6 * big, z: u.z + 8.6 * big, lx: u.x, ly: u.y + 1.15 * big, lz: u.z, fov: 30 }, k === 0 ? 1000 : 9);
+      const u = m.u, big = Math.max(0.8, u.scale); this.chase({ x: u.x + from.x * big, y: u.y + from.y * big, z: u.z + from.z * big, lx: u.x, ly: u.y + 1.15 * big, lz: u.z, fov: 30 }, k === 0 ? 1000 : 9);
     };
   }
 
@@ -211,11 +227,12 @@ const BLANK: Doodle = { s: [{ c: 0, w: 26, p: [340, 260, 660, 260, 700, 740, 300
 /** A name on a paper label, always the same size on screen. */
 class Tag {
   private s: THREE.Sprite; private life = 0;
-  constructor(scene: THREE.Scene, readonly text: string, colour: string, public left: number, private size: number) {
-    const c = document.createElement('canvas'), g = c.getContext('2d')!, F = '800 54px Shantell, sans-serif';
-    g.font = F; const w = Math.ceil(g.measureText(text).width) + 56, h = 84; c.width = w; c.height = h;
+  /** `small` is a second word in grey, for contestants who are not really here */
+  constructor(scene: THREE.Scene, readonly text: string, colour: string, public left: number, private size: number, small = '') {
+    const c = document.createElement('canvas'), g = c.getContext('2d')!, F = '800 54px Shantell, sans-serif', S = '700 38px Shantell, sans-serif';
+    g.font = S; const extra = small ? Math.ceil(g.measureText(small).width) + 18 : 0; g.font = F; const tw = Math.ceil(g.measureText(text).width), w = tw + 56 + extra, h = 84; c.width = w; c.height = h;
     g.font = F; g.fillStyle = '#fffdf6'; g.strokeStyle = colour; g.lineWidth = 7; g.beginPath(); g.roundRect(5, 5, w - 10, h - 10, 26); g.fill(); g.stroke();
-    g.fillStyle = '#1d1a26'; g.textBaseline = 'middle'; g.fillText(text, 28, h / 2 + 3);
+    g.fillStyle = '#1d1a26'; g.textBaseline = 'middle'; g.fillText(text, 28, h / 2 + 3); if (small) { g.font = S; g.fillStyle = '#8b8494'; g.fillText(small, 28 + tw + 16, h / 2 + 6); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
     this.s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, sizeAttenuation: false }));
     this.s.renderOrder = 50; this.s.userData.a = w / h; scene.add(this.s);

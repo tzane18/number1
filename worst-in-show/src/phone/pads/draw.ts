@@ -13,6 +13,9 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
   const d: Doodle = { s: (pad.start?.s ?? []).map(s => ({ ...s, p: [...s.p] })), e: [] };
   let eyes: { x: number; y: number; r: number; px: number; py: number; vx: number; vy: number }[] = (pad.start?.e ?? []).map(e => mk(e));
   function mk(e: [number, number, number]) { return { x: e[0], y: e[1], r: e[2], px: 0, py: 0.4, vx: 0, vy: 0 }; }
+  /** eyes that watch the pen, until somebody takes hold of them */
+  let loose = !!pad.look && !eyes.length, aim: [number, number, number][] = [];
+  if (loose) { eyes = [[415, 400, 74], [585, 400, 74]].map(e => mk(e as [number, number, number])); aim = eyes.map(e => [e.x, e.y, e.r]); }
 
   const base = document.createElement('canvas'), top = document.createElement('canvas');
   const sheet = h('div.sheet', null, base, top);
@@ -24,11 +27,11 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
   let armed = 0;
   const bin = press(h('button.act', { html: SVG.bin, 'aria-label': 'start again' }), () => {
     if (!d.s.length) return;
-    if (performance.now() - armed < 2500) { d.s = []; eyes = []; repaint(); dirty = true; armed = 0; bin.classList.remove('on'); ctx.play('no'); }
+    if (performance.now() - armed < 2500) { d.s = []; if (loose) aim = [[415, 400, 74], [585, 400, 74]]; else eyes = []; repaint(); dirty = true; armed = 0; bin.classList.remove('on'); ctx.play('no'); }
     else { armed = performance.now(); bin.classList.add('on'); setTimeout(() => bin.classList.remove('on'), 2500); }
   });
   const eyeBtn = press(h('button.act', { html: SVG.eyes, 'aria-label': 'googly eyes' }), () => {
-    if (eyes.length) { eyes = []; } else { eyes = autoEyes(d).map(mk); ctx.play('pop'); }
+    loose = false; if (eyes.length) { eyes = []; } else { eyes = autoEyes(d).map(mk); ctx.play('pop'); }
     dirty = true;
   });
   const done = press(h('button.btn.go', null, pad.done || 'Done!'), () => finish(true));
@@ -67,7 +70,7 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
     const [x, y] = at(e);
     grab = eyes.find(k => Math.hypot(k.x - x, k.y - y) < k.r * 1.25) ?? null;
     moved = 0; lx = x; ly = y;
-    if (grab) { ctx.play('tick'); return; }
+    if (grab) { loose = false; ctx.play('tick'); return; }
     cur = { c: ink, w: slim ? 13 : 30, p: [x, y] };
   });
   const move = (e: PointerEvent) => {
@@ -91,7 +94,7 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
     if (!cur) return;
     cur.p.push(lx, ly); cur.p = thin(cur.p);
     d.s.push(cur); scale(b); paintInk(b, { s: [cur], e: [] });
-    cur = null; dirty = true;
+    cur = null; dirty = true; if (loose) aim = autoEyes(d);
   };
   top.addEventListener('pointerup', up); top.addEventListener('pointercancel', up);
 
@@ -101,6 +104,7 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
     if (sent || over) return;
     if (byHand && !d.s.length) { ctx.play('no'); ask.animate([{ transform: 'translateX(-9px)' }, { transform: 'translateX(9px)' }, { transform: 'none' }], { duration: 90, iterations: 3 }); return; }
     if (cur) up();
+    if (loose) { loose = false; eyes = aim.map(mk); }
     sent = true; dirty = false;
     ctx.send({ d: out(), done: 1 });
     ctx.play(byHand ? 'chime' : 'thud'); ctx.buzz(30);
@@ -121,6 +125,7 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
     const n = performance.now();
     if (dirty && !cur && n - lastSend > (left < 6000 ? 900 : 3500)) { lastSend = n; dirty = false; ctx.send({ d: out() }); }
     if (d.s.length !== lastN) { lastN = d.s.length; ctx.send({ n: lastN }); }
+    if (loose) eyes.forEach((e, i) => { const a = aim[i]; if (!a) return; const k = Math.min(1, dt * 7), dx = (a[0] - e.x) * k, dy = (a[1] - e.y) * k; e.x += dx; e.y += dy; e.r += (a[2] - e.r) * k; e.vx -= dx * 0.3; e.vy -= dy * 0.3; });
     t.setTransform(1, 0, 0, 1, 0, 0); t.clearRect(0, 0, top.width, top.height); scale(t);
     if (cur) { t.lineCap = t.lineJoin = 'round'; t.strokeStyle = INKS[cur.c]!; t.lineWidth = cur.w; strokePath(t, cur.p); t.stroke(); }
     for (const e of eyes) {

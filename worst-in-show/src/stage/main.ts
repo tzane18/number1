@@ -5,11 +5,11 @@ import { Show, type Options } from './show';
 import { h, Hud } from './ui/hud';
 import { World } from './world/world';
 import { choose } from './acts/choose';
-import { trial } from './acts/objection';
+import { duel, trial } from './acts/objection';
 import { ROUNDS } from './programme';
 
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
-const opt: Options = { bots: num('bots', 0), auto: q.has('auto'), only: (q.get('only') ?? '').split(',').filter(Boolean), host: q.get('host') ?? '', code: q.get('code') ?? undefined, seed: q.has('seed') ? num('seed', 1) : undefined, events: num('events', 4) };
+const opt: Options = { bots: num('bots', 0), auto: q.has('auto'), only: (q.get('only') ?? '').split(',').filter(Boolean), host: q.get('host') ?? '', code: q.get('code') ?? undefined, seed: q.has('seed') ? num('seed', 1) : undefined, events: num('events', 4), fill: q.has('fill') };
 
 const clock = new Clock(), hud = new Hud(clock), sound = new Sound(), world = new World(document.getElementById('world') as HTMLCanvasElement);
 clock.speed = num('speed', 1); world.blind = q.has('blind');
@@ -30,7 +30,7 @@ function frame() {
 async function begin() {
   await Promise.all([document.fonts.load('400 40px Abril'), document.fonts.load('800 40px Shantell')]).catch(() => {});
   show = new Show(clock, world, hud, sound, opt);
-  Object.assign(window, { wis: { show, clock, world, sound, hud, acts: { choose, trial }, ROUNDS } });
+  Object.assign(window, { wis: { show, clock, world, sound, hud, acts: { choose, trial, duel }, ROUNDS } });
   hud.shut = true; const curtain = document.querySelector('.curtain')!; curtain.classList.add('shut', 'moving');
   requestAnimationFrame(frame);
   if (!opt.auto) await gate();

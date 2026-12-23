@@ -27,6 +27,8 @@ export interface DrawPad {
   inks?: number[];
   /** start from this drawing (their previous one) */
   start?: Doodle;
+  /** a pair of eyes is already on the paper, and follows the drawing about until somebody grabs one */
+  look?: boolean;
   /** text on the finish button */
   done?: string;
 }

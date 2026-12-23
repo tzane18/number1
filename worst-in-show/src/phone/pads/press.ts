@@ -22,12 +22,12 @@ export const btn: Make<BtnPad> = (pad, ctx) => {
     down = true; el.classList.add('dn'); ctx.play('down'); ctx.buzz(12);
     if (pad.mode === 'hold') ctx.send({ v: 1, t: ctx.now() });
     else if (pad.mode === 'once') { committed = true; ctx.send({ v: 1, t: ctx.now() }); show(); }
-    else { taps++; if (performance.now() - lastSend > 90) flush(); }
+    else { taps++; if (performance.now() - lastSend > 210) flush(); }
   });
   const up = () => { if (!down) return; down = false; el.classList.remove('dn'); if (pad.mode === 'hold') { ctx.play('up'); ctx.send({ v: 0, t: ctx.now() }); } };
   for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(e, up);
   addEventListener('blur', up);
-  if (pad.mode === 'tap') frames(el, () => { if (taps && performance.now() - lastSend > 90) flush(); });
+  if (pad.mode === 'tap') frames(el, () => { if (taps && performance.now() - lastSend > 210) flush(); });
   return {
     el,
     update(u) {

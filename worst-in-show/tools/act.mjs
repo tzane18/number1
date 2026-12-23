@@ -1,5 +1,5 @@
 // Plays one part of the evening that is not an event, with robots, and takes pictures of it.
-//   node tools/act.mjs --run=choice|trial|opening|makeover|ceremony|encore|standings|verdict [--bots=10] [--for=20] [--every=0.8] [--out=DIR] [--yes] [--seed=1]
+//   node tools/act.mjs --run=choice|trial|duel|opening|makeover|ceremony|encore|standings|verdict [--bots=10] [--for=20] [--every=0.8] [--out=DIR] [--yes] [--seed=1]
 // It honours WIS_OUT like the other tools, and queues for the same three browser slots.
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
@@ -25,7 +25,7 @@ try {
     const by = [...P].sort((x, y) => y.score - x.score), f = { order: by.map(p => [p]), best: 'Stayed on the cheese longest', worst: { p: by[by.length - 1], why: 'Sank without a sound. Twice' } };
     const jobs = {
       choice: async () => { await hud.close(); await acts.choose(g, by[by.length - 1], ROUNDS.slice(0, 3)); }, trial: async () => { await hud.close(); if (yes !== undefined) g.botPlay = (p, dt, send) => { if (p.pad?.k === 'pick' && p.choice < 0 && Math.random() < 0.01) send({ i: yes ? 1 : 0, t: g.ms }); return true; }; await acts.trial(g, by[by.length - 1]); },
-      opening: () => show.opening(), makeover: () => show.makeover(), ceremony: () => show.ceremony(), standings: async () => { await hud.close(); await show.standings(new Map(P.map(p => [p, p.score - p.gain * 6]))); }, verdict: async () => { await hud.close(); await show.verdict(f, by.slice(-2)); }, encore: async () => { await show.ceremony(); await show.encore(); },
+      duel: async () => { await hud.close(); await acts.duel(g, by[by.length - 1], by[0]); }, opening: () => show.opening(), makeover: () => show.makeover(), ceremony: () => show.ceremony(), standings: async () => { await hud.close(); await show.standings(new Map(P.map(p => [p, p.score - p.gain * 6]))); }, verdict: async () => { await hud.close(); await show.verdict(f, by.slice(-2)); }, encore: async () => { await show.ceremony(); await show.encore(); },
     };
     clock.wait(0.1).then(jobs[run]).then(() => { window.actDone = true; }, e => { console.error('act failed ' + (e?.stack ?? e)); window.actDone = true; });
   }, { run: a.run || 'choice', yes: a.yes === undefined ? undefined : a.yes === true || a.yes === '1' });

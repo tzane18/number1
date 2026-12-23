@@ -6,6 +6,12 @@ export type Sfx =
   | 'coin' | 'fanfare' | 'win' | 'lose' | 'drum' | 'cymbal' | 'roll' | 'stamp' | 'paper' | 'pencil' | 'curtain' | 'whistle' | 'horn' | 'bell' | 'gasp' | 'cheer' | 'laugh' | 'boo' | 'aww' | 'ooh' | 'clap'
   | 'chime' | 'zap' | 'creak' | 'stretch' | 'inflate' | 'deflate' | 'snore' | 'growl' | 'munch' | 'gallop' | 'rattle' | 'wind' | 'bubble' | 'sting';
 
+/** sounds made by the audience in the hall */
+const AUDIENCE = new Set<Sfx>(['gasp', 'cheer', 'laugh', 'boo', 'aww', 'ooh', 'clap']);
+declare const __BUILD__: string;
+/** audio files keep their names, so every build asks for them under a new address and no browser can mix old with new */
+const V = '?v=' + (typeof __BUILD__ === 'string' ? __BUILD__ : 'dev');
+
 type Clip = [pack: string, offset: number, bytes: number, secs: number];
 interface Track { f: string; gain?: number; bpm?: number; beat0?: number; from?: number; to?: number }
 interface Manifest {
@@ -33,9 +39,13 @@ export class Sound {
 
   constructor() {
     try { const v = Number(localStorage.getItem('wis.vol')); if (v > 0) this.volume = v; } catch { /* private window */ }
-    const get = (f: string) => fetch('/audio/' + f).then(r => (r.ok ? r.json() : null)).then(m => { if (m) Object.assign(this.man, m as Partial<Manifest>); }).catch(() => {});
+    const get = (f: string) => fetch('/audio/' + f + V).then(r => (r.ok ? r.json() : null)).then(m => { if (m) Object.assign(this.man, m as Partial<Manifest>); }).catch(() => {});
     this.ready = Promise.all([get('bank.json'), get('voice/voice.json')]).then(() => {});
   }
+
+  /** Can the commentator say this name? True until we know better. */
+  knows(name: string) { return !Object.keys(this.man.names).length || !!this.nameKey(name); }
+  /** how many people are here: a small room needs a louder audience, a big one brings its own */ room = 8;
 
   /** Must be called from a click: browsers keep pages silent until then. */
   unlock() {
@@ -53,7 +63,7 @@ export class Sound {
   load(url: string): Promise<AudioBuffer | null> {
     let p = this.bufs.get(url); const inPack = !p && url.startsWith('/audio/sfx/') ? this.man.pack?.at[url.slice(11)] : undefined;
     if (inPack) { p = this.slice('/audio/' + this.man.pack!.f, inPack[0], inPack[1]); this.bufs.set(url, p); void p.then(b => { if (!b) this.bufs.delete(url); }); }
-    if (!p) { p = fetch(url).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then(b => this.ctx!.decodeAudioData(b)).catch(() => { this.bufs.delete(url); return null; }); this.bufs.set(url, p); }
+    if (!p) { p = fetch(url + V).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then(b => this.ctx!.decodeAudioData(b)).catch(() => { this.bufs.delete(url); return null; }); this.bufs.set(url, p); }
     return p;
   }
 
@@ -67,7 +77,7 @@ export class Sound {
     if (this.live.filter(l => l.name === name).length >= 3 || this.live.length > 12) return;
     this.live.push({ at: n, name });
     const files = this.man.sfx[name], rate = (o.rate ?? 1) * (1 + (this.rng.next() - 0.5) * (o.vary ?? 0.12));
-    const vol = o.vol ?? 1;
+    const vol = (o.vol ?? 1) * (AUDIENCE.has(name) ? (this.room <= 6 ? 1.3 : this.room >= 12 ? 0.72 : 1) : 1);
     if (!files?.length) { synth(c, this.out(vol, o.pan), name, rate, n); return; }
     void this.load('/audio/sfx/' + this.rng.pick(files)).then(b => { if (!b) { synth(c, this.out(vol, o.pan), name, rate, c.currentTime); return; } const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = rate; s.connect(this.out(vol, o.pan)); s.start(Math.max(c.currentTime, n)); });
   }
@@ -133,7 +143,7 @@ export class Sound {
   /** One recording out of a pack. The pack is fetched once and kept. */
   private slice(url: string, at: number, bytes: number): Promise<AudioBuffer | null> {
     let pack = this.packs.get(url);
-    if (!pack) { pack = fetch(url).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null); this.packs.set(url, pack); void pack.then(b => { if (!b) this.packs.delete(url); }); }
+    if (!pack) { pack = fetch(url + V).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null); this.packs.set(url, pack); void pack.then(b => { if (!b) this.packs.delete(url); }); }
     return pack.then(b => (b && this.ctx ? this.ctx.decodeAudioData(b.slice(at, at + bytes)) : null)).catch(() => null);
   }
   private talking: AudioBufferSourceNode[] = [];

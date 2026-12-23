@@ -45,7 +45,7 @@ export const CORE: Lines = {
   ],
   'show.open2': [
     { w: 'D', t: 'I have seen the contestants, Reginald. I have so many questions.' }, { w: 'D', t: 'They are all beautiful. In a very, very private way.' },
-    { w: 'D', t: 'I have not slept. I am too excited. Also, one of them was in my bed.' }, { w: 'D', t: 'I made badges! Everybody gets a badge!' },
+    { w: 'D', t: 'I have not slept. One of them was in my bed.' }, { w: 'D', t: 'I made badges! Everybody gets a badge!' },
     { w: 'D', t: 'Somebody in this room is about to be a legend.' }, { w: 'D', t: 'I told my mother she could be on television tonight.' },
   ],
   'champion.back': [
@@ -97,6 +97,12 @@ export const CORE: Lines = {
   'objection.yes': [
     { w: 'R', t: 'Good grief. We were holding the results upside down.' }, { w: 'R', t: 'The room has spoken. Turn it all upside down!' }, { w: 'D', t: 'It worked! I cannot believe that worked!' },
   ],
+  // three people make a poor jury, so the two of them settle it by counting
+  'objection.duel': [{ w: 'R', t: 'You are too few for a jury. Trial by counting!' }, { w: 'R', t: 'Hold your button for five seconds. Exactly five.' }, { w: 'D', t: 'Everybody else, count out loud and ruin it!' }],
+  // a house contestant crossed the line first, and house contestants work here
+  'house.first': [{ w: 'R', t: '{p} was first. {p} is not a real person.' }, { w: 'R', t: '{p} came first, but {p} works here.' }, { w: 'D', t: 'The winner works for us! It does not count!' }, { w: 'R', t: '{p} wins nothing. {p} is furniture.' }],
+  'house.asleep': [{ w: 'R', t: '{p} was first. {p} is fast asleep.' }, { w: 'D', t: 'First place, and nobody was holding the phone!' }],
+  'house.sleep': [{ w: 'R', t: '{p} has gone to bed. {p} is competing anyway.' }, { w: 'R', t: 'Do not wake {p}. {p} is doing rather well.' }, { w: 'D', t: 'Shh! That one is sleepwalking!' }],
   'objection.no': [
     { w: 'R', t: 'Denied! But very moving.' }, { w: 'R', t: 'No. Absolutely not. Lovely speech, though.' }, { w: 'D', t: 'They do not believe you! I believe you! It does not matter!' },
   ],

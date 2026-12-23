@@ -5,7 +5,7 @@ import { Rng } from '../shared/rng';
 import type { Sfx, Sound } from './audio/audio';
 import { botDoodle, botThink } from './bots';
 import type { Clock } from './clock';
-import { resetPad, type Player } from './players';
+import { isHouse, resetPad, type Player } from './players';
 import type { SayOpts, Talk } from './talk';
 import type { Hud } from './ui/hud';
 import { PARTY } from './world/bits';
@@ -51,8 +51,10 @@ export interface Finish {
  * or real time: everything goes through here, so pausing, skipping, replaying and robot players just work.
  */
 export class Game {
-  /** everybody playing this event, bots included */
+  /** everybody on stage in this event, house contestants included. Use it for layout */
   players: Player[] = [];
+  /** the real people among them. Use this for rules, votes and turns: a house contestant has nobody in the room to cheer for */
+  get people(): Player[] { const l = this.players.filter(p => !isHouse(p)); return l.length ? l : this.players; }
   result: Finish | null = null;
   /** set by a round to react the instant a thumb moves */
   onInput: ((p: Player, i: Input) => void) | null = null;
@@ -82,8 +84,8 @@ export class Game {
 
   // ------------------------------------------------------------ phones
   /** Put a pad on somebody's phone. Clears their previous input. */
-  pad(p: Player, pad: Pad) { resetPad(p); p.pad = pad; p.padId = ++this.padSeq; if (!p.bot) this.out([p.slot], { t: 'pad', id: p.padId, pad }); }
-  pads(pad: Pad | ((p: Player) => Pad), who: Player[] = this.players) { for (const p of who) this.pad(p, typeof pad === 'function' ? pad(p) : pad); }
+  pad(p: Player, pad: Pad, id = ++this.padSeq) { resetPad(p); p.pad = pad; p.padId = id; if (!p.bot) this.out([p.slot], { t: 'pad', id: p.padId, pad }); }
+  pads(pad: Pad | ((p: Player) => Pad), who: Player[] = this.players) { const id = ++this.padSeq; for (const p of who) this.pad(p, typeof pad === 'function' ? pad(p) : { ...pad }, id); }
   /** Change fields of the pad they already have (label, note, meter, lock...) without losing their thumb. */
   up(p: Player, up: Record<string, unknown>) { if (p.pad) Object.assign(p.pad, up); if (!p.bot && p.pad) this.out([p.slot], { t: 'up', id: p.padId, up }); }
   ups(up: Record<string, unknown> | ((p: Player) => Record<string, unknown>), who: Player[] = this.players) { for (const p of who) this.up(p, typeof up === 'function' ? up(p) : up); }
@@ -94,7 +96,7 @@ export class Game {
 
   /** Everything a phone or a robot sends arrives here. */
   receive(p: Player, padId: number, i: Input) {
-    p.asleep = false;
+    p.asleep = false; p.missed = 0;
     if (padId !== p.padId || !p.pad) return;
     p.touched = true;
     const k = p.pad.k, now = this.ms, t = typeof i.t === 'number' && Number.isFinite(i.t) ? Math.min(now, Math.max(now - 1500, i.t)) : now; i.t = t;
@@ -125,28 +127,31 @@ export class Game {
    * Wait for answers. Shows the clock, ends early once everyone who is awake has finished,
    * and never waits for somebody who has wandered off.
    */
-  async gather(o: { secs: number; who?: Player[]; done?: (p: Player) => boolean; clock?: boolean; grace?: number }) {
-    const who = o.who ?? this.players, done = o.done ?? (p => p.done), end = this.now + o.secs;
+  async gather(o: { secs: number; who?: Player[]; done?: (p: Player) => boolean; clock?: boolean; grace?: number; /** hurry the last few along once nearly everybody has answered, default true */ last?: boolean }) {
+    const who = o.who ?? this.players, done = o.done ?? (p => p.done), from = this.now, end = from + o.secs;
     if (o.clock !== false) this.hud.timer(end);
     const awake = () => who.filter(p => (p.bot || p.on) && !p.asleep);
     let hurry = end;
     await this.loop(() => {
-      const a = awake(), left = a.filter(p => !done(p)).length;
-      if (!left && a.length) return true;
-      // most people have answered: last call for the rest
-      if (left <= Math.floor(a.length * 0.2) && a.length > 4 && hurry === end && end - this.now > 7) { hurry = this.now + 7; if (o.clock !== false) this.hud.timer(hurry); for (const p of a) if (!done(p)) this.fx(p, { m: 'Last call!', v: [60, 50, 60], ms: 900 }); }
+      const a = awake(), left = a.filter(p => !done(p)), people = a.filter(p => !p.bot);
+      if (!left.length && a.length) return true;
+      // nobody waits for a robot
+      if (people.length && people.every(done)) for (const p of left) p.bot!.t = Math.min(p.bot!.t, this.rng.range(0, 0.6));
+      // most people have answered: last call for the rest, but never before a slow reader has had ten seconds
+      if (o.last !== false && a.length > 4 && left.length <= Math.floor(a.length * 0.2) && hurry === end && this.now - from > 10 && end - this.now > 7) { hurry = this.now + 7; if (o.clock !== false) this.hud.timer(hurry); for (const p of left) this.fx(p, { m: 'Last call!', v: [60, 50, 60], ms: 900 }); }
       return this.now >= hurry;
     });
     if (o.grace) { const g = this.now + o.grace; await this.loop(() => this.now >= g || awake().every(done)); }
     this.hud.timer(null);
-    for (const p of who) if (!p.bot && !p.touched) p.asleep = !p.on || p.asleep; 
+    // twice in a row without a touch: they are in the kitchen, so stop waiting for them. Any tap wakes them up
+    for (const p of who) if (!p.bot && !p.touched && !done(p)) { p.missed++; if (!p.on || p.missed > 1) p.asleep = true; }
   }
 
   /** Everybody draws. Resolves with a drawing for each player, whatever happened to their phone. */
   async draw(o: Omit<DrawPad, 'k' | 'ask' | 'end' | 'under' | 'guide' | 'start'> & { ask: string | ((p: Player) => string); secs: number; who?: Player[]; under?: (p: Player) => Doodle | undefined; guide?: (p: Player) => Doodle | undefined; start?: (p: Player) => Doodle | undefined; what?: string | ((p: Player) => string); keep?: boolean }): Promise<Map<Player, Doodle>> {
     const { ask, secs, who = this.players, under, guide, start, what, keep, ...rest } = o, end = this.ms + secs * 1000;
     this.pads(p => ({ ...rest, k: 'draw', ask: typeof ask === 'function' ? ask(p) : ask, end, under: under?.(p), guide: guide?.(p), start: start?.(p) }), who);
-    await this.gather({ secs, who, done: p => p.done });
+    await this.gather({ secs, who, done: p => p.done, last: false });
     // phones hand their paper in by themselves when the time is up: give the slow ones a moment
     const till = this.now + 1.4; await this.loop(() => this.now > till || who.every(p => p.done || p.bot || !p.on));
     const out = new Map<Player, Doodle>();
@@ -185,7 +190,7 @@ export class Game {
    */
   moment(p: Player, how = 1) { this.world.moment(p, how); }
   /** Somebody who has not been picked for a while. */
-  leastSeen(from: Player[] = this.players): Player { const m = Math.min(...from.map(p => p.spot)); return this.rng.pick(from.filter(p => p.spot === m)); }
+  leastSeen(from: Player[] = this.people): Player { const m = Math.min(...from.map(p => p.spot)); return this.rng.pick(from.filter(p => p.spot === m)); }
 
   /** A small extra on top of placing: a bet that came in, a trick, a knock-out. Keep it under 250 or it upsets the evening. */
   bonus(p: Player, points: number, why: string) { p.gain += Math.round(points / 10) * 10; this.fx(p, { m: '+' + Math.round(points / 10) * 10, sub: why, s: 'coin', ms: 1100 }); }

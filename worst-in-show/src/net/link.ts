@@ -13,6 +13,8 @@ export interface LinkEvents {
   refused(code: number): void;
   /** sockets are stuck but the network is fine: reload the page */
   wedged?(): void;
+  /** this end matters to everybody, so check on it every few seconds. Phones only check when it has gone quiet */
+  busy?: boolean;
 }
 
 const FINAL = new Set<number>([CLOSE.NO_ROOM, CLOSE.TAKEN, CLOSE.REPLACED, CLOSE.FULL, CLOSE.BAD]);
@@ -48,7 +50,7 @@ export class Link {
     }
   };
 
-  private ping() { if (this.ws?.readyState === 1) { this.pingAt = performance.now(); this.ws.send('ping'); } }
+  private ping() { if (this.ws?.readyState === 1) { if (!this.pingAt) this.pingAt = performance.now(); this.ws.send('ping'); } }
 
   private restart() { const w = this.ws; this.ws = null; if (w) { w.onopen = w.onclose = w.onmessage = w.onerror = null; try { w.close(); } catch { /* gone */ } } this.setUp(false); this.tries = 0; this.connect(); }
 
@@ -72,14 +74,15 @@ export class Link {
     }, 3500);
     ws.onopen = () => {
       clearTimeout(guard);
-      this.lastHeard = performance.now();
+      this.lastHeard = performance.now(); this.pingAt = 0;
       this.tries = this.hung = 0;
       this.setUp(true);
       clearInterval(this.beat);
       this.beat = window.setInterval(() => {
         if (document.visibilityState === 'hidden') return;
-        if (performance.now() - this.lastHeard > 13000) { this.restart(); return; }
-        this.ping();
+        const quiet = performance.now() - this.lastHeard;
+        if (this.pingAt && performance.now() - this.pingAt > 7000 && quiet > 7000) { this.restart(); return; }
+        if (this.ev.busy || quiet > 21000) this.ping();
       }, 4000);
       this.ping();
       this.ev.open();
@@ -121,6 +124,8 @@ export class Link {
   send(text: string): boolean {
     if (this.ws?.readyState !== 1) return false;
     this.ws.send(text);
+    // a thumb is busy but the TV has said nothing for a while: make sure somebody is still listening
+    if (!this.pingAt && performance.now() - this.lastHeard > 6000) this.ping();
     return true;
   }
 

@@ -27,8 +27,12 @@ export interface Player {
   gain: number;
   /** how often the camera has picked them out, so the spotlight goes round everyone */
   spot: number;
-  /** rounds in a row without answering: they are probably in the kitchen */
+  /** has not answered for a while: they are probably in the kitchen */
   asleep: boolean;
+  /** questions in a row without touching the phone */
+  missed: number;
+  /** on stage only because there are few of us: a house contestant, or somebody who went to bed and is sleepwalking */
+  extra?: 'fill' | 'walk';
   /** joined after this round began */
   late: boolean;
   /** whole shows won tonight, and whole shows finished as the grandest disaster */
@@ -70,9 +74,12 @@ export interface Player {
 /** What makes one computer player different from another. All 0..1. */
 export interface Bot { skill: number; nerve: number; speed: number; mood: number; t: number; plan: number; /** permanent cast member rather than a test robot */ npc: boolean }
 
+/** Contestants run by the house. They fill the stage, but they never take a prize from a person. */
+export const isHouse = (p: Player) => !!p.bot?.npc;
+
 export function blankPlayer(slot: number, pid: string): Player {
   return {
-    slot, pid, name: '', c: '#e5342b', cn: 'Red', d: null, wear: { plasters: 0, crown: false }, look: null, body: bodyOf(null), on: true, offAt: 0, bot: null, score: 0, gain: 0, spot: 0, asleep: false, late: false, medals: { best: 0, worst: 0 }, prizes: [], art: [], voice: null, noise: slot,
+    slot, pid, name: '', c: '#e5342b', cn: 'Red', d: null, wear: { plasters: 0, crown: false }, look: null, body: bodyOf(null), on: true, offAt: 0, bot: null, score: 0, gain: 0, spot: 0, asleep: false, missed: 0, late: false, medals: { best: 0, worst: 0 }, prizes: [], art: [], voice: null, noise: slot,
     pad: null, padId: -1, held: false, heldAt: 0, fainted: false, taps: 0, aim: { a: Math.PI / 2, p: 0 }, choice: -1, choices: [], slide: 0.5, draft: null, words: '', done: false, touched: false, last: null,
   };
 }

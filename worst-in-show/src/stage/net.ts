@@ -42,6 +42,7 @@ export class Net {
         // somebody else is using this code: take another
         this.code = randomCode(); this.key = randomId(); this.remember(); setTimeout(() => this.open(), 50);
       },
+      busy: true,
       text: raw => {
         this.got++;
         const bar = raw.indexOf('|');
@@ -55,8 +56,22 @@ export class Net {
       },
     });
   }
-  send(to: number | number[] | '*', m: ToPhone) { if (Array.isArray(to) && !to.length) return; this.sent++; this.link?.send('T' + (Array.isArray(to) ? to.join(',') : to) + '|' + JSON.stringify(m)); }
-  save(s: string) { this.link?.send('S|' + s); }
+  /**
+   * Identical messages sent in one go are posted once, addressed to everybody who needs them. The free hosting plan counts
+   * messages, and thirty phones that all get the same pad should cost one, not thirty. Order is kept for every single phone.
+   */
+  send(to: number | number[] | '*', m: ToPhone) {
+    const body = JSON.stringify(m); if (to === '*') { this.flush(); this.post('*', body); return; }
+    const list = Array.isArray(to) ? to : [to]; if (!list.length) return;
+    let same: { to: Set<number>; body: string } | null = null;
+    for (let i = this.box.length - 1; i >= 0 && !same; i--) { const b = this.box[i]!; if (b.body === body) same = b; else if (list.some(s => b.to.has(s))) break; }
+    if (same) for (const s of list) same.to.add(s); else this.box.push({ to: new Set(list), body });
+    if (this.box.length === 1 && !same) queueMicrotask(() => this.flush());
+  }
+  private box: { to: Set<number>; body: string }[] = [];
+  private flush() { const l = this.box; this.box = []; for (const b of l) this.post([...b.to].join(','), b.body); }
+  private post(to: string, body: string) { this.sent++; this.link?.send('T' + to + '|' + body); }
+  save(s: string) { this.sent++; this.link?.send('S|' + s); }
   forgetPhone(slot: number) { this.link?.send('F|' + slot); }
   get rtt() { return this.link?.rtt ?? 0; }
 }

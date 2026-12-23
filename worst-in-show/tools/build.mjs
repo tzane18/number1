@@ -30,6 +30,12 @@ const scan = {
   },
 };
 
+// changes whenever any recording does, so browsers never mix old sound with new
+async function audioStamp() {
+  const h = createHash('sha1'); await (async function walk(d) { if (!existsSync(d)) return; for (const e of (await readdir(d, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1))) { const p = join(d, e.name); if (e.isDirectory()) await walk(p); else { h.update(e.name + (await stat(p)).size); if (e.name.endsWith('.json')) h.update(await readFile(p)); } } })(join(root, 'public/audio'));
+  return h.digest('hex').slice(0, 8);
+}
+
 if (want('web')) {
   const web = join(out, 'web');
   await rm(web, { recursive: true, force: true });
@@ -38,7 +44,7 @@ if (want('web')) {
     entryPoints: { phone: join(root, 'src/phone/main.ts'), stage: join(root, 'src/stage/main.ts') },
     bundle: true, format: 'esm', splitting: true, minify: !dev, sourcemap: dev ? 'inline' : false, target: ['es2022', 'safari16'],
     outdir: join(web, 'a'), entryNames: '[name]-[hash]', chunkNames: 'c-[hash]', assetNames: '[name]-[hash]', metafile: true,
-    loader: { '.woff2': 'file', '.svg': 'text', '.png': 'file', '.jpg': 'file' }, define: { __DEV__: String(dev) }, logLevel: 'warning', legalComments: 'none',
+    loader: { '.woff2': 'file', '.svg': 'text', '.png': 'file', '.jpg': 'file' }, define: { __DEV__: String(dev), __BUILD__: JSON.stringify(await audioStamp()) }, logLevel: 'warning', legalComments: 'none',
     plugins: [scan], external: ['/fonts/*', '/audio/*'], // served from public/ as they are
   });
   const files = Object.entries(res.metafile.outputs);
