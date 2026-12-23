@@ -41,6 +41,8 @@ const AGAIN = { shut: 'Shut them again', one: 'Another line', turn: 'Fiddle with
 
 const sketch: Make<Sketch> = (pad, ctx) => {
   const rule = pad.rule, d: Doodle = { s: [], e: [] }; let ink = 0, cur: Stroke | null = null, sent = false, over = false, dirty = false, paint = true, lastSend = 0, far = 0, n = 0, px = 0, py = 0, S = 0, angle = 0, sentView: HTMLElement | null = null;
+  /** the finger that travels is the pen: a thumb may rest on the paper */
+  let pen = -1; const downs = new Map<number, [number, number]>();
   const canvas = document.createElement('canvas'), c = canvas.getContext('2d')!, tip = h('i', { style: 'position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:5px solid #1d1a26;background:#ffd34d;display:none;pointer-events:none' });
   const sheet = h('div.sheet', rule === 'turn' ? { style: 'border-radius:50%;overflow:hidden' } : null, canvas, tip), bar = h('i'), barBox = h('div.bar', null, bar), ask = h('div.ask', null, h('b', null, pad.ask), h('div.small', null, pad.sub));
   if (rule === 'turn') canvas.style.borderRadius = '50%';
@@ -53,7 +55,7 @@ const sketch: Make<Sketch> = (pad, ctx) => {
     const s = Math.floor(Math.max(180, Math.min(wide ? r.width * 0.5 : r.width - 24, r.height - used, 640))); if (s === S) return; S = s; sheet.style.width = sheet.style.height = S + 'px'; canvas.width = canvas.height = Math.round(S * Math.min(2, devicePixelRatio || 1)); paint = true;
   };
   const repaint = () => {
-    const k = canvas.width / 1000; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.width); c.setTransform(k, 0, 0, k, 0, 0);
+    const k = canvas.width / 1000; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#fffdf6'; c.fillRect(0, 0, canvas.width, canvas.width); c.setTransform(k, 0, 0, k, 0, 0);
     // notches round the rim, so that everybody can see it is the paper that moves and not their head
     if (rule === 'turn') { c.strokeStyle = '#e0a52e'; c.lineWidth = 16; c.lineCap = 'round'; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; c.beginPath(); c.moveTo(500 + Math.cos(a) * 455, 500 + Math.sin(a) * 455); c.lineTo(500 + Math.cos(a) * 484, 500 + Math.sin(a) * 484); c.stroke(); } }
     paintInk(c, pad.under); if (rule !== 'shut') paintInk(c, cur ? { s: [...d.s, cur], e: [] } : d);
@@ -61,10 +63,15 @@ const sketch: Make<Sketch> = (pad, ctx) => {
   const at = (): [number, number] => { const r = sheet.getBoundingClientRect(), x = ((px - r.left) / r.width) * 1000 - 500, y = ((py - r.top) / r.height) * 1000 - 500, a = -angle; return [500 + x * Math.cos(a) - y * Math.sin(a), 500 + x * Math.sin(a) + y * Math.cos(a)]; };
   const push = () => { if (!cur) return; const [x, y] = at(), p = cur.p, m = p.length, nx = p[m - 2]! + (x - p[m - 2]!) * 0.62, ny = p[m - 1]! + (y - p[m - 1]!) * 0.62, q = Math.hypot(nx - p[m - 2]!, ny - p[m - 1]!); if (q > 3) { p.push(Math.max(-20, Math.min(1020, nx)), Math.max(-20, Math.min(1020, ny))); far += q; paint = true; if (rule === 'one' && far > (n + 1) * 420) ctx.send({ n: ++n }); } };
   const point = (e: PointerEvent) => { px = e.clientX; py = e.clientY; if (rule === 'shut') { const r = sheet.getBoundingClientRect(); tip.style.display = ''; tip.style.left = px - r.left + 'px'; tip.style.top = py - r.top + 'px'; } };
-  canvas.addEventListener('pointerdown', e => { if (over || sent || cur) return; e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch { /* fine */ } point(e); far = 0; if (rule === 'one') n = 0; const [x, y] = at(); cur = { c: ink, w: 28, p: [x, y] }; paint = true; });
-  canvas.addEventListener('pointermove', e => { if (!cur) return; e.preventDefault(); const l = e.getCoalescedEvents?.(); for (const q of l && l.length ? l : [e]) { point(q); push(); } });
-  const up = () => {
-    if (!cur) return; tip.style.display = 'none'; const [x, y] = at(); cur.p.push(x, y); cur.p = thin(cur.p); const k = cur; cur = null; paint = true;
+  canvas.addEventListener('pointerdown', e => {
+    if (over || sent) return; e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch { /* fine */ } if (e.isPrimary) downs.clear(); downs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (cur) { if (far > 40) { if (!e.isPrimary) return; up(); if (sent) return; } cur = null; } pen = e.pointerId; point(e); far = 0; if (rule === 'one') n = 0; const [x, y] = at(); cur = { c: ink, w: 28, p: [x, y] }; paint = true; });
+  canvas.addEventListener('pointermove', e => {
+    if (!cur) return; e.preventDefault();
+    if (e.pointerId !== pen) { const s = downs.get(e.pointerId); if (!s || far > 40 || Math.hypot(e.clientX - s[0], e.clientY - s[1]) < 14) return; pen = e.pointerId; [px, py] = s; const [x, y] = at(); cur = { c: ink, w: 28, p: [x, y] }; far = 0; }
+    const l = e.getCoalescedEvents?.(); for (const q of l && l.length ? l : [e]) { point(q); push(); } });
+  const up = (e?: PointerEvent) => {
+    if (e) { downs.delete(e.pointerId); if (e.pointerId !== pen) return; } if (!cur) return; tip.style.display = 'none'; const [x, y] = at(); cur.p.push(x, y); cur.p = thin(cur.p); const k = cur; cur = null; paint = true;
     // a slip of the finger is not a line
     if (rule === 'one' && far < 380 && !over) { ask.animate([{ transform: 'translateX(-9px)' }, { transform: 'translateX(9px)' }, { transform: 'none' }], { duration: 90, iterations: 3 }); return; }
     d.s.push(k); dirty = true; if (rule === 'one') finish(true); else ctx.send({ n: d.s.length });

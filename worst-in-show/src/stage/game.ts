@@ -81,7 +81,8 @@ export class Game {
   onInput: ((p: Player, i: Input) => void) | null = null;
   /** set by a round to make robots play it properly. Return true when handled, false to use the general one */
   botPlay: ((p: Player, dt: number, send: (i: Input) => void) => boolean) | null = null;
-  private padSeq = 0;
+  /** never starts at the same number: a phone must not take the first question of a restarted show for the one it has already answered */
+  private padSeq = Math.floor(Math.random() * 9e5);
 
   constructor(
     readonly clock: Clock, readonly world: World, readonly hud: Hud, readonly sound: Sound, readonly talk: Talk, public rng: Rng,
@@ -153,7 +154,8 @@ export class Game {
   async gather(o: { secs: number; who?: Player[]; done?: (p: Player) => boolean; clock?: boolean; grace?: number; /** hurry the last few along once nearly everybody has answered, default true */ last?: boolean }) {
     const who = o.who ?? this.players, done = o.done ?? (p => p.done), from = this.now, end = from + o.secs;
     if (o.clock !== false) this.hud.timer(end);
-    const awake = () => who.filter(p => (p.bot || p.on) && !p.asleep);
+    // a phone that has only lost the line for a second is still thinking
+    const awake = () => who.filter(p => (p.bot || p.on || this.now - p.offAt < 4) && !p.asleep);
     let hurry = end;
     await this.loop(() => {
       const a = awake(), left = a.filter(p => !done(p)), people = a.filter(p => !p.bot);

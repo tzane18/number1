@@ -62,27 +62,34 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
     paintInk(b, d);
   }
 
-  let cur: Stroke | null = null, grab: (typeof eyes)[number] | null = null, moved = 0, lx = 0, ly = 0, sx = 0, sy = 0, /** the finger that draws. The thumb that holds the phone may rest on the paper */ pen = -1;
+  let cur: Stroke | null = null, grab: (typeof eyes)[number] | null = null, moved = 0, lx = 0, ly = 0;
+  /** the finger that travels is the pen: the thumb that holds the phone may rest on the paper */
+  let pen = -1, far = 0; const downs = new Map<number, readonly [number, number]>();
   const at = (e: { clientX: number; clientY: number }) => { const r = top.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 1000, ((e.clientY - r.top) / r.height) * 1000] as const; };
   top.addEventListener('pointerdown', e => {
     if (over || sent) return;
     e.preventDefault();
-    if (cur || grab) { if (Math.hypot(lx - sx, ly - sy) > 40) return; cur = null; grab = null; } // a touch that has only rested gives way
-    pen = e.pointerId;
     try { top.setPointerCapture(e.pointerId); } catch { /* fine */ }
-    const [x, y] = at(e);
+    const [x, y] = at(e); if (e.isPrimary) downs.clear(); downs.set(e.pointerId, [x, y]);
+    if (cur || grab) { if (far > 40) { if (!e.isPrimary) return; up(); } cur = null; grab = null; } // one that has only rested gives way
+    pen = e.pointerId; far = 0;
     grab = eyes.find(k => Math.hypot(k.x - x, k.y - y) < k.r * 1.25) ?? null;
-    moved = 0; lx = sx = x; ly = sy = y;
+    moved = 0; lx = x; ly = y;
     if (grab) { loose = false; ctx.play('tick'); return; }
     cur = { c: ink, w: slim ? 13 : 30, p: [x, y] };
   });
   const move = (e: PointerEvent) => {
-    if ((!cur && !grab) || e.pointerId !== pen) return;
+    if (!cur && !grab) return;
     e.preventDefault();
+    if (e.pointerId !== pen) { // the other finger is the one that moves, so the line was its line all along
+      const s = downs.get(e.pointerId), [x, y] = at(e); if (!s || far > 40 || Math.hypot(x - s[0], y - s[1]) < 40) return;
+      pen = e.pointerId; grab = null; moved = 0; lx = s[0]; ly = s[1]; cur = { c: ink, w: slim ? 13 : 30, p: [s[0], s[1]] };
+    }
+    const from = downs.get(pen) ?? [lx, ly];
     const list = e.getCoalescedEvents?.();
     for (const q of list && list.length ? list : [e]) {
       const [x, y] = at(q);
-      moved += Math.hypot(x - lx, y - ly);
+      moved += Math.hypot(x - lx, y - ly); far = Math.max(far, Math.hypot(x - from[0]!, y - from[1]!));
       if (grab) { grab.vx -= (x - lx) * 0.35; grab.vy -= (y - ly) * 0.35; grab.x = Math.max(20, Math.min(980, grab.x + x - lx)); grab.y = Math.max(20, Math.min(980, grab.y + y - ly)); lx = x; ly = y; dirty = true; continue; }
       const p = cur!.p, n = p.length;
       // a little drag on the pen smooths a nervous finger without feeling slow
@@ -93,7 +100,7 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
   };
   top.addEventListener('pointermove', move);
   const up = (e?: PointerEvent) => {
-    if (e && e.pointerId !== pen) return;
+    if (e) { downs.delete(e.pointerId); if (e.pointerId !== pen) return; }
     if (grab) { if (moved < 12) { grab.r = grab.r < 56 ? 74 : grab.r < 90 ? 108 : 40; ctx.play('pop'); } grab = null; dirty = true; return; }
     if (!cur) return;
     cur.p.push(lx, ly); cur.p = thin(cur.p);
@@ -107,7 +114,7 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
   function finish(byHand: boolean) {
     if (sent || over) return;
     if (byHand && !d.s.length) { ctx.play('no'); ask.animate([{ transform: 'translateX(-9px)' }, { transform: 'translateX(9px)' }, { transform: 'none' }], { duration: 90, iterations: 3 }); return; }
-    if (cur) up();
+    if (cur || grab) up();
     if (loose) { loose = false; eyes = aim.map(mk); }
     sent = true; dirty = false;
     ctx.send({ d: out(), done: 1 });

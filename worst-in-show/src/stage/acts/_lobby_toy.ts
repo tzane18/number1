@@ -93,7 +93,7 @@ export class Toy {
     }
     if (b.stun > 0) { b.stun -= 0.25; u.jolt(rng.range(-0.3, 0.3)); return; }
     const n = this.size(b), below = b.on, v = this.power(b);
-    if (b.rider) { const n2 = n, r = b.rider; this.spill(r, v * 0.95); if (n2 >= 3) { this.onFall(n2, p); this.shout(b, `It was ${p.name}!`); g.play(n2 >= 5 ? 'aww' : 'gasp', { vol: 0.4 }); } }
+    if (b.rider) { const n2 = n, r = b.rider; this.spill(r, v * 0.95); if (n2 >= 3) { this.onFall(n2, p); if (n2 >= (this.bodies.length > 6 ? 4 : 3) && t > this.blame) { this.blame = t + 3; this.shout(b, `It was ${p.name}!`); g.play(n2 >= 5 ? 'aww' : 'gasp', { vol: 0.35 }); } } }
     this.free(b); if (below) { below.u.punch(-0.2); b.aim = below; } else b.aim = null;
     b.st = 'air'; b.flaps = FLAPS; b.lob = 0; b.idle = 0; b.hopAt = t; b.sp = 0; u.vy = v; u.vx = below ? 0 : clamp((b.hx - u.x) * 0.8, -1.5, 1.5); u.vz = 0; u.mood = 'air'; u.punch(0.2); this.steer(b); this.hops.push(t);
     g.world.bits.burst('dot', u.x, u.y + 0.15, u.z + 0.2, 3, { colours: [p.c], speed: 2.4, up: 2, size: 0.2, life: 0.55 }); this.noise('boing', 0.3, 0.8 + (p.slot % 8) * 0.09, u.x);
@@ -133,7 +133,7 @@ export class Toy {
       this.squash = -0.3; g.play('pop', { vol: 0.45, rate: 0.62 + rng.range(0, 0.12), pan: clamp(s.x / 14, -0.7, 0.7) });
     }
   }
-  private squash = 0;
+  private squash = 0; private blame = 0;
 
   // ---------------------------------------------------------------- time passes
   tick(dt: number) {

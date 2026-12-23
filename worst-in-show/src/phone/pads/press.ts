@@ -8,7 +8,7 @@ export const btn: Make<BtnPad> = (pad, ctx) => {
   const words = h('div', { style: 'position:relative' }, label, sub);
   const knob = h('div.knob', null, lvl, words), note = h('div.mid.note', null, pad.note ?? '');
   const el = h('div.pad.press', null, knob, note);
-  let lock = !!pad.lock, down = false, taps = 0, lastSend = 0, committed = false;
+  let lock = !!pad.lock, down = false, /** the finger that holds. A child's other hand on the screen is not letting go */ id = -1, taps = 0, lastSend = 0, committed = false;
   const tone = (c?: string) => { const k = c || '#1d1a26'; knob.style.setProperty('--k', k); knob.style.setProperty('--kon', inkOn(k)); };
   const show = () => { el.classList.toggle('lock', lock || committed); };
   tone(pad.tone); show();
@@ -19,12 +19,12 @@ export const btn: Make<BtnPad> = (pad, ctx) => {
     try { el.setPointerCapture(e.pointerId); } catch { /* fine */ }
     if (lock || committed) { ctx.play('no'); return; }
     if (down && pad.mode === 'hold') return;
-    down = true; el.classList.add('dn'); ctx.play('down'); ctx.buzz(12);
+    down = true; id = e.pointerId; el.classList.add('dn'); ctx.play('down'); ctx.buzz(12);
     if (pad.mode === 'hold') ctx.send({ v: 1, t: ctx.now() });
     else if (pad.mode === 'once') { committed = true; ctx.send({ v: 1, t: ctx.now() }); show(); }
     else { taps++; if (performance.now() - lastSend > 210) flush(); }
   });
-  const up = () => { if (!down) return; down = false; el.classList.remove('dn'); if (pad.mode === 'hold') { ctx.play('up'); ctx.send({ v: 0, t: ctx.now() }); } };
+  const up = (e?: Event) => { const q = (e as PointerEvent | undefined)?.pointerId; if (!down || (q !== undefined && q !== id)) return; down = false; el.classList.remove('dn'); if (pad.mode === 'hold') { ctx.play('up'); ctx.send({ v: 0, t: ctx.now() }); } };
   for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(e, up);
   addEventListener('blur', up);
   if (pad.mode === 'tap') frames(el, () => { if (taps && performance.now() - lastSend > 210) flush(); });
@@ -52,10 +52,10 @@ export const puff: Make<PuffPad> = (pad, ctx) => {
   back.style.stroke = 'rgba(0,0,0,.25)'; const LEN = Math.PI * 90; arc.style.strokeDasharray = String(LEN);
   const knob = h('div.knob', { style: '--k:#1d1a26' }, h('div', { style: 'position:relative' }, label, sub)); knob.prepend(svg);
   const el = h('div.pad.press.puff', null, knob, h('div.mid.note', null, ''));
-  let lock = !!pad.lock, down = false, air = 1, out = 0;
+  let lock = !!pad.lock, down = false, id = -1, air = 1, out = 0;
   el.classList.toggle('lock', lock);
-  el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } if (down) return; down = true; el.classList.add('dn'); if (!lock && out <= 0) { ctx.play('down'); ctx.buzz(12); ctx.send({ v: 1, t: ctx.now() }); } });
-  const up = () => { if (!down) return; down = false; el.classList.remove('dn'); if (!lock && out <= 0) { ctx.play('up'); ctx.send({ v: 0, t: ctx.now() }); } };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } if (down) return; down = true; id = e.pointerId; el.classList.add('dn'); if (!lock && out <= 0) { ctx.play('down'); ctx.buzz(12); ctx.send({ v: 1, t: ctx.now() }); } });
+  const up = (e?: Event) => { const q = (e as PointerEvent | undefined)?.pointerId; if (!down || (q !== undefined && q !== id)) return; down = false; el.classList.remove('dn'); if (!lock && out <= 0) { ctx.play('up'); ctx.send({ v: 0, t: ctx.now() }); } };
   for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(e, up);
   addEventListener('blur', up);
   frames(el, dt => {

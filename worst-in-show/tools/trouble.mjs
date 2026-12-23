@@ -72,9 +72,9 @@ try {
 
   // ---- the job of the host
   const menu = async n => { await ph[n].locator('.top .menu').click(); await sleep(250); };
-  await menu('Ann'); await ph.Ann.screenshot({ path: join(out, 'host-menu.png') }); await ph.Ann.getByText('Let somebody else be the host').click(); await sleep(250); await ph.Ann.screenshot({ path: join(out, 'host-heirs.png') }); await ph.Ann.locator('.host .btn', { hasText: 'Cat' }).click();
+  await menu('Ann'); await ph.Ann.screenshot({ path: join(out, 'host-menu.png') }); await ph.Ann.getByText('Change the host').click(); await sleep(250); await ph.Ann.screenshot({ path: join(out, 'host-heirs.png') }); await ph.Ann.locator('.host .btn', { hasText: 'Cat' }).click();
   ok('the job of the host can be passed on', await until(() => ph.Cat.locator('.top .menu').isVisible()) && await ph.Ann.locator('.top .menu').count() === 0);
-  await tv.evaluate(() => window.wis.show.pause(true)); await sleep(500); await ph.Cat.close(); const t0 = Date.now();
+  await tv.evaluate(() => { window.wis.show.patience.pause = 6; window.wis.show.pause(true); }); await sleep(500); await ph.Cat.close(); const t0 = Date.now();
   ok('somebody else can carry on when the host goes home during a pause', await until(async () => { for (const n of ['Ann', 'Ben', 'Dan', 'Eve']) if (await ph[n].locator('.paused .btn').count()) { await ph[n].locator('.paused .btn').click(); return true; } return false; }, 34000)); console.log(`        after ${((Date.now() - t0) / 1000).toFixed(0)} seconds`);
   ok('and the show goes on', await until(() => tv.evaluate(() => !window.wis.clock.paused)));
 

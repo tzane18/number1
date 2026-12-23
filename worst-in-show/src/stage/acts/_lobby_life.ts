@@ -16,7 +16,7 @@ const CRY = { moo: 1, quack: 2, baa: 4, oink: 5, cluck: 7, honk: 12 };
 const NEAR = 5.7;
 
 /** The village goes about its business. Every surprise is short, silent enough to talk over, and gone by itself. */
-export function life(g: Game, toy: Toy, set: Green, jobs: Jobs, say: (key: string) => void): { tick(dt: number, t: number): void; names: string[]; /** for tests */ force?: string } {
+export function life(g: Game, toy: Toy, set: Green, jobs: Jobs, say: (key: string) => void): { tick(dt: number, t: number): void } {
   const w = g.world, rng = g.rng, cuts = set.cuts, bits = w.bits;
   const play: Game['play'] = (n, o = {}) => g.play(n, { ...o, vol: (o.vol ?? 1) * 0.42 });
   const cry = (n: keyof typeof CRY, vol = 0.3, rate = 1) => { void g.sound.load(`/audio/sfx/voice-${CRY[n]}.mp3`).then(b => { if (!g.sound.noise(b, { vol, rate }) && n === 'honk') g.play('horn', { vol: 0.12, rate: 1.9 }); }); };
@@ -72,7 +72,7 @@ export function life(g: Game, toy: Toy, set: Green, jobs: Jobs, say: (key: strin
     /** the refreshments have left the tent */
     cake: () => { const u = cast(CAKE, '#f062a6', 0.95); play('munch', { vol: 0.4 }); jobs.run(6, (_, t) => { const stop = t > 2.4 && t < 3.6, q = t < 2.4 ? t / 5.6 : stop ? 2.4 / 5.6 : (t - 1.2) / 4.8; u.y = 0; u.z = NEAR; const ox = u.x; u.x = lerp(right, left, clamp(q)); u.vx = stop ? 0 : (u.x - ox) * 60 || -4; u.mood = stop ? 'dizzy' : 'run'; u.face = stop ? (Math.sin(t * 9) > 0 ? 1 : -1) : -1; }, () => w.removePuppet(u)); jobs.later(1.6, () => cross(SHEEP, 1.9, 4.2, { y: (_, t) => Math.abs(Math.sin(t * 13)) * 0.35, rot: t => Math.sin(t * 13) * 0.1 })); },
     /** one small cloud has it in for one person */
-    cloud: () => { const l = toy.bodies.filter(b => b.st === 'floor'); if (!l.length) return; const b = rng.pick(l), c = cuts.get(CLOUD, 1.7); let x = right, drop = 0; play('wind', { vol: 0.4 }); jobs.run(9.5, (_, t, dt) => { x = t < 7.6 ? lerp(x, b.u.x, 1 - Math.exp(-3 * dt)) : x + dt * 7; const y = Math.max(b.hy + b.u.tall + 2, b.u.y + b.u.tall + 1) + 0.2 + Math.sin(t * 2) * 0.1; c.at(x, y, b.hz + 0.2); drop -= dt; if (t > 1.6 && t < 7.4 && drop < 0) { drop = 0.05; bits.burst('drop', x + rng.range(-0.8, 0.8), y + 0.2, b.hz + 0.25, 1, { colours: ['#1fa7c9', '#8fd8ee'], speed: 0.3, up: -5, size: 0.26, life: 0.6 }); } if (t > 7.4 && t < 7.4 + dt) { b.u.punch(0.4); play('squeak'); } }, () => c.free()); },
+    cloud: () => { const l = toy.bodies.filter(b => b.st === 'floor'); if (!l.length) return; const b = rng.pick(l), c = cuts.get(CLOUD, 1.7 * Math.min(1, b.sc)); let x = right, drop = 0; play('wind', { vol: 0.4 }); jobs.run(9.5, (_, t, dt) => { x = t < 7.6 ? lerp(x, b.u.x, 1 - Math.exp(-3 * dt)) : x + dt * 7; const y = Math.max(b.hy + b.u.tall + 2, b.u.y + b.u.tall + 1) + 0.2 + Math.sin(t * 2) * 0.1; c.at(x, y, b.hz + 0.2); drop -= dt; if (t > 1.6 && t < 7.4 && drop < 0) { drop = 0.05; bits.burst('drop', x + rng.range(-0.8, 0.8), y + 0.2, b.hz + 0.25, 1, { colours: ['#1fa7c9', '#8fd8ee'], speed: 0.3, up: -5, size: 0.26, life: 0.6 }); } if (t > 7.4 && t < 7.4 + dt) { b.u.punch(0.4); play('squeak'); } }, () => c.free()); },
     /** a real shower, with a rainbow afterwards */
     shower: () => { const arcs: THREE.Mesh[] = []; play('wind', { vol: 0.5, rate: 0.8 }); let d = 0; jobs.run(19, (_, t, dt) => { set.gloom = smooth(clamp(t / 1.5)) * (1 - smooth(clamp((t - 7) / 2.5))); d -= dt; if (t < 8 && t > 0.8 && d < 0) { d = 0.03; const z = rng.range(-6, 5), [a, b] = span(z); bits.burst('drop', rng.range(a, b), 11, z, 2, { colours: ['#7fc4dc', '#bfe6f2'], speed: 0.4, up: -13, gravity: 10, size: 0.2, life: 1 }); }
       if (t > 8 && !arcs.length) { ['#e8372c', '#ff8a1f', '#ffc91f', '#37a93c', '#2f56d8', '#8a3fd1'].forEach((h, i) => { const m = new THREE.Mesh(new THREE.RingGeometry(13 - i * 0.62, 13.6 - i * 0.62, 60, 1, 0, Math.PI), new THREE.MeshBasicMaterial({ color: h, transparent: true, opacity: 0 })); w.add(m, 4, -2.6, -24 + i * 0.01); arcs.push(m); }); play('chime', { vol: 0.6 }); }
@@ -86,7 +86,7 @@ export function life(g: Game, toy: Toy, set: Green, jobs: Jobs, say: (key: strin
     /** still on his way */
     flying: () => { let bell = 1; say('lob.odd'); cross(VICAR, 2.8, 8, { z: -4.5, y: (_, t) => 6.6 + Math.sin(t * 1.2) * 0.8, rot: t => Math.cos(t * 1.2) * 0.16, step: (_x, _y, t) => { if (t > bell) { bell += 1.7; play('bell', { rate: 1.6, vol: 0.5 }); } } }); jobs.later(2.2, () => cross(SHEEP, 1.7, 8, { z: -4.6, y: (_, t) => 7.4 + Math.sin(t * 1.2 + 1) * 0.7 })); },
     /** the goose from before, or its mother */
-    giant: () => { const c = cuts.get(GOOSE, 17, -1, 512), x = 11.5, z = -13; play('stamp', { rate: 0.5 }); let honked = false; jobs.run(9, (_, t) => { const up = smooth(clamp(t / 2.2)) * (1 - smooth(clamp((t - 7) / 1.8))); c.dir = t > 3 && t < 4.6 ? 1 : -1; c.at(x + (c.dir > 0 ? -2 : 0), -17 + up * 8.6, z, Math.sin(t * 1.4) * 0.03); if (t > 5 && !honked) { honked = true; cry('honk', 0.5, 0.42); w.shake(0.22); for (const b of toy.bodies) if (b.st === 'floor') b.u.punch(0.35); say('lob.odd'); } }, () => c.free()); },
+    giant: () => { const c = cuts.get(GOOSE, 17, -1, 512), x = -2.6, z = -13; play('stamp', { rate: 0.5 }); let honked = false; jobs.run(9, (_, t) => { const up = smooth(clamp(t / 2.2)) * (1 - smooth(clamp((t - 7) / 1.8))); c.dir = t > 3 && t < 4.6 ? 1 : -1; c.at(x + (c.dir > 0 ? -7.8 : 0), -17 + up * 11.3, z, Math.sin(t * 1.4) * 0.03); if (t > 5 && !honked) { honked = true; cry('honk', 0.5, 0.42); w.shake(0.22); for (const b of toy.bodies) if (b.st === 'floor') b.u.punch(0.35); say('lob.odd'); } }, () => c.free()); },
     /** borrows the cow */
     ufo: () => {
       if (set.cow.away) return; const c = cuts.get(UFO, 2.4), cow = set.cow.c, cx = TENT.x - 3.1, y0 = roofY(cx), beam = new THREE.Mesh(new THREE.ConeGeometry(1.5, 4, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#d9ffb0', transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false })), [, r] = span(-5); let moo = false; w.add(beam, cx, 0, TENT.z + 0.9); beam.visible = false; play('zap', { rate: 0.5 }); say('lob.odd');
@@ -94,7 +94,7 @@ export function life(g: Game, toy: Toy, set: Green, jobs: Jobs, say: (key: strin
         if (t > 2.4 && t < 4.7) { set.cow.away = true; cow.at(cx, lerp(y0 - 0.3, y - 1.6, up), TENT.z + 0.7, up * 6, 1 - up * 0.7, 1 - up * 0.7); if (!moo) { moo = true; cry('moo', 0.3, 1.2); } } else if (t >= 4.7 && t < 10.3) cow.m.visible = false; else if (t >= 10.3 && t < 11.4) { cow.m.visible = true; const f = smooth((t - 10.3) / 1.1); cow.at(cx, lerp(y - 1.6, y0, f), TENT.z + 0.7, Math.PI * f + 0.5, 0.3 + f * 0.7, 0.3 + f * 0.7); } else if (t >= 11.4 && set.cow.away) { set.cow.away = false; set.bump(-0.3); cry('moo', 0.3); set.stir(); } }, () => { c.free(); beam.removeFromParent(); beam.geometry.dispose(); set.cow.away = false; cow.m.visible = true; });
     },
     /** comes up early to have a look */
-    moon: () => { const c = cuts.get(MOON, 6.4, 1, 320); jobs.run(12, (_, t) => { const up = smooth(clamp(t / 2.5)) * (1 - smooth(clamp((t - 9.5) / 2.5))); c.at(-4.6, -1.6 + up * 6.8, -13.5, Math.sin(t * 0.9) * 0.12); }, () => c.free()); play('chime', { rate: 0.5, vol: 0.5 }); },
+    moon: () => { const c = cuts.get(MOON, 6.4, 1, 320); jobs.run(12, (_, t) => { const up = smooth(clamp(t / 2.5)) * (1 - smooth(clamp((t - 9.5) / 2.5))); c.at(-6.4, -1.8 + up * 7, -13.5, Math.sin(t * 0.9) * 0.12); }, () => c.free()); play('chime', { rate: 0.5, vol: 0.5 }); },
     /** somebody up there wants to know if it is real */
     hand: () => { const c = cuts.get(HAND, 7, 1, 384), x = TENT.x + 3.3, y = roofY(x); let n = 0; say('lob.odd'); jobs.run(6.4, (_, t) => { const down = smooth(clamp(t / 1.4)) * (1 - smooth(clamp((t - 5) / 1.2))), poke = t > 1.8 && t < 4.6 ? Math.max(0, Math.sin((t - 1.8) * 4.4)) : 0; c.at(x, y + 0.9 + (1 - down) * 9 - poke * 1.15, TENT.z + 1, 0.05); if (t > 1.8 + 0.36 + n * 1.43 && n < 2) { n++; set.bump(-0.4); g.play('squeak', { vol: 0.3, rate: 0.6 }); set.stir(); } }, () => c.free()); },
     /** the lawn is deeper than it looks */
@@ -102,7 +102,6 @@ export function life(g: Game, toy: Toy, set: Green, jobs: Jobs, say: (key: strin
   };
   const a = new Bag(Object.keys(calm), rng), b = new Bag(Object.keys(odd), rng); let next = 9, n = 0;
   const art: Doodle[] = [VICAR, LOUD, SCROLL, PIGLOON, DUCK, SNAIL, GRAN]; art.forEach((d, i) => jobs.later(2 + i * 0.6, () => cuts.warm(d)));
-  const self = { names: [...Object.keys(calm), ...Object.keys(odd)], force: undefined as string | undefined,
-    tick(_dt: number, t: number) { if (t < next) return; next = t + rng.range(10, 14.5); n++; const strange = t > 240 && n % 2 === 0, k = self.force ?? (strange ? b.next() : a.next()); if (self.force === 'all') { next = t + 4.6; const q = self.names[n - 1]; (calm[q!] ?? odd[q!])?.(); return; } /* TEMP */ (calm[k] ?? odd[k])?.(); } };
-  return self;
+  return {
+    tick(_dt: number, t: number) { if (t < next) return; next = t + rng.range(10, 14.5); n++; const strange = t > 240 && n % 2 === 0, k = strange ? b.next() : a.next(); (calm[k] ?? odd[k])?.(); } };
 }

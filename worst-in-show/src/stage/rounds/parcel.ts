@@ -63,7 +63,7 @@ const parcel: Round = {
     { id: 'singing', name: 'The Singing Parcel', note: 'High notes are bad. Sometimes it lies' },
   ],
   lines: {
-    'parcel.title': [{ w: 'R', t: 'I packed these parcels myself. Badly.' }, { w: 'D', t: 'Ooh, presents! Why are they ticking?' }, { w: 'R', t: 'The insurance people have asked us not to.' }, { w: 'D', t: 'It is the thought that counts. And the fuse.' }],
+    'parcel.title': [{ w: 'R', t: 'The label says fragile. So do the contestants.' }, { w: 'D', t: 'Ooh, presents! Why are they ticking?' }, { w: 'R', t: 'The insurance people have asked us not to.' }, { w: 'D', t: 'It is the thought that counts. And the fuse.' }],
     'parcel.bang': [{ w: 'R', t: '{p} has left through the roof.' }, { w: 'R', t: 'Signed for by {p}.' }, { w: 'R', t: 'No returns, {p}.' }, { w: 'D', t: 'I can see their shoes. Just their shoes.' }, { w: 'D', t: 'They will be back in a second. Ish.' }],
     'parcel.thanks': [{ w: 'R', t: '{p} is airborne. Kind regards, {q}.' }, { w: 'R', t: '{p} exploded. Do write and thank {q}.' }, { w: 'R', t: '{p} will remember this, {q}.' }],
     'parcel.greedy': [{ w: 'R', t: 'Greed is a terrible thing, {p}.' }, { w: 'D', t: 'They just would not let go!' }, { w: 'R', t: 'One more second, thought {p}.' }],

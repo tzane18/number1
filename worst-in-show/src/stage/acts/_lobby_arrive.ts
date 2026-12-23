@@ -20,7 +20,7 @@ type Act = (dt: number, t: number) => boolean;
 const STRAW = ['#f7e09a', '#d9ae4d', '#fff0b8', '#c99a3c'], MUD = ['#8b5a34', '#a9744a', '#6d4427'], WATER = ['#8fd8ee', '#1fa7c9', '#ffffff'];
 
 /** A drawer full of ways to arrive. Every one of them ends with a landing at home within two seconds. */
-export function arrivals(g: Game, toy: Toy, set: Green, jobs: Jobs): { next(b: Body): void; costume(b: Body): void; names: string[]; only?: string } {
+export function arrivals(g: Game, toy: Toy, set: Green, jobs: Jobs): { next(b: Body): void; costume(b: Body): void; } {
   const w = g.world, rng = g.rng, cuts = set.cuts, bits = w.bits;
   const play: Game['play'] = (n, o = {}) => g.play(n, { ...o, vol: (o.vol ?? 1) * 0.6 });
   /** whatever is left over shrinks away in a puff */
@@ -79,11 +79,10 @@ export function arrivals(g: Game, toy: Toy, set: Green, jobs: Jobs): { next(b: B
       jobs.run(2.7, (_, t) => { const back = t > T + 0.35, x = t < T ? lerp(x0 + 2.6, b.hx + 1.9, t / T) : back ? b.hx + 1.9 + (t - T - 0.35) * 11 : b.hx + 1.9; c.dir = back ? 1 : -1; c.at(x, b.hy + Math.abs(Math.sin(t * 17)) * 0.25 * (t < T || back ? 1 : 0), b.hz + 0.2, t < T ? 0.16 + Math.sin(t * 17) * 0.1 : back ? -0.12 : 0.1); if (t > honk && honk < 2) { honk += 0.55; play('horn', { vol: 0.2, rate: 1.9 }); bits.burst('feather', x, b.hy + 1, b.hz + 0.3, 2, { colours: ['#ffffff', '#fffaf0'], speed: 2 }); } }, () => c.free());
       return (_, t) => { u.x = lerp(x0, b.hx, Math.min(1, t / T)); u.y = b.hy; u.z = b.hz; u.vx = -9; u.face = -1; u.mood = 'run'; u.spin = 0.1; if (t < T) return false; u.face = 1; up(b, 1, 0.8); return true; }; },
   };
-  const names = Object.keys(drawer), bag = new Bag(names, rng);
+  const bag = new Bag(Object.keys(drawer), rng);
   for (const d of [GOOSE, SHEEP, STORK, TOILET, CANNON, BALLOONS, MOLE] as Doodle[]) jobs.later(0.15 + rng.next() * 1.2, () => cuts.warm(d));
-  const self = { names, only: undefined as string | undefined,
-    next(b: Body) { let act: Act | null = null; b.act = (dt, t) => { if (!act) { act = drawer[self.only ?? bag.next()]!(b); toy.shout(b, b.p.name, 2.3, 1.75); } return act(dt, t); }; },
+  return {
+    next(b: Body) { let act: Act | null = null; b.act = (dt, t) => { if (!act) { act = drawer[bag.next()]!(b); toy.shout(b, b.p.name, 2.3, 1.75); } return act(dt, t); }; },
     /** somebody drew themselves again: a quick change behind a cloud */
     costume(b: Body) { const u = b.u; b.stun = 0; bits.burst('puff', u.x, u.y + 1, u.z + 0.4, 22, { speed: 4, size: 0.5 }); bits.burst('star', u.x, u.y + 1, u.z + 0.5, 10, { colours: [b.p.c, '#ffffff', '#ffc61a'] }); play('curtain', { vol: 0.5 }); play('ding', { delay: 0.2 }); toy.shout(b, b.p.name, 1.8, 1.5); u.punch(0.5); if (b.st === 'floor' && !b.rider) { b.st = 'air'; b.lob = 0; b.flaps = 0; u.vy = 9; u.vx = 0; b.sp = 0; } } };
-  return self;
 }

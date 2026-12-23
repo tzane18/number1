@@ -110,13 +110,14 @@ export class Show {
     const base = this.opt.host || location.host, plain = /^(localhost|127\.|\d+\.\d+\.\d+\.\d+|.*:\d+$)/.test(base), url = ((location.protocol === 'https:' && !plain ? 'https://' : 'http://') + base + '/' + code).toUpperCase();
     this.hud.join(code, base, url); this.joinInfo = { code, base, url };
     if (!this.players.length && save && !this.opt.auto) { try { this.restore(JSON.parse(save) as Save); } catch { /* old format */ } }
-    for (const p of this.players) if (!p.bot) { const on = here.some(x => x.slot === p.slot); p.on = on; if (on) this.greet(p); }
+    for (const p of this.players) if (!p.bot) { const on = here.some(x => x.slot === p.slot); if (p.on && !on) this.onLeave(p.slot); p.on = on; if (on) this.greet(p); }
     this.drawLobby(); this.electHost();
   }
   joinInfo = { code: '', base: '', url: '' };
 
   private back(p: Player) { this.wake(p); p.on = true; p.asleep = false; p.missed = 0; }
   /** when the host's phone went off, in real time: the evening may be on hold */ private hostGone = 0;
+  /** seconds until somebody else gets the job. Longer during a pause: people put their phone away when they make tea */ patience = { show: 25, pause: 90 };
   private onLeave(slot: number) { const p = this.bySlot(slot); if (!p) return; if (slot === this.hostSlot) this.hostGone = performance.now(); p.on = false; p.offAt = this.clock.now; p.held = false; }
 
   private onMsg(slot: number, m: FromPhone) {
@@ -152,7 +153,7 @@ export class Show {
   /** The TV lost time (it was asleep, or very busy): tell the phones, or they would run ahead of it. */
   slipped(ms: number) { this.net.send('*', { t: 'slip', ms: Math.round(ms) }); }
   /** Everything a phone needs after it connects. The phone ignores a pad it already has. */
-  private greet(p: Player) { this.sendMe(p); this.net.send(p.slot, { t: 'hold', on: this.clock.paused, b: this.clock.ms }); if (p.pad) this.net.send(p.slot, { t: 'pad', id: p.padId, pad: p.pad }); this.sendHost(p); }
+  private greet(p: Player) { this.sendMe(p); this.net.send(p.slot, { t: 'hold', on: this.clock.paused, b: this.clock.ms }); this.sendHost(p); if (p.pad) this.net.send(p.slot, { t: 'pad', id: p.padId, pad: p.pad }); }
   private sendMe(p: Player) { if (p.bot) return; const order = [...new Set([...this.rivals, p])].sort((a, b) => b.score - a.score); this.net.send(p.slot, { t: 'me', me: { name: p.name, c: p.c, cn: p.cn, d: p.look ?? p.d, raw: p.look && p.look !== p.d ? p.d : undefined, score: p.score, rank: order.findIndex(q => q.score === p.score) + 1, of: order.length, host: p.slot === this.hostSlot } }); }
   private unique(name: string, me?: Player) { let n = name, k = 2; while (this.players.some(q => q !== me && q.name.toLowerCase() === n.toLowerCase())) n = name.slice(0, 13) + ' ' + k++; return n; }
   private dressUp(p: Player, name: string) { p.name = this.unique(name, p); let i = 0; const taken = new Set(this.players.map(q => q.c)); while (i < COLOURS.length - 1 && taken.has(COLOURS[i]![1])) i++; const [cn, c] = colourOf(i < COLOURS.length - 1 || !taken.has(COLOURS[i]![1]) ? i : this.players.length); p.c = c; p.cn = cn; }
@@ -168,7 +169,7 @@ export class Show {
   dropBots() { for (const p of this.players.filter(q => q.bot && q.extra !== 'walk')) { this.players.splice(this.players.indexOf(p), 1); this.onGone?.(p); } this.drawLobby(); }
 
   private electHost() {
-    const h0 = this.host; if (h0 && (h0.on || performance.now() - this.hostGone < 25000)) return;
+    const h0 = this.host; if (h0 && (h0.on || performance.now() - this.hostGone < 1000 * (this.clock.paused ? this.patience.pause : this.patience.show))) return;
     const n = this.humans.filter(p => p.on).sort((a, b) => a.slot - b.slot)[0]; if (!n || n === h0) return;
     this.hostSlot = n.slot; if (h0) { this.sendMe(h0); this.sendHost(h0); } this.crowned(n);
   }
@@ -205,7 +206,7 @@ export class Show {
   pause(on: boolean) {
     if (on === this.clock.paused) return;
     this.clock.paused = on; this.sound.pause(on); this.net.send('*', { t: 'hold', on, b: this.clock.ms });
-    this.veil?.remove(); this.veil = null; if (on) { this.veil = h('div.pause', null, h('b.show', null, 'Paused'), 'Put the kettle on.'); this.hud.root.append(this.veil); }
+    this.veil?.remove(); this.veil = null; if (on) { this.veil = h('div.pause', null, h('b.show', null, 'Paused'), 'Put the kettle on. The host or the space bar carries on.'); this.hud.root.append(this.veil); }
     this.hostNews();
   }
 
@@ -213,8 +214,9 @@ export class Show {
   /** everything that has to survive a restart of the laptop. Thirty phones may say hello at once, and one letter is enough for that */
   private keep() { this.keeping ||= window.setTimeout(() => { this.keeping = 0; this.write(); }, 250); }
   private keeping = 0;
+  /** the points of the event at `at` have been handed out, so a restart must not play it again */ private paid = false;
   /** a show that waits while one event is played on its own */ private aside: { at: number; prog: Round[] } | null = null;
-  private write() { const s: Save = { v: 3, shows: this.shows, champ: this.champ, visits: this.visits, seen: this.seen, slot: this.slot, records: this.records, fave: this.fave, banned: this.banned, host: this.hostSlot, at: this.aside ? this.aside.at : this.at, prog: (this.aside ? this.aside.prog : this.prog).map(r => r.id), players: this.players.map(p => ({ pid: p.pid, slot: p.slot, name: p.name, c: p.c, cn: p.cn, d: p.d, bot: !!p.bot && p.extra !== 'walk', fill: p.extra === 'fill' || undefined, score: p.score, wear: p.wear, prizes: p.prizes, medals: p.medals, marks: p.marks })) }; this.net.save(JSON.stringify(s)); }
+  private write() { const s: Save = { v: 3, shows: this.shows, champ: this.champ, visits: this.visits, seen: this.seen, slot: this.slot, records: this.records, fave: this.fave, banned: this.banned, host: this.hostSlot, at: this.aside ? this.aside.at : this.at + (this.paid ? 1 : 0), prog: (this.aside ? this.aside.prog : this.prog).map(r => r.id), players: this.players.map(p => ({ pid: p.pid, slot: p.slot, name: p.name, c: p.c, cn: p.cn, d: p.d, bot: !!p.bot && p.extra !== 'walk', fill: p.extra === 'fill' || undefined, score: p.score, wear: p.wear, prizes: p.prizes, medals: p.medals, marks: p.marks })) }; this.net.save(JSON.stringify(s)); }
   private restore(s: Save) {
     if (s.v !== 3) return;
     this.shows = s.shows; this.champ = s.champ ?? -1; this.visits = s.visits; this.seen = s.seen; this.slot = s.slot; this.records = s.records; this.fave = s.fave ?? ''; this.banned = s.banned ?? []; this.hostSlot = s.host ?? -1; this.hostGone = performance.now(); this.at = s.at; this.prog = s.prog.map(id => ROUNDS.find(r => r.id === id)).filter((r): r is Round => !!r); if (this.prog.length !== s.prog.length) { this.at = 0; this.prog = []; }
@@ -229,7 +231,8 @@ export class Show {
   /** Run one part of the evening. A skip or a crash ends the part, never the evening. */
   private async part(name: string, fn: () => Promise<void>): Promise<boolean> {
     this.now = name;
-    try { await fn(); return true; } catch (e) { if (!(e instanceof Skip)) { this.errors.push(name + ': ' + String((e as Error)?.stack ?? e)); console.error(name, e); this.clock.abort(); this.hud.toast('Technical difficulties. Carry on!', '#ff7f1f'); } this.talk.hush(); return false; }
+    // nothing that was going on in the background outlives its scene, except the party after the podium
+    try { await fn(); if (name !== 'ceremony') this.clock.abort(true); return true; } catch (e) { if (!(e instanceof Skip)) { this.errors.push(name + ': ' + String((e as Error)?.stack ?? e)); console.error(name, e); this.clock.abort(); this.hud.toast('Technical difficulties. Carry on!', '#ff7f1f'); } this.talk.hush(); return false; }
   }
 
   async run() {
@@ -291,17 +294,20 @@ export class Show {
   private venue(n = this.shows) { const i = Math.min(n, VENUES.length - 1); return { i, name: VENUES[i]![0] + (n > i ? ` ${n - i + 1}` : ''), from: VENUES[i]![1] }; }
 
   private async performance() {
-    const one = this.single, resume = !one && this.at > 0 && this.prog.length >= this.at, kept = this.aside = one ? { at: this.at, prog: this.prog } : null;
+    this.clock.abort(true);
+    const one = this.single, resume = !one && this.at > 0 && this.prog.length >= this.at, kept = this.aside = one ? { at: this.at, prog: this.prog } : null; this.paid = false;
+    // a show that waits to be carried on keeps its points
+    const purse = one && this.at > 0 ? this.players.map(p => ({ p, score: p.score, prizes: p.prizes, wear: { ...p.wear } })) : [];
     if (!resume) {
       this.at = 0; this.prog = one ? [one] : this.pickProgramme(this.length || this.opt.events); this.objected = false;
       const champ = this.bySlot(this.champ); for (const p of this.players) { p.score = 0; p.gain = 0; p.prizes = []; p.spot = 0; p.wear = { plasters: Math.max(0, p.wear.plasters - 1), crown: p === champ }; redress(p); }
     }
     this.phase = 'show'; this.lastOn = null; this.hud.showJoin(true); this.fillStage(); this.hostNews(true);
     for (const p of this.players) p.late = false;
-    if (one) { await this.event(one, 'By special request', false); this.at = kept!.at; this.prog = kept!.prog; this.aside = null; this.keep(); return; }
+    if (one) { await this.event(one, 'By special request', false); this.at = kept!.at; this.prog = kept!.prog; this.aside = null; for (const u of purse) { u.p.score = u.score; u.p.prizes = u.prizes; u.p.wear = u.wear; redress(u.p); } this.keep(); return; }
     if (!resume && !this.quick) await this.part('opening', () => this.opening());
     const half = Math.ceil(this.prog.length / 2) - 1;
-    for (; this.at < this.prog.length && !this.quitting; this.at++) {
+    for (; this.at < this.prog.length && !this.quitting; this.at++, this.paid = false) {
       const r = this.prog[this.at]!; this.keep();
       await this.event(r, `Event ${this.at + 1} of ${this.prog.length + 1}`, r === FINALE);
       if (this.opt.only.length === 0 && this.at === half && !this.quitting) await this.part('makeover', () => this.makeover());
@@ -358,7 +364,7 @@ export class Show {
     this.visits[r.id] = (this.visits[r.id] ?? 0) + 1; this.seen[r.id] = ++this.slot;
     const { f, staff } = this.honest(raw), news = this.measure(r, f);
     const undo = this.players.map(p => ({ p, gain: p.gain, prizes: p.prizes.length, wear: { ...p.wear } }));
-    this.points(f, final); if (this.quitting) return;
+    this.points(f, final); this.paid = !this.single && !final; if (this.quitting) return;
     let sulk: Player | null = null; const moan = !final && !this.quick && !this.single && !this.objected && this.at >= 1 && f.order.length > 1;
     await this.part(r.id + ' verdict', async () => { sulk = await this.verdict(f, moan ? this.sulkers(f) : [], staff, news); });
     if (sulk) {

@@ -99,7 +99,7 @@ export function buildGreen(g: Game): Green {
 
   // the records, painted on a board
   const bc = document.createElement('canvas'); bc.width = 760; bc.height = 640; const bt = new THREE.CanvasTexture(bc); bt.colorSpace = THREE.SRGBColorSpace; bt.anisotropy = 4;
-  const board = new THREE.Group(), face = new THREE.Mesh(new THREE.BoxGeometry(3.9, 3.28, 0.16), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.95 })); face.castShadow = true; face.position.y = 7.6; board.add(face);
+  const board = new THREE.Group(), face = new THREE.Mesh(new THREE.BoxGeometry(3.9, 3.28, 0.16), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.95 })); face.position.y = 7.6; board.add(face);
   for (const s of [-1.5, 1.5]) { const p = slab(0.2, 8.2, 0.2, TINT.cardDark, { raw: true }); p.position.set(s, 0.6, -0.2); board.add(p); } w.add(board, 8.75, 0, -2.9); let tilt = 0, tiltV = 0;
   const score = (ball: string, tower: string, who: string) => {
     const x = bc.getContext('2d')!; x.fillStyle = '#2f5d46'; x.fillRect(0, 0, 760, 640); x.strokeStyle = '#d9b27c'; x.lineWidth = 26; x.strokeRect(13, 13, 734, 614);

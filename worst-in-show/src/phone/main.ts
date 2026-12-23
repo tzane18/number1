@@ -41,7 +41,7 @@ const now = () => frozen ?? performance.now() + offset;
 function hold(on: boolean, b: number) {
   document.querySelector('.paused')?.remove();
   if (on) { frozen = b; app.append(h('div.flash.paused', { style: 'background:rgba(20,16,26,.86);color:#fff;animation:none' }, h('b', null, 'Paused'), h('span', null, 'Back in a moment'), ...(me?.host ? [press(h('button.btn.go', { style: 'pointer-events:auto;margin-top:18px' }, 'Carry on'), () => tell({ t: 'host', do: 'resume' }))] : []))); return; }
-  if (frozen !== null) { frozen = null; samples = []; offset = b - performance.now(); syncClock(); }
+  if (frozen !== null || Math.abs(now() - b) > 3000) { frozen = null; samples = []; offset = b - performance.now(); syncClock(); }
 }
 function sample() { tell({ t: 'clk', a: performance.now() }); }
 function clocked(a: number, b: number) {
@@ -85,23 +85,27 @@ function show(el: HTMLElement, mode: 'plain' | 'mine' | 'dark') {
 
 const ctx: PadCtx = {
   get me() { return me!; }, now,
-  send(i: Input) { const m: FromPhone = { t: 'in', id: padId, i }; if (!tell(m)) queue.push(m); },
-  boop() { const n = performance.now(); if (n - hopped < 620) return; hopped = n; tell({ t: 'boop' }); }, play, buzz,
+  send(i: Input) {
+    // kept until the next pad: when the TV asks the same thing again, it has missed the answer
+    if (i.d || i.done || i.m || i.i !== undefined) answer = i; else if (i.w === 'again') answer = answer?.d ? { d: answer.d } : null;
+    const m: FromPhone = { t: 'in', id: padId, i }; if (!tell(m)) queue.push(m);
+  },
+  boop() { const n = performance.now(); hops = Math.min(4, hops + (n - hopped) / 900); hopped = n; if (hops < 1) return; hops--; tell({ t: 'boop' }); }, play, buzz,
 };
-/** the contestant on the TV is in the air for this long anyway */
-let hopped = 0;
+/** a hop and three flaps in quick succession, then about one a second: thirty bored thumbs must not flood the TV */
+let hops = 4, hopped = 0;
 let queue: FromPhone[] = [];
 
 /** a pad that arrived before we knew who we are */
 let early: [number, Pad] | null = null;
 /** what the pad on screen has been told so far */
-let shown: Record<string, unknown> = {};
+let shown: Record<string, unknown> = {}, answer: Input | null = null;
 function mount(id: number, pad: Pad) {
   if (id === padId) {
     // the TV repeats the current pad after a reconnect. Whatever changed while we were away, such as a button that was unlocked, is news
     const news: Record<string, unknown> = {}; for (const [k, v] of Object.entries(pad)) if (JSON.stringify(v) !== JSON.stringify(shown[k])) news[k] = v;
     if (Object.keys(news).length) { Object.assign(shown, news); widget?.update?.(news); }
-    return;
+    if (answer) tell({ t: 'in', id, i: answer }); return;
   }
   if (!me) { early = [id, pad]; return; }
   idle = pad.k === 'wait';
@@ -110,13 +114,16 @@ function mount(id: number, pad: Pad) {
     const s = selfie; selfie = null; s.close?.(); // the show is starting: take whatever is on the paper
   }
   widget?.close?.();
-  padId = id; shown = { ...pad };
+  padId = id; shown = { ...pad }; answer = null;
   const make = pad.k === 'custom' ? CUSTOM[pad.kind] : PADS[pad.k];
   if (!make) { widget = null; return; }
   widget = make(pad as never, ctx);
   show(widget.el, pad.k === 'wait' && pad.up ? 'dark' : 'mine');
   if (pad.k !== 'wait') { play('chime'); buzz(35); }
+  faceless();
 }
+/** Somebody without a portrait, and nothing going on: the page was thrown away while they were drawing it. */
+function faceless() { if (free && idle && me && !me.d && !doodle && !selfie) askDoodle(); }
 
 function fx(f: Fx) {
   if (f.v) buzz(f.v);
@@ -128,11 +135,11 @@ function fx(f: Fx) {
 
 // ---------------------------------------------------------------- host controls
 let hostCan: string[] = [], hostNote = '', hostList: [string, string][] = [], heirs: [number, string][] = [], free = false;
-const HOST: Record<string, [string, string]> = { start: ['Start the show!', 'go'], short: ['Short, 8 min', 'pale'], long: ['Long, 15 min', 'pale'], one: ['Play just one event…', 'pale'], lobby: ['Back to the green', 'pale'], again: ['Again!', 'go'], pause: ['Pause', 'pale'], resume: ['Carry on', 'go'], skip: ['Skip this event', 'pale'], ban: ['Never play this one again', 'pale'], bots: ['Add a house player', 'pale'], nobots: ['Remove house players', 'pale'], pass: ['Let somebody else be the host…', 'pale'], end: ['End the show here', 'warn'] };
+const HOST: Record<string, [string, string]> = { start: ['Start the show!', 'go'], short: ['Short, 8 min', 'pale'], long: ['Long, 15 min', 'pale'], one: ['Play just one event…', 'pale'], lobby: ['Back to the green', 'pale'], again: ['Again!', 'go'], pause: ['Pause', 'pale'], resume: ['Carry on', 'go'], skip: ['Skip this event', 'pale'], ban: ['Never play this one again', 'pale'], bots: ['Add a house player', 'pale'], nobots: ['Remove house players', 'pale'], pass: ['Change the host…', 'pale'], end: ['End the show here', 'warn'] };
 function openHost() {
   const close = () => veil.remove();
   const one = (k: string) => { const [t, c] = HOST[k] ?? [k, 'pale']; return press(h('button.btn.' + c, null, t), () => { if (k === 'one' || k === 'pass') { close(); openList(k === 'one' ? 'Which one?' : 'Who is in charge?', k === 'one' ? hostList.map(([id, n]) => ['one:' + id, n]) : heirs.map(([s, n]) => ['to:' + s, n])); return; } tell({ t: 'host', do: k }); if (k !== 'bots') close(); }); };
-  const veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.mid', null, 'You are the host'), hostNote ? h('div.small', null, hostNote) : null,
+  const veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.who', null, h('div.mid', null, 'You are the host'), hostNote ? h('div.small', null, hostNote) : null),
     ...hostCan.filter(k => k !== 'long').map(k => k === 'short' ? h('div.row', null, one(k), one('long')) : one(k)),
     h('div.row', null, press(h('button.btn.pale', null, 'Quieter'), () => tell({ t: 'host', do: 'vol-' })), press(h('button.btn.pale', null, 'Louder'), () => tell({ t: 'host', do: 'vol+' }))),
     press(h('button.btn', null, 'Close'), close)));
@@ -156,7 +163,7 @@ const logo = (sm = false) => h('h1.logo' + (sm ? '.sm' : ''), { html: 'Worst<i>I
 
 function askCode(err = '') {
   const box = h<HTMLInputElement>('input.field.code', { type: 'text', maxLength: 4, value: code, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, placeholder: 'ABCD', inputMode: 'text', enterKeyHint: 'go', 'aria-label': 'room code' });
-  const go = () => { code = cleanCode(box.value); if (code.length === 4) { box.blur(); connect(); } else play('no'); };
+  const go = () => { code = cleanCode(box.value); if (code.length === 4) { box.blur(); joined = false; fresh = true; connect(); } else play('no'); };
   box.addEventListener('input', () => { box.value = cleanCode(box.value); if (box.value.length === 4) go(); });
   box.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   // somebody who opens the short address on a laptop is most likely the one who is setting up the television
@@ -226,8 +233,9 @@ function connect() {
     text(raw) {
       if (raw === 'H0' || raw === 'H1') {
         tvHere = raw === 'H1'; document.querySelector('.lost')?.remove(); if (!tvHere) { if (me) app.append(h('div.card.lost', null, 'The TV has nodded off. Somebody poke the laptop!')); return; }
-        // it may be a new page with a new clock that has never heard of whoever arrived while it was away. Nobody who is typing gets disturbed
-        samples = []; syncClock(); if (joined || !document.querySelector('.field')) hello(); return;
+        // it may be a new page with a new clock that has never heard of whoever arrived while it was away. Nobody who is typing gets disturbed,
+        // and whoever the TV has drawn already needs no introduction
+        samples = []; syncClock(); if (joined ? fresh : !document.querySelector('.field')) hello(); return;
       }
       if (raw[0] === 'W') { const w = JSON.parse(raw.slice(1)) as { slot: number; stage: boolean }; slot = w.slot; if (location.pathname.slice(1).toUpperCase() !== code) history.replaceState(null, '', '/' + code + tail); return; }
       let m: ToPhone; try { m = JSON.parse(raw) as ToPhone; } catch { return; }
@@ -236,7 +244,7 @@ function connect() {
       else if (m.t === 'pad') mount(m.id, m.pad);
       else if (m.t === 'up') { if (m.id === padId) { Object.assign(shown, m.up); widget?.update?.(m.up); } }
       else if (m.t === 'fx') fx(m.fx);
-      else if (m.t === 'host') { hostCan = m.can; hostNote = m.note ?? ''; hostList = m.list ?? []; heirs = m.heirs ?? []; if (free !== !!m.free) { free = !!m.free; chrome(); } if (me && !me.d && !doodle && !selfie && idle) askDoodle(); }
+      else if (m.t === 'host') { hostCan = m.can; hostNote = m.note ?? ''; hostList = m.list ?? []; heirs = m.heirs ?? []; if (free !== !!m.free) { free = !!m.free; chrome(); } faceless(); }
       else if (m.t === 'ask') { if (!joined) { if (m.who.length) askWho(m.who); else askName(); } }
       else if (m.t === 'hold') hold(m.on, m.b);
       else if (m.t === 'slip') { offset -= m.ms; for (const s of samples) s.off -= m.ms; }

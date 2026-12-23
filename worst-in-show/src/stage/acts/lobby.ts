@@ -52,12 +52,11 @@ export function lobby(g: Game): Lobby {
 
   records();
   let chat = 16, serve = 7, cow = 0; const jumped = new Set<Body>();
-  const Q = new URLSearchParams(location.search), eager = Number(Q.get('thumbs') ?? 0); village.force = Q.get('life') ?? undefined; come.only = Q.get('come') ?? undefined; t = Number(Q.get('late') ?? 0); if (Q.has('go')) jobs.later(Number(Q.get('go')), () => void self.ready!()); // TEMP
   for (const p of g.all) drawn(p);
   w.every(dt => {
     if (dt <= 0) return; t += dt; jobs.tick(dt); set.tick(dt, t); toy.tick(dt);
     if (leaving) return;
-    village.tick(dt, t); robots(); for (const b of toy.bodies.slice(0, eager)) if (Math.random() < dt * 3) toy.tap(b.p); // TEMP
+    village.tick(dt, t); robots();
     if (t > chat) { chat = t + 6; if (toy.bodies.length && say(toy.bodies.length > 11 && rng.chance(0.25) ? 'lobby.full' : rng.chance(0.4) ? 'lobby.idle' : 'lob.idle')) chat = t + rng.range(27, 40); }
     // the ball turns up once somebody is here, and comes back when it has been left alone
     const s = toy.ball; if (!s.on && t > serve && toy.bodies.some(b => b.st !== 'act')) { toy.serve(span(s.z)[1] - 1.5, 8.5, -2.6, 1); g.play('whoosh', { vol: 0.3 }); } else if (s.on && s.rest > 7) { s.rest = 0; s.vy = 9.5; s.vx = clamp((toy.bodies.length ? rng.pick(toy.bodies).u.x : 2) - s.x, -4, 4) * 0.7; g.play('boing', { vol: 0.25, rate: 0.6 }); w.bits.burst('puff', s.x, 0.2, s.z, 6); }
@@ -67,7 +66,7 @@ export function lobby(g: Game): Lobby {
     const T = toy.tower.top, high = T ? T.u.y + T.u.tall + 1.6 : 0; zoom = damp(zoom, clamp(1 + (high - 9.6) / 13, 1, 1.55), 1.6, dt); w.chase(shot(zoom), 6);
   });
 
-  const self: Lobby = { drawn, gone, renamed: names, tap: p => { if (!leaving) toy.tap(p); },
+  return { drawn, gone, renamed: names, tap: p => { if (!leaving) toy.tap(p); },
     ready() {
       leaving = true; const l = [...toy.bodies].sort((a, b) => b.hz - a.hz || Math.abs(a.u.x - TENT.x) - Math.abs(b.u.x - TENT.x)), n = Math.max(1, l.length), door = { x: TENT.x, y: TENT.y + 0.1, z: TENT.z + 0.75 }; g.play('cheer', { vol: 0.6 }); g.play('whistle', { vol: 0.35 });
       w.look({ x: TENT.x - 0.6, y: 6.2, z: 17.5, lx: TENT.x, ly: 4.1, lz: -4, fov: 31 }, 2);
@@ -80,5 +79,4 @@ export function lobby(g: Game): Lobby {
       jobs.later(2.05, () => { set.bump(0.3); w.bits.confetti(); g.play('pop', { vol: 0.6, rate: 0.6 }); });
       return g.wait(2.4);
     } };
-  return self;
 }

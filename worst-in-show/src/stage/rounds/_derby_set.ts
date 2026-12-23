@@ -8,8 +8,22 @@ import { bunting, cutShape, disc, FONT, hill, letter, paint, poster, sign, slab,
 import type { Puppet } from '../world/puppet';
 import { crowd } from '../world/sets';
 
-/** Where everything is along the high street, in world units from the start line. */
-export const COURSE = { mud: [22, 40], shop: [55, 77], cake: 74, crate: 89, pond: [97, 115], end: 142 } as const;
+type Span = [number, number];
+/** Things that may stand in the road. Two of the three turn up on any one visit. */
+export type Gag = 'bed' | 'wash' | 'cheese';
+/** Where everything is along the high street, in world units from the start line. A new street every time. */
+export interface Course { mud: Span; shop: Span; pond: Span; cake: number; crate: number; end: number; /** where each gag waits. The ones that stayed at home are missing */ gags: Partial<Record<Gag, number>> }
+export function makeCourse(r: Rng, first?: 'pond'): Course {
+  const wide = { mud: 18, shop: 22, pond: 18 }, all = r.shuffle(['mud', 'shop', 'pond'] as const), order = first ? [first, ...all.filter(k => k !== first)] : all, end = 134;
+  const s = r.range(16, 21), last = r.range(25, 28), room = end - 58 - s - last, k = r.range(0.42, 0.58), gaps = [s, room * k, room * (1 - k)], c = { end, gags: {} } as unknown as Course, free: number[] = [11.5];
+  let x = 0; order.forEach((z, i) => { x += gaps[i]!; c[z] = [x, x + wide[z]]; x += wide[z]; const g = gaps[i + 1]; if (g) free.push(x + g / 2); }); free.push(x + 7.5);
+  c.cake = c.shop[1] - r.range(-1.5, 9);
+  const spots = Array.from({ length: 34 }, (_, i) => 59 + i).filter(q => Math.abs(q - c.cake) > 13 && (q < c.pond[0] - 2.4 || q > c.pond[1] + 2.4) && Math.abs(q - c.shop[0]) > 3 && Math.abs(q - c.shop[1]) > 3);
+  c.crate = spots.length ? r.pick(spots) : c.cake > 74 ? 58 : 92;
+  const slots = r.shuffle(free.filter(q => Math.abs(q - c.crate) > 3.5 && Math.abs(q - c.cake) > 6)), gags = r.shuffle(['bed', 'wash', 'cheese'] as const);
+  gags.slice(0, 2).forEach((q, i) => { if (slots[i] !== undefined) c.gags[q] = slots[i]; });
+  return c;
+}
 export const LANE = 4.2;
 
 // ------------------------------------------------------------ creatures nobody owns
@@ -29,11 +43,17 @@ const BIRD = new Pen(8, 56).scrub(3, 90, 380, 440, 620, 580, 4).oval(0, 26, 500,
 const REED = new Pen(8, 57).line(4, 34, 420, 960, 400, 420).line(4, 34, 520, 960, 540, 300).line(4, 30, 610, 960, 660, 480).line(9, 60, 400, 420, 396, 270).line(9, 60, 540, 300, 545, 150).done();
 const LOAF = new Pen(8, 58).scrub(9, 90, 280, 480, 720, 640, 4).oval(0, 22, 500, 560, 270, 140).line(3, 26, 390, 480, 420, 580).line(3, 26, 500, 460, 530, 570).line(3, 26, 610, 470, 640, 580).done();
 
+/** the biggest pants in the village, freshly washed */
+export const PANTS = new Pen(6, 59).scrub(11, 90, 190, 330, 810, 480, 5).scrub(11, 90, 200, 470, 440, 760, 5).scrub(11, 90, 560, 470, 800, 760, 5).dot(2, 74, 330, 440).dot(2, 74, 500, 400).dot(2, 74, 680, 450).dot(2, 74, 300, 640).dot(2, 74, 700, 640)
+  .line(0, 24, 180, 270, 820, 270, 850, 790, 560, 800, 500, 590, 440, 800, 150, 790, 180, 270).line(0, 20, 185, 350, 815, 350).done();
+const VEST = new Pen(6, 60).scrub(8, 90, 330, 360, 670, 780, 6).line(0, 24, 320, 220, 330, 400, 280, 450, 300, 820, 700, 820, 720, 450, 670, 400, 680, 220, 600, 220, 580, 350, 420, 350, 400, 220, 320, 220).done();
+const SOCK = new Pen(6, 61).scrub(1, 90, 420, 240, 560, 640, 4).scrub(1, 90, 480, 640, 720, 740, 3).line(0, 24, 380, 200, 600, 200, 610, 560, 780, 680, 760, 800, 480, 800, 390, 680, 380, 200).line(0, 20, 385, 300, 600, 300).done();
+
 const HOUSE = ['#f2b8a0', '#f6d58a', '#9fd3c7', '#c3b1e1', '#f4a8b8', '#a9c9ea', '#f1e2c4', '#e8956d'];
-const SHOPS = ['Fish and Slips', 'Knit Wits', 'Second Hand Hats', 'Soup', 'More Soup', 'Lost Property', 'Big Teapots', 'Left Shoes Only', 'Cheese, Probably', 'Quiet Trumpets', 'Used Candles', 'The Damp Otter'];
+const SHOPS = ['Fish and Slips', 'Knit Wits', 'Second Hand Hats', 'Soup', 'More Soup', 'Lost Property', 'Big Teapots', 'Left Shoes Only', 'Cheese, Probably', 'Quiet Trumpets', 'Used Candles', 'The Damp Otter', 'Ointments', 'Almost Bread', 'Hats for Cats', 'Loose Buttons', 'String'];
 
 /** One paper house with a painted front and a card roof. */
-function house(i: number, r: Rng): { o: THREE.Group; w: number } {
+function house(i: number, r: Rng, SHOPS: string[]): { o: THREE.Group; w: number } {
   const w = r.range(5, 7), hh = r.range(4.6, 7.2), col = HOUSE[(i * 3 + 1) % HOUSE.length]!, shop = i % 2 === 0 ? SHOPS[(i / 2) % SHOPS.length]! : null, g = new THREE.Group();
   g.add(poster(w, hh, (c, W, H) => {
     c.fillStyle = col; c.fillRect(0, 0, W, H);
@@ -52,16 +72,18 @@ function house(i: number, r: Rng): { o: THREE.Group; w: number } {
 export interface Set {
   goose: Puppet; snail: Puppet; bakers: Puppet[]; pigs: Puppet[]; reg: Puppet; dot: Puppet; cake: THREE.Group; crate: THREE.Group;
   /** the finish line and everything that belongs to it, so that it can be carried */ line: THREE.Group;
+  /** gags that came along today */ pants: THREE.Mesh | null; cheese: THREE.Group | null;
+  /** ribbons for the three legged */ ties: THREE.Mesh[];
   /** little birds, three per dizzy head */ birds: THREE.Mesh[][];
   /** redraw the betting board. `bets` stamps how many people backed each */ board(bets?: number[]): void;
 }
 
 /** The high street in the morning, from the start line to the winning post. */
-export function buildStreet(g: Game, favs: Player[]): Set {
-  const w = g.world, r = new Rng(21), C = COURSE, x0 = -34, x1 = C.end + 38, mid = (x0 + x1) / 2, len = x1 - x0;
+export function buildStreet(g: Game, favs: Player[], C: Course): Set {
+  const w = g.world, r = new Rng(g.rng.int(1, 1e6)), names = r.shuffle(SHOPS), x0 = -34, x1 = C.end + 38, mid = (x0 + x1) / 2, len = x1 - x0;
   // hills and sky, warm and far away
   for (let i = 0; i < 4; i++) { const x = x0 + (i + 0.5) * (len / 4); w.add(hill(80, 15, '#c9cdee', i + 2, 2), x, -1, -46 - i * 0.3); w.add(hill(70, 10, '#a9b8e2', i + 6, 3), x + 12, -1, -34 - i * 0.3); }
-  for (let i = 0; i < 9; i++) { const c = w.prop(CLOUD, r.range(3, 5), r.range(x0, x1), r.range(13, 19), -30 - i * 0.2, { still: true }); c.mesh.castShadow = false; }
+  for (let i = 0; i < 9; i++) { const c = w.prop(CLOUD, r.range(3, 5), r.range(x0, x1), r.range(10.5, 13), -30 - i * 0.2, { still: true }); c.mesh.castShadow = false; }
   // ground: a pale road between two pavements, with two holes left for the pond
   const strip = (a: number, b: number, z0: number, z1: number, hex: string, y = 0) => { const m = slab(b - a, 0.6, z1 - z0, hex, { raw: true }); m.castShadow = false; return w.add(m, (a + b) / 2, y - 0.6, (z0 + z1) / 2); };
   strip(x0, x1, -60, -6, '#c5bbd8', 0.14); strip(x0, C.pond[0], -6, 6.4, '#f7e2b4'); strip(C.pond[1], x1, -6, 6.4, '#f7e2b4'); strip(x0, x1, 6.4, 30, '#b9aed0', 0.1);
@@ -69,7 +91,7 @@ export function buildStreet(g: Game, favs: Player[]): Set {
   // cobbles, painted on
   { const geo = new THREE.CircleGeometry(0.34, 7), m = new THREE.InstancedMesh(geo, paint('#ecd09a'), 420), o = new THREE.Object3D(); for (let i = 0; i < 420; i++) { let x = r.range(-20, x1); const wet = (x > C.pond[0] - 1 && x < C.pond[1] + 1) || (x > C.shop[0] && x < C.shop[1]); if (wet) x = -8; o.position.set(x, 0.012, r.range(-5.6, 6)); o.rotation.set(-Math.PI / 2, 0, r.range(0, 6)); o.scale.set(r.range(0.6, 1.3), r.range(0.5, 0.9), 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.receiveShadow = true; m.frustumCulled = false; w.set.add(m); }
   // terraces, leaving gaps for the board, the bakery, the pond and the grandstand
-  let x = x0; for (let i = 0; x < x1; i++) { const h = house(i, r), a = x, b = x + h.w; const gap = (a < 5 && b > -14) || (b > C.shop[0] - 1 && a < C.shop[1] + 1) || (b > C.pond[0] - 2 && a < C.pond[1] + 2) || false; if (!gap) w.add(h.o, x + h.w / 2, 0.14, -9.2 - (i % 3) * 0.35 - (b > C.end - 10 && a < C.end + 13 ? 3 : 0)); x += h.w + 0.1; }
+  let x = x0; for (let i = 0; x < x1; i++) { const h = house(i, r, names), a = x, b = x + h.w; const gap = (a < 5 && b > -14) || (b > C.shop[0] - 1 && a < C.shop[1] + 1) || (b > C.pond[0] - 2 && a < C.pond[1] + 2) || false; if (!gap) w.add(h.o, x + h.w / 2, 0.14, -9.2 - (i % 3) * 0.35 - (b > C.end - 10 && a < C.end + 13 ? 3 : 0)); x += h.w + 0.1; }
   for (let i = 0; i < 12; i++) { const px = -20 + i * 15; const post = slab(0.18, 7.6, 0.18, '#3c4a63', { raw: true }); w.add(post, px, 0.14, -7); if (i) w.add(bunting([px - 15, 7.6, -7], [px, 7.6, -7], 18)); }
   for (let i = 0; i < 16; i++) { const px = r.range(-12, C.end + 14); if ((px > C.pond[0] - 2 && px < C.pond[1] + 2) || Math.abs(px - C.end) < 9) continue; w.prop(FLOWER, r.range(0.7, 1), px, 0.1, 7.4 + r.range(0, 1)); }
 
@@ -109,8 +131,15 @@ export function buildStreet(g: Game, favs: Player[]): Set {
   const cake = new THREE.Group(); [[1.15, 1, '#fff3f5'], [0.82, 0.9, '#f7a9b8'], [0.5, 0.8, '#fff3f5']].reduce((y, [q, h, col]) => { const t = disc(q as number, h as number, col as string, 28); t.material = paint(col as string); t.position.y = y + (h as number); cake.add(t); for (let i = 0; i < 10; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), paint(i % 2 ? '#e5342b' : '#ffffff')); b.position.set(Math.cos(i * 0.628) * (q as number), y + (h as number), Math.sin(i * 0.628) * (q as number)); cake.add(b); } return y + (h as number); }, 0.9);
   { const t = slab(2.7, 0.14, 1.5, '#b98d57'); t.position.y = 0.76; cake.add(t); for (const s of [-0.16, 0.16]) { const d = slab(0.2, 0.55, 0.2, s < 0 ? '#1d1a26' : '#ffffff', { raw: true }); d.position.set(s, 3.6, 0); cake.add(d); } } w.add(cake, C.cake, 0, -4);
 
+  // things in the road
+  if (C.gags.bed !== undefined) { const b = new THREE.Group(), bit = (bw: number, bh: number, bd: number, hex: string, x: number, y: number, z: number) => { const m = slab(bw, bh, bd, hex, { raw: true }); m.position.set(x, y, z); b.add(m); }; bit(4.4, 0.3, 10.6, '#8a5a3a', 0, 0, 0.4); bit(4.2, 0.4, 10.2, '#fffaf0', 0, 0.28, 0.4); for (let i = 0; i < 5; i++) bit(4.26, 0.42, 0.7, i % 2 ? '#e5342b' : '#2563d9', 0, 0.28, -1.6 + i * 1.6); bit(4.6, 2.2, 0.3, '#8a5a3a', 0, 0, -5.1); bit(1.6, 0.34, 1.1, '#f7a9b8', -1, 0.62, -4.2); bit(1.6, 0.34, 1.1, '#f7a9b8', 1, 0.62, -4.2); w.add(b, C.gags.bed, 0, 0); }
+  let pants: THREE.Mesh | null = null; if (C.gags.wash !== undefined) { const q = C.gags.wash; for (const s of [-1, 1]) w.add(slab(0.22, 4.7, 0.22, '#8a6238', { raw: true }), q + s * 5, 0, -2.6); w.add(slab(10, 0.06, 0.06, '#fffaf0', { raw: true }), q, 4.5, -2.6); const vest = w.prop(VEST, 1.9, q - 3.1, 2.66, -2.55, { res: 160 }), sock = w.prop(SOCK, 1.5, q + 3.2, 3.06, -2.55, { res: 128 }); vest.sway = sock.sway = 0.06; pants = w.prop(PANTS, 2.1, q, 2.5, -2.5, { res: 256 }).mesh; }
+  let cheese: THREE.Group | null = null; if (C.gags.cheese !== undefined) { cheese = new THREE.Group(); const wh = new THREE.Group(); wh.rotation.x = Math.PI / 2; wh.add(disc(1.7, 1, '#d8392f', 40)); const top = disc(1.5, 0.1, '#ffc83d', 40); top.position.y = 0.06; wh.add(top); for (const [a, d, q] of [[0.3, 0.9, 0.3], [1.7, 0.7, 0.2], [2.9, 1, 0.34], [4.2, 0.5, 0.24], [5.2, 1.05, 0.2]] as const) { const o = disc(q, 0.04, '#d9901c', 18); o.position.set(Math.cos(a) * d, 0.09, Math.sin(a) * d); wh.add(o); } wh.position.set(0, 0, 0.5); cheese.add(wh); w.add(cheese, C.end + 40, 1.7, 0); cheese.visible = false; }
+  const ties = g.edition === 'legs' ? Array.from({ length: Math.floor(g.players.length / 2) + 1 }, () => { const m = slab(1, 0.2, 0.2, '#e5342b', { raw: true }); m.visible = false; return w.add(m, 0, 0, 0); }) : [];
+
   // a crate that says what it says
-  const crate = new THREE.Group(); { const b = slab(3.2, 3, 2.4, '#c4935a', { raw: true }); crate.add(b); const l = poster(3, 1.9, (c, W, H) => { c.fillStyle = '#c4935a'; c.fillRect(0, 0, W, H); letter(c, 'DO NOT', W / 2, H * 0.28, W * 0.86, H * 0.46, { colour: '#a3201c' }); letter(c, 'OPEN', W / 2, H * 0.74, W * 0.86, H * 0.52, { colour: '#a3201c' }); }, { depth: 0.05 }); l.position.set(0, 0.5, 1.23); crate.add(l); } w.add(crate, C.crate, 0, -5.4);
+  const label = r.pick([['DO NOT', 'OPEN'], ['VERY CROSS', 'BIRD'], ['THIS SIDE', 'ANGRY'], ['NOT A', 'GOOSE'], ['KEEP', 'SHUT']]);
+  const crate = new THREE.Group(); { const b = slab(3.2, 3, 2.4, '#c4935a', { raw: true }); crate.add(b); const l = poster(3, 1.9, (c, W, H) => { c.fillStyle = '#c4935a'; c.fillRect(0, 0, W, H); letter(c, label[0]!, W / 2, H * 0.28, W * 0.86, H * 0.46, { colour: '#a3201c' }); letter(c, label[1]!, W / 2, H * 0.74, W * 0.86, H * 0.52, { colour: '#a3201c' }); }, { depth: 0.05 }); l.position.set(0, 0.5, 1.23); crate.add(l); } w.add(crate, C.crate, 0, -5.4); const cy = r.range(-0.14, 0.14); crate.rotation.y = cy;
 
   // the duck pond
   const [p0, p1] = C.pond, water = slab(p1 - p0 + 0.3, 0.2, 12.4, '#5cc0dc', { raw: true }); water.castShadow = false; w.add(water, (p0 + p1) / 2, -0.3, 0.2);
@@ -124,13 +153,14 @@ export function buildStreet(g: Game, favs: Player[]): Set {
   // the winning post, the judges and a grandstand
   const line = new THREE.Group(); line.add(chk(0)); { const post = slab(0.3, 5.4, 0.3, '#fffaf0', { raw: true }); post.position.set(0, 0, -6.1); line.add(post); for (let i = 0; i < 4; i++) { const b = slab(0.33, 0.6, 0.33, '#d8392f', { raw: true }); b.position.set(0, 0.5 + i * 1.25, -6.1); line.add(b); } const ring = disc(1.15, 0.2, '#d8392f', 32); ring.rotation.x = Math.PI / 2; ring.position.set(0, 6.2, -5.95); line.add(ring); const inn = disc(0.72, 0.1, '#fffaf0', 32); inn.rotation.x = Math.PI / 2; inn.position.set(0, 6.2, -5.88); line.add(inn); } w.add(line, C.end, 0, 0);
   crowd(w, 14, { x0: C.end - 8, x1: C.end + 10, z: -8.2, rows: 2, scale: 0.8 });
-  w.add(sign('Finish', 5.4, 1.8, { bg: TINT.red, colour: TINT.paper, font: FONT.show }), C.end + 5, 4.6, -9.8);
+  w.add(sign(g.edition === 'back' ? 'Start' : 'Finish', 5.4, 1.8, { bg: TINT.red, colour: TINT.paper, font: FONT.show }), C.end + 5, 4.6, -9.8);
   const reg = w.extra(REGINALD, '#24305e'), dot = w.extra(DOT, '#f56fae'); reg.scale = 1.3; dot.scale = 1.2; reg.place(C.end + 5, 0, -5.2); dot.place(C.end + 7.6, 0, -5.2); reg.face = dot.face = -1; reg.mood = 'idle';
 
   // the snail and the goose
   const snail = w.extra(SNAIL, '#37a93c'); snail.legLen = 0.1; snail.scale = 0.95; snail.place(7, 0, 5.2);
   const goose = w.extra(GOOSE, '#ff8a1f'); goose.scale = 2; goose.place(-40, 0, 0); goose.visible = false; goose.mood = 'run';
+  w.film(line, cake, crate, ...(pants ? [pants] : []), ...(cheese ? [cheese] : []), ...ties.slice(0, 12));
   // birds for the dizzy
   const proto = w.prop(BIRD, 0.42, 0, -20, 0, { res: 96 }), birds = Array.from({ length: 7 }, () => [0, 1, 2].map(() => { const m = new THREE.Mesh(proto.mesh.geometry, proto.mesh.material); m.visible = false; w.set.add(m); return m; }));
-  return { goose, snail, bakers, pigs, reg, dot, cake, crate, line, birds, board };
+  return { pants, cheese, ties, goose, snail, bakers, pigs, reg, dot, cake, crate, line, birds, board };
 }

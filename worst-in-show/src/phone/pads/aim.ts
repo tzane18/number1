@@ -16,15 +16,16 @@ export const sling: Make<SlingPad> = (pad, ctx) => {
   const el = h('div.pad.sling', null, h('div.txt', null, label, sub));
   const { c, size } = stage(el);
   const face = still(ctx.me.d, 220);
-  let a = Math.PI / 2, p = 0, dragging = false, id = -1, ox = 0, oy = 0, last = 0, dirty = false, over = false, wob = 0;
+  let a = Math.PI / 2, p = 0, dragging = false, id = -1, real = false, ox = 0, oy = 0, last = 0, dirty = false, over = false, wob = 0;
   const pull = (e: PointerEvent) => {
     const r = el.getBoundingClientRect(), R = Math.min(r.width, r.height) * 0.36;
     let dx = e.clientX - ox, dy = e.clientY - oy; const m = Math.hypot(dx, dy);
+    if (m > 24) real = true;
     if (m < 8) { p = 0; return; }
     if (pad.back === false) { dx = -dx; dy = -dy; }
     a = Math.atan2(dy, -dx); p = Math.min(1, m / R); dirty = true;
   };
-  el.addEventListener('pointerdown', e => { e.preventDefault(); if (over) return; try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } dragging = true; id = e.pointerId; ox = e.clientX; oy = e.clientY; ctx.play('tick'); });
+  el.addEventListener('pointerdown', e => { e.preventDefault(); if (over || (dragging && real && !e.isPrimary)) return; /* a thumb that brushes the screen does not steal the shot */ try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } dragging = true; real = false; id = e.pointerId; ox = e.clientX; oy = e.clientY; ctx.play('tick'); });
   el.addEventListener('pointermove', e => { if (dragging && !over && e.pointerId === id) { const was = p; pull(e); if (Math.floor(was * 10) !== Math.floor(p * 10)) { ctx.play('tick'); ctx.buzz(5); } } });
   const up = (e: PointerEvent) => { if (!dragging || e.pointerId !== id) return; dragging = false; if (!over) { ctx.send({ a, p, t: ctx.now() }); dirty = false; ctx.play(p > 0.05 ? 'pop' : 'no'); } };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -79,11 +80,11 @@ export const cut: Make<CutPad> = (pad, ctx) => {
   const ask = h('div.big', { style: 'position:relative;pointer-events:none' }, pad.ask);
   const el = h('div.pad', { style: 'touch-action:none;justify-content:flex-start' }, ask);
   const { c, size } = stage(el);
-  let l: [number, number, number, number] | null = null, on = false, over = false, box = [0, 0, 1] as [number, number, number], dirty = false, last = 0;
+  let l: [number, number, number, number] | null = null, on = false, id = -1, over = false, box = [0, 0, 1] as [number, number, number], dirty = false, last = 0;
   const at = (e: PointerEvent): [number, number] => { const r = el.getBoundingClientRect(); return [(e.clientX - r.left - box[0]) / box[2], (e.clientY - r.top - box[1]) / box[2]]; };
-  el.addEventListener('pointerdown', e => { e.preventDefault(); if (over) return; try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } const [x, y] = at(e); l = [x, y, x, y]; on = true; ctx.play('tick'); });
-  el.addEventListener('pointermove', e => { if (on && l && !over) { const [x, y] = at(e); l[2] = x; l[3] = y; dirty = true; } });
-  const up = () => { if (!on) return; on = false; if (l && !over && Math.hypot(l[2] - l[0], l[3] - l[1]) > 60) { ctx.send({ c: l.map(Math.round), t: ctx.now() }); dirty = false; ctx.play('up'); ctx.buzz(20); } };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); if (over || (on && !e.isPrimary)) return; id = e.pointerId; try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } const [x, y] = at(e); l = [x, y, x, y]; on = true; ctx.play('tick'); });
+  el.addEventListener('pointermove', e => { if (on && l && !over && e.pointerId === id) { const [x, y] = at(e); l[2] = x; l[3] = y; dirty = true; } });
+  const up = (e: PointerEvent) => { if (!on || e.pointerId !== id) return; on = false; if (l && !over && Math.hypot(l[2] - l[0], l[3] - l[1]) > 60) { ctx.send({ c: l.map(Math.round), t: ctx.now() }); dirty = false; ctx.play('up'); ctx.buzz(20); } };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   frames(el, () => {
     const [w, H] = size(), s = Math.min(w * 0.94, H * 0.74) / 1000; box = [(w - 1000 * s) / 2, H * 0.6 - 500 * s, s];

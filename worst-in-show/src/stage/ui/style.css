@@ -52,7 +52,7 @@ body.idle { cursor: none; }
 .replay span { position: absolute; left: 0; right: 0; bottom: calc(8*var(--u)); text-align: center; font-size: calc(66*var(--u)); line-height: 1.1; }
 
 /* small news */
-.toasts { position: absolute; left: calc(40*var(--u)); bottom: calc(196*var(--u)); display: flex; flex-direction: column; gap: calc(12*var(--u)); align-items: flex-start; z-index: 9; }
+.toasts { position: absolute; left: calc(40*var(--u)); bottom: calc(196*var(--u)); display: flex; flex-direction: column; gap: calc(12*var(--u)); align-items: flex-start; z-index: 45; }
 .toast { padding: calc(10*var(--u)) calc(28*var(--u)) calc(14*var(--u)); font-size: calc(42*var(--u)); border-left: calc(14*var(--u)) solid var(--c, var(--red)); animation: slide .4s var(--in); } @keyframes slide { from { transform: translateX(-110%); } } .toast.bye { opacity: 0; transition: opacity .3s; }
 
 /* the curtain and the title card painted on it */
