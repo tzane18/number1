@@ -309,13 +309,13 @@ const blow: Round = {
     /** Keep everybody who is still in the air, or about to be, in the picture. */
     function camera(dt: number) {
       const who = acts.filter(a => live(a) || a.since < 1.3 || g.ms < goAt), list = lone ? [lone] : who.length ? who : acts; let a = Infinity, b = -Infinity, top = 0;
-      for (const q of list) { if (q.screen > 0) continue; const fat = 1.1 * SC * (1 + q.b.full); a = Math.min(a, q.x - fat); b = Math.max(b, q.x + fat); top = Math.max(top, Math.min(q.y, 7) + tall(q)); }
+      for (const q of list) { if (q.screen > 0.002) continue; const fat = 1.1 * SC * (1 + q.b.full); a = Math.min(a, q.x - fat); b = Math.max(b, q.x + fat); let high = q.y; if (q.phase === 'fly' && q.path && !q.sky) high = Math.max(high, q.path.getPointAt(ease(clamp((q.at + 0.35) / q.secs)), Q).y); /* look where they are going, not where they were */ top = Math.max(top, Math.min(high, 7.5) + tall(q)); }
       if (!Number.isFinite(a)) { a = view.a; b = view.b; }
       const cap = over ? 25 : few ? 29 : 27, least = lone ? 9 - lone.danger * 1.6 : clamp(9 + n * 0.45, 11.5, 17); let W = Math.max(b - a + 1.6, least, (top + (lone ? 0.5 : 1.3)) / 0.46); // too wide to fit: stay with the ones in the air, they are having the better time
       const up = list.filter(q => q.phase === 'fly'), lead = up.length ? up.reduce((m, q) => m + q.x, 0) / up.length : (a + b) / 2, mid = (b - a + 1.6 > cap ? clamp(lead, a + cap / 2 - 0.8, b - cap / 2 + 0.8) : (a + b) / 2) + (go === 0 && g.ms < goAt ? 1 : 0); W = Math.min(W, cap);
       // after a hush the flyer is off like a rocket, so the camera is too
-      const k = lone ? 3.4 : g.now < rushed ? 7 : 2.6;
-      view = { a: damp(view.a, mid - W / 2, k, dt), b: damp(view.b, mid + W / 2, k, dt) }; w.chase(frame(view.a, view.b, n), 9);
+      const k = lone ? 3.4 : g.now < rushed ? 9 : W > view.b - view.a + 1 ? 5 : 2.6;
+      view = { a: damp(view.a, mid - W / 2, k, dt), b: damp(view.b, mid + W / 2, k, dt) }; w.chase(frame(view.a, view.b, n), g.now < rushed ? 16 : 9);
     }
 
     // ------------------------------------------------ robots with nerves, or without
@@ -353,6 +353,8 @@ const blow: Round = {
         if (!nag && t > 1.8) { nag = true; for (const a of acts) if (a.phase === 'ready') { g.fx(a.p, { m: 'HOLD!', sub: 'Press and keep pressing', v: [60, 40, 60], ms: 1000 }); g.up(a.p, { sub: 'Press and keep pressing!' }); } }
         return !acts.some(live) || t > 19;
       });
+      // others have landed since: a phone must not go on saying first when somebody has flown past
+      for (const a of acts) if (!a.p.bot && a.total && a.phase === 'rest') g.up(a.p, { note: `${TH(1 + acts.filter(q => q.total > a.total).length)} so far, ${Math.round(a.total)} metres` });
       sneezeAt = 0; g.hud.prompt(null); if (go < 2) await g.wait(n < 7 ? 2.6 : 2.1);
     }
 
@@ -397,7 +399,7 @@ const blow: Round = {
         const k = clamp(t / 2.1), q = ease(k), px = champ.x, py = champ.y; lap.getPointAt(q, V); champ.x = V.x; champ.y = Math.max(0, V.y); champ.z = V.z; const left = (1 - q) ** 0.7; if (left > 0.4) champ.b.huge = (left - 0.4) / 0.6; else champ.b.full = left / 0.4; champ.b.pink = left;
         const want = Math.atan2(champ.y - py, champ.x - px) - Math.PI / 2, da = Math.atan2(Math.sin(want - champ.rot), Math.cos(want - champ.rot)); if (k < 0.88) champ.rot += da * Math.min(1, dt * 12); else champ.rot = damp(champ.rot, Math.round(champ.rot / (Math.PI * 2)) * Math.PI * 2, 12, dt);
         puff -= dt; if (puff < 0) { puff = 0.05; w.bits.burst('star', champ.x, wy(champ.y + 0.6), champ.z - 0.1, 2, { colours: [champ.p.c, '#ffc61a', '#ffffff'], speed: 1.6, up: 0.6, life: 0.9, size: 0.34 }); w.bits.burst('puff', champ.x, wy(champ.y + 0.5), champ.z - 0.2, 1, { size: 0.5 * SC * (0.4 + left), life: 0.5, speed: 0.6 }); }
-        w.chase(k < 0.8 ? frame(x0 - 8.5, x0 + 8.5, n) : proud, 4); return k >= 1;
+        w.chase(k < 0.8 ? frame(x0 - 11.5, x0 + 11.5, n) : proud, k < 0.8 ? 7 : 4); return k >= 1; // wide, or the biggest head of the night is cut off
       });
       champ.y = 0; champ.rot = 0; champ.b.full = 0; champ.b.pink = 0; champ.u.punch(-0.7); champ.u.mood = 'cheer'; g.play('land'); g.play('ding', { rate: 1.3 }); w.shake(0.15); w.tag(champ.u, `${champ.p.name}: ${far} metres`, { c: champ.p.c, size: 1.9 });
       w.bits.confetti(champ.x, 8, champ.z, 9, 80); await g.loop((_, t) => { w.chase(proud, 4); return t > 1.8; }); w.tag(champ.u, champ.p.name, { c: champ.p.c });
@@ -412,7 +414,8 @@ const blow: Round = {
 /** A low, wide shot of the runway from x = a to x = b. Upside down evenings are seen from below, with the ceiling near the top of the picture. */
 function frame(a: number, b: number, n: number) {
   const W = b - a, d = W / 0.9526, x = (a + b) / 2; if (over) { const H = W * 0.5625, ly = CEIL + H * 0.2 - H / 2; return { x, y: Math.max(1.1, ly - d * (n > 12 ? 0.16 : 0.1)), z: d * 0.98, lx: x, ly, lz: 0, fov: 30 }; }
-  const tilt = n > 12 ? 0.4 : 0.24, ly = W * (n > 12 ? 0.165 : 0.195); return { x, y: ly + d * tilt, z: d * 0.96, lx: x, ly, lz: 0, fov: 30 };
+  const tilt = n > 12 ? 0.4 : n > 6 ? 0.34 : 0.24, ly = W * (n > 12 ? 0.165 : n > 6 ? 0.176 : 0.195); // from higher up, names in the back stand clear of names in front
+  return { x, y: ly + d * tilt, z: d * 0.96, lx: x, ly, lz: 0, fov: 30 };
 }
 function frameOf(acts: Act[]) { const a = Math.min(...acts.map(q => q.x)) - 1.6, b = Math.max(...acts.map(q => q.x)) + 3; return { a, b }; }
 export type { Game };

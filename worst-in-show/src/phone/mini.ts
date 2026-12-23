@@ -1,6 +1,9 @@
 import { papercut, FRAMES, type Papercut } from '../shared/papercut';
 import type { Doodle } from '../shared/doodle';
 
+/** room above the square, so that a hop never bumps its head (style.css pulls the canvas up by the same share) */
+const SKY = 0.32;
+
 /** Your creature, alive in a small 2D canvas: wobbling card, rolling eyes, shoes in your colour. */
 export class Mini {
   readonly el = document.createElement('canvas');
@@ -10,7 +13,7 @@ export class Mini {
   private sq = 0; private sqv = 0; private y = 0; private vy = 0; private rot = 0;
   private pu: { x: number; y: number; vx: number; vy: number }[] = [];
   constructor(d: Doodle | null, private shoe: string, private size = 300) {
-    this.el.width = this.el.height = size;
+    this.el.width = size; this.el.height = Math.round(size * (1 + SKY));
     this.c = this.el.getContext('2d')!;
     this.set(d);
     const loop = (now: number) => {
@@ -28,8 +31,9 @@ export class Mini {
     const { c, size: S } = this; this.t += dt;
     this.vy += 3300 * dt; this.y += this.vy * dt;
     if (this.y > 0) { if (this.vy > 200) this.sqv -= 6; this.y = 0; this.vy = 0; }
+    if (this.y < -130) { this.y = -130; this.vy = Math.max(0, this.vy); } // busy thumbs must not send it out of the picture
     this.sqv += (-this.sq * 260 - this.sqv * 15) * dt; this.sq += this.sqv * dt; this.rot *= 1 - 6 * dt;
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, S, S);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, S, S * (1 + SKY)); c.setTransform(1, 0, 0, 1, 0, S * SKY);
     if (!this.cut) { c.fillStyle = '#fffdf6'; c.strokeStyle = '#1d1a26'; c.lineWidth = 6; c.beginPath(); c.arc(S / 2, S * 0.5, S * 0.26, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#1d1a26'; c.font = `800 ${S * 0.3}px Shantell`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', S / 2, S * 0.52); return; }
     const k = this.cut, box = S * 0.7, h = k.aspect > 1 ? box / k.aspect : box, w = h * k.aspect;
     const st = 1 + Math.sin(this.t * 3) * 0.02 + Math.max(-0.4, Math.min(0.4, this.sq)), base = S * 0.83 + this.y * (S / 300);

@@ -83,6 +83,7 @@ export class Hud {
     // with the curtain down there is room for the whole judge
     const grand = this.shut && !!m && !this.root.querySelector('.board');
     this.capEl = h('div.cap.talk' + (grand ? '.grand.' + who : '.card'), { style: m ? `--c:${m.c}` : '' }, m ? h('div.mug', null, pic(m.d, grand ? 460 : 120)) : null, h('span', null, text));
+    if (this.root.querySelector('.replay')) this.capEl.classList.add('lifted'); // above the black bar with the name in it
     this.root.append(this.capEl); this.capUntil = this.clock.now + secs;
   }
   hush() { this.capUntil = 0; }

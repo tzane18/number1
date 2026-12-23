@@ -81,7 +81,7 @@ const sumo: Round = {
 
   async play(g) {
     const w = g.world, n = g.players.length, { R, D, sc, custard, mouse, arrows, judges } = S, veg: Veg[] = [], began = g.now, best3 = n <= 5;
-    let outs = 0, round = 0, stop = 0, zones: Bite[] = [], urgent = 0, live = true, duel = false, met = false, boomed = 0, phase = 0, ended = false, savour: Fighter | null = null;
+    let outs = 0, round = 0, stop = 0, zones: Bite[] = [], urgent = 0, live = true, duel = false, met = false, boomed = 0, phase = 0, ended = false, told = false, savour: Fighter | null = null;
     const melts = g.edition === 'fondue', real = (f: Fighter) => !isHouse(f.p), who = (l: Fighter[]) => l.find(real) ?? l[0]!;
     const fs: Fighter[] = g.players.map((p, i) => {
       const u = w.puppet(p); u.scale = sc;
@@ -91,7 +91,7 @@ const sumo: Round = {
 
     /** Nobody may stand behind anybody: shuffle people sideways until everyone can be seen. */
     const spread = (list: Fighter[]) => {
-      const q = list.map(f => ({ x: f.x, z: f.z, x0: f.x, z0: f.z })), wide = 1.45 * sc, deep = (n > 20 ? 1.35 : n > 12 ? 1.8 : 2.4) * sc;
+      const q = list.map(f => ({ x: f.x, z: f.z, x0: f.x, z0: f.z })), wide = 1.45 * sc, many = list.length, deep = (many > 20 ? 1.35 : many > 12 ? 1.8 : 2.4) * sc;
       const roomy = (x: number, z: number) => S.cheese.rim(x, z);
       for (let k = 0; k < (q.length > 12 ? 260 : 90); k++) {
         const part = (a: { x: number; z: number }, b: { x: number; z: number } | null, bx: number, bz: number, wd: number, dp: number) => { const dx = bx - a.x || 0.01, dz = bz - a.z, ox = wd - Math.abs(dx), oz = dp - Math.abs(dz); if (ox <= 0 || oz <= 0) return; const s = b ? 0.25 : 0.5; if (ox < oz * 1.4) { a.x -= Math.sign(dx) * ox * s; if (b) b.x += Math.sign(dx) * ox * s; } else { const d = Math.sign(dz) || 1; a.z -= d * oz * s; if (b) b.z += d * oz * s; } };
@@ -195,7 +195,7 @@ const sumo: Round = {
         } else {
           // wade round to the front, where everybody can see you, and tread custard
           const back = Math.sin(f.angle) < 0.16; if (back) f.angle += (Math.cos(f.angle) >= 0 ? 1 : -1) * 1.25 * dt;
-          const sw = fs.filter(q => q.wet), row = sw.length > 13 && sw.indexOf(f) % 2 ? 1.95 : 0.95, q = D - row * Math.min(1.15, sc), k = 1.9; f.x = damp(f.x, Math.cos(f.angle) * q, k, dt); f.z = damp(f.z, Math.sin(f.angle) * q, k, dt); f.vx = f.vz = 0; f.stuck = false;
+          const sw = fs.filter(q => q.wet), row = sw.length > 13 && sw.indexOf(f) % 2 ? 1.95 : sw.length > 13 ? 0.95 : 0.95 + 0.65 * Math.max(0, Math.sin(f.angle)) ** 4, q = D - row * Math.min(1.15, sc), k = 1.9; f.x = damp(f.x, Math.cos(f.angle) * q, k, dt); f.z = damp(f.z, Math.sin(f.angle) * q, k, dt); f.vx = f.vz = 0; f.stuck = false;
           const sink = u.legLen * (u.mood === 'brace' ? 0.52 : 0.86) + u.h * 0.16; f.y = damp(f.y, custard.y(f.x, f.z) - sink * sc, 7, dt); u.spin = Math.atan2(Math.sin(u.spin), Math.cos(u.spin)); u.spin = damp(u.spin, Math.sin(g.now * 1.4 + f.angle * 3) * 0.13, 5, dt); u.mood = f.p.done && f.p.pad?.k === 'sling' ? 'brace' : 'float'; face(f);
         }
         u.x = f.x; u.y = f.y; u.z = f.z; u.vx = f.vx; u.vz = f.vz; u.vy = f.vy;
@@ -298,9 +298,9 @@ const sumo: Round = {
         for (const f of fs) { f.by = null; f.cause = 'self'; } urgent = 0; names();
         // from the second launch on, the red part is about to be eaten
         if (last && alive.length > 2) mouse.aim(mouse.mx, -mouse.size, mouse.mz, 6); else if (turn > 1 || round) { choose(turn > 3 || (best3 && turn > 2) || (n > 14 && turn > 1) ? 2 : 1, best3 ? 0.5 : 0.44 + turn * 0.02); const fresh = !mouse.u.visible; if (zones[0] && !melts) lurk(zones[0]); if (fresh && !melts) { g.play('sting'); if (!round || turn > 1) { met = true; void g.say('sumo.mouse').catch(() => {}); } } g.play(melts ? 'bubble' : 'growl', { vol: 0.4, rate: 1.4 }); }
-        w.look(frame(alive.length <= 3 && n > 5 ? 0.91 : alive.length <= 10 && n > 12 ? 0.94 : 1 - Math.min(0.08, turn * 0.02)), 1);
+        w.look(frame(1.02), 1); // no closer, or the swimmers in front leave the picture
         g.pads(p => { const f = of(p)!, red = !f.out && zones.some(z => S.cheese.inBite(z, f.x, f.z)); return { k: 'sling', label: f.out ? 'Fire a cabbage!' : red ? 'You are on the menu!' : 'Pull back!', sub: f.out ? 'Knock them off' : red ? 'Get off the red bit' : turn === 1 && !round ? (n > 12 && !f.p.bot ? `Look for the ${f.p.cn} shoes` : 'Everyone launches together') : 'Stay on the cheese', end: g.ms + secs * 1000 }; });
-        g.hud.prompt(last ? 'Last launch!' : turn === 1 ? (round ? 'Pull back!' : 'Pull back and aim!') : alive.length === 2 ? 'Final two!' : `${plural(alive.length, 'contestant')} left`, turn === 1 && !round ? 'Everybody launches together' : last && alive.length > 2 ? 'Nearest the middle is safe' : zones.length ? (melts ? 'The red bit is melting' : 'The mouse eats the red bit') : undefined, true);
+        g.hud.prompt(last ? 'Last launch!' : turn === 1 ? (round ? 'Pull back!' : 'Pull back and aim!') : alive.length === 2 ? 'Final two!' : `${plural(alive.length, 'contestant')} left`, turn === 1 && !round ? 'Everybody launches together' : last && alive.length > 2 ? 'Nearest the middle is safe' : zones.length && !told ? (melts ? 'The red bit is melting' : 'The mouse eats the red bit') : undefined, true); if (zones.length) told = true; // said once: a tall card covers the back row
         const showdown = alive.length === 2 && n > 2, mine = phase; if (n > 6) g.later(3.4, () => { if (mine === phase && inBout) g.hud.prompt(null); }); if (showdown && !duel && !met) { duel = true; void g.say('sumo.two').catch(() => {}); } met = false;
         // done means aimed, and happy with it: not still dragging
         await g.gather({ secs, done: p => p.done && g.ms - (p.last?.t ?? 0) > (p.bot ? 0 : 900) });
@@ -379,18 +379,18 @@ const sumo: Round = {
     const cy = champ.u.y; w.look({ x: champ.x * 0.6, y: cy + (safe ? 3.7 : 7) * sc, z: champ.z + 9 * sc, lx: champ.x, ly: cy + 1.5 * sc, lz: champ.z, fov: 31 }, 0.7); g.hit(champ.u, 2, champ.p.c); g.play('win'); g.play('cheer'); w.bits.confetti(champ.x, cy + 7, champ.z + 1, 10, 130); w.tag(champ.u, `${champ.p.name} wins!`, { c: champ.p.c, size: 1.5 }); g.fx(champ.p, { m: 'YOU WIN!', sub: 'Enjoy it. Quickly.', s: 'coin', v: [60, 40, 120], ms: 1600 }); await g.wait(1.9);
     const swimmers = fs.filter(f => f.wet), gag = safe ? drawer(g, swimmers.length ? GAGS : GAGS.filter(x => x !== 'pelt'), 'gag ') : null;
     if (gag) {
-      const s = champ.x > 0 ? 1 : -1, wide = { x: champ.x * 0.4, y: cy + 6, z: champ.z + 11 * sc + mouse.size * 1.1, lx: champ.x + s * mouse.size * 0.2, ly: cy + mouse.size * 0.36, lz: champ.z };
+      const s = champ.x > 0 ? 1 : -1, wide = { x: champ.x * 0.4, y: cy + 6, z: champ.z + 11 * sc + mouse.size * 1.4, lx: champ.x + s * mouse.size * 0.2, ly: cy + mouse.size * 0.46, lz: champ.z };
       if (gag !== 'pelt') {
         // a shadow falls
         mouse.hide(s, champ.z - 0.8, R); mouse.mx = champ.x + s * 1.2; mouse.u.visible = true; mouse.jaw(true); mouse.u.mood = 'idle'; mouse.u.place(mouse.u.x + s * mouse.size * 0.4, -mouse.size * 2, champ.z - 0.8); mouse.aim(champ.x + s * 0.9, TOP + mouse.size * 0.42, champ.z - 0.8, 3.2, -0.15);
         w.look(wide, 1.1); void g.hush(1.1).catch(() => {}); await g.wait(1.25); champ.pose = 'freeze'; await g.wait(0.5);
       }
-      if (gag === 'feast') { mouse.aim(champ.x, TOP + 0.5 * sc, champ.z - 0.4, 26, 0.12); await g.wait(0.13); mouse.jaw(false); mouse.u.punch(-0.5); champ.eaten = true; champ.u.visible = false; g.play('munch', { rate: 0.65 }); g.play('crack'); w.shake(0.5); w.bits.burst('star', champ.x, TOP + 1, champ.z + 0.5, 16, { colours: [champ.p.c, '#ffffff', '#ffc61a'] }); g.fx(champ.p, { m: 'CHOMP!', sub: 'You won. Then this happened.', s: 'munch', v: [200, 60, 80], ms: 1800 }); await g.wait(0.4); mouse.u.mood = 'cheer'; mouse.aim(champ.x + s * 0.6, TOP + mouse.size * 0.4, champ.z - 0.8, 6); for (let i = 0; i < 2; i++) { await g.wait(0.22); mouse.u.punch(i ? 0.3 : -0.3); g.play('munch'); } void g.say('sumo.feast').catch(() => {}); await g.wait(1.5); }
+      if (gag === 'feast') { mouse.aim(champ.x, TOP + 0.5 * sc, champ.z - 0.4, 26, 0.12); await g.wait(0.13); mouse.jaw(false); mouse.u.punch(-0.5); champ.eaten = true; champ.u.visible = false; g.play('munch', { rate: 0.65 }); g.play('crack'); w.shake(0.5); w.bits.burst('star', champ.x, TOP + 1, champ.z + 0.5, 16, { colours: [champ.p.c, '#ffffff', '#ffc61a'] }); g.fx(champ.p, { m: 'CHOMP!', sub: 'You won. Then this happened.', s: 'munch', v: [200, 60, 80], ms: 1800 }); await g.wait(0.4); mouse.u.mood = 'cheer'; mouse.aim(champ.x + s * 0.6, TOP + mouse.size * 0.05, champ.z - 0.8, 6); for (let i = 0; i < 2; i++) { await g.wait(0.22); mouse.u.punch(i ? 0.3 : -0.3); g.play('munch'); } void g.say('sumo.feast').catch(() => {}); await g.wait(1.5); }
       else if (gag === 'kiss') { mouse.jaw(false); mouse.aim(champ.x + s * 1.4 * sc, TOP + 1.2 * sc, champ.z - 0.4, 9); await g.wait(0.35); g.play('squeak'); g.play('aww'); champ.pose = 'dizzy'; champ.u.jolt(-s * 0.5); w.bits.burst('heart', champ.x, TOP + 2 * sc, champ.z + 0.4, 14, { colours: ['#f56fae', '#e5342b'], speed: 3, up: 5, gravity: 2, size: 0.4 }); await g.wait(1.6); }
       else if (gag === 'rug') {
         // it only ever wanted the cheese. All of it
         champ.eaten = true; champ.u.mood = 'freeze'; mouse.aim(champ.x + s * R * 0.45, TOP - 0.4, champ.z - 0.6, 24, 0.12); await g.wait(0.16); mouse.jaw(false); mouse.u.punch(-0.5); S.cheese.group.visible = false; S.middle.group.visible = false; g.play('crack'); g.play('munch', { rate: 0.6, vol: 1 }); w.shake(0.6); for (const k of [-1, 0, 1]) w.bits.burst('paper', champ.x * 0.5 + k * R * 0.5, TOP - 0.4, 0.8, 22, { colours: [S.cheese.sort.top, S.cheese.sort.inside, S.cheese.sort.side], speed: 7, up: 6, size: 0.32 });
-        mouse.aim(champ.x + s * mouse.size * 0.62, TOP + mouse.size * 0.36, champ.z - 0.8, 6); g.sound.dip(0, 0.05); w.look({ x: champ.x * 0.5, y: 5.4 * sc + 1, z: champ.z + 13 * sc, lx: champ.x + s * 0.8, ly: TOP + 0.9 * sc, lz: champ.z }, 0.6);
+        mouse.aim(champ.x + s * mouse.size * 0.62, TOP - mouse.size * 0.05, champ.z - 0.8, 6); g.sound.dip(0, 0.05); w.look({ x: champ.x * 0.5, y: 5.4 * sc + 1, z: champ.z + 13 * sc, lx: champ.x + s * 0.8, ly: TOP + 0.9 * sc, lz: champ.z }, 0.6);
         // nothing under the shoes. A moment to notice
         await g.wait(0.95); champ.u.punch(0.3); g.play('squeak', { rate: 0.8 }); await g.wait(0.5); g.sound.dip(1, 0.2); g.play('whistle', { vol: 0.5 }); champ.u.mood = 'flail'; let vy = 1.5;
         await g.loop(dt => { vy -= 24 * dt; champ.u.y += vy * dt; return champ.u.y <= LEVEL - 0.3; });

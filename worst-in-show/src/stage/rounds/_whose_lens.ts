@@ -12,8 +12,8 @@ export const W = 1024, H = 640;
 type C = CanvasRenderingContext2D;
 export type Gadget = 'keyhole' | 'monocle' | 'sausages' | 'cheese' | 'tiles' | 'custard' | 'blender' | 'knit' | 'portrait';
 export const THROUGH: Record<Gadget, string> = {
-  keyhole: 'Through a keyhole', monocle: 'Through a monocle, far too close', sausages: 'Behind some sausages', cheese: 'Through a cheese',
-  tiles: 'Dropped down the stairs', custard: 'Under some custard', blender: 'In a blender', knit: 'Knitted by an aunt', portrait: '',
+  keyhole: 'through a keyhole', monocle: 'through a monocle', sausages: 'behind some sausages', cheese: 'through a cheese',
+  tiles: 'in pieces', custard: 'under some custard', blender: 'in a blender', knit: 'knitted by an aunt', portrait: '',
 };
 /** one drawing, measured up for its frame */
 interface Art { d: Doodle; still: HTMLCanvasElement; x0: number; y0: number; bw: number; bh: number; fit: number; eyes: [number, number, number][]; spots: [number, number][] }

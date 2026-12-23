@@ -10,12 +10,12 @@ import type { Lens } from './_whose_lens';
 export const PIC = { w: 10, h: 6.25, y: 6.15, z: -3.62 };
 export const BOX = { x: 9.15, y: 3.3, z: -3.1 };
 
-/** the little stage under the frame, where the sitter lands */
-export const stage = (n: number) => (n > 10 ? 2.05 : 1.25);
+/** the little stage under the frame, where the sitter lands. Higher when the front row would hide a face: a big crowd, or a sitter on their head */
+export const stage = (n: number, up = false) => (n > 10 || up ? 2.05 : 1.25);
 
 /** Returns the picture itself, because on some evenings somebody hangs it the wrong way up. */
 export function gallery(g: Game, lens: Lens): THREE.Mesh {
-  const w = g.world, STAGE = stage(g.players.length);
+  const w = g.world, STAGE = stage(g.players.length, g.edition === 'upside');
   const wall = poster(34, 17, (c, W, H) => {
     c.fillStyle = '#1f6a62'; c.fillRect(0, 0, W, H); const s = H / 9;
     for (let y = 0; y < 11; y++) for (let x = 0; x < 20; x++) { const px = x * s + (y % 2) * s * 0.5, py = y * s; c.save(); c.translate(px, py); c.fillStyle = '#2f8a7e'; for (let i = 0; i < 4; i++) { c.rotate(Math.PI / 2); c.beginPath(); c.ellipse(0, -s * 0.24, s * 0.1, s * 0.2, 0, 0, 7); c.fill(); } c.fillStyle = '#d7a83c'; c.beginPath(); c.arc(0, 0, s * 0.06, 0, 7); c.fill(); c.restore(); }

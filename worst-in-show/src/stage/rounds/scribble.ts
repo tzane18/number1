@@ -236,6 +236,8 @@ const ASK = 'Turn this scribble into something!', SECS = n > 20 ? 24 : 26;
       const mine = entries.filter(e => e.bay === b), stars = queue.filter(e => e.bay === b).slice(0, bays > 2 && b > 0 && b < bays - 1 ? 0 : shows), step = Math.min(0.22, (bays > 2 ? 0.55 : 1.0) / mine.length);
       if (b) { gather(b); shot(b, 0.7); await g.wait(0.5); } else await g.wait(0.65);
       for (const [i, e] of mine.entries()) { e.w.unveil(); g.sound.ladder(i); g.play('whoosh', { vol: 0.3, pan: (e.w.x - BAY - b * GAP) / 12 }); if (!stars.includes(e)) e.w.label(e.title); await g.wait(step); }
+      // a judge who stands in front of a lower corner work steps out of the picture while it is read out
+      let here = true; g.during(dt => { if (!here || phase !== 'show') return true; for (const [u, s] of [[reg, -1], [dot, 1]] as const) { const home = BAY + b * GAP + s * half[b]! * 0.69, k = star; u.x = damp(u.x, home + (k && k.y < 4 && Math.abs(home - k.x) < 4 ? s * 4.5 : 0), 10, dt); } });
       g.play('ooh', { vol: 0.8 }); await g.wait(stars.length ? 0.35 : 0.8);
       for (const e of stars) {
         const k = e.w; star = k; const z = k.size * 3.1 + 2.6; w.look({ x: k.x + 0.4, y: k.y - k.size * 0.16, z, lx: k.x, ly: k.y - k.size * 0.3, lz: 0, fov: 30 }, 0.45); await g.wait(0.2);
@@ -246,7 +248,7 @@ const ASK = 'Turn this scribble into something!', SECS = n > 20 ? 24 : 26;
         g.during((_, t) => { const q = clamp(t / 0.16); tag.scale.setScalar(2.6 - 1.6 * q); tag.position.z = 0.5 + (1 - q) * 3; if (q >= 1 && !landed) { landed = true; g.play('stamp'); g.play('coin', { delay: 0.1 }); k.vr += 1.1; w.shake(0.14); } return q >= 1; });
         await talking; await g.wait(0.1);
       }
-      star = null;
+      star = null; here = false;
       shot(b, 0.6);
     }
     await g.wait(0.2);
