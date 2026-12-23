@@ -35,16 +35,18 @@ try {
   const code = await page.evaluate(() => window.wis.show.joinInfo.code);
   const phones = [];
   for (let i = 0; i < +(a.phones || 0); i++) { const cx = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); const p = await cx.newPage(); watch(p, 'phone' + i); await p.goto(`http://localhost:${port}/${code}`); phones.push(p); }
-  const t0 = Date.now(); let n = 0, last = '', part = 0; const parts = [];
+  const t0 = Date.now(); let n = 0, last = '', part = 0; const parts = []; const peak = { calls: 0, tris: 0 }, heap = [];
   for (;;) {
-    const s = await page.evaluate(() => { const w = window.wis; return { now: w.show.now, phase: w.show.phase, t: w.clock.now, errors: w.show.errors.slice(), hist: w.show.history.slice(), fps: 0 }; });
-    if (s.now !== last) { if (last) parts.push([last, +(s.t - part).toFixed(1)]); part = s.t; last = s.now; say(`${((Date.now() - t0) / 1000).toFixed(0)}s  > ${s.now}`); }
+    const s = await page.evaluate(() => { const w = window.wis; return { now: w.show.now, phase: w.show.phase, t: w.clock.now, errors: w.show.errors.slice(), hist: w.show.history.slice(), calls: w.world.renderer.info.render.calls, tris: w.world.renderer.info.render.triangles, geo: w.world.renderer.info.memory.geometries, tex: w.world.renderer.info.memory.textures }; });
+    if (s.calls > peak.calls) peak.calls = s.calls; if (s.tris > peak.tris) peak.tris = s.tris;
+    if (s.now !== last) { heap.push(`${s.now} ${s.geo}/${s.tex}`); if (last) parts.push([last, +(s.t - part).toFixed(1)]); part = s.t; last = s.now; say(`${((Date.now() - t0) / 1000).toFixed(0)}s  > ${s.now}`); }
     n++; const name = String(n).padStart(3, '0');
     if (!a.nopics) { await page.screenshot({ path: join(out, name + '.png') }); for (let i = 0; i < phones.length; i++) await phones[i].screenshot({ path: join(out, `${name}-phone${i}.png`) }); }
     if (s.now === 'done' || (Date.now() - t0) / 1000 > secs) { say('results: ' + JSON.stringify(s.hist)); if (s.errors.length) { bad += s.errors.length; say('SHOW ERRORS: ' + s.errors.join('\n')); } break; }
     await page.waitForTimeout(Math.max(30, n * every * 1000 - (Date.now() - t0)));
   }
   say('parts: ' + parts.map(p => p.join(' ')).join(', '));
+  if (!a.nopics) { say(`heaviest picture: ${peak.calls} draw calls, ${Math.round(peak.tris / 1000)}k triangles (keep under 450 and 500k)`); say('geometries/textures at each change: ' + heap.join(', ')); }
   if (!a.nopics) { const cols = +(a.cols || 4), rows = +(a.rows || 4), tw = +(a.tile || 480); for (let i = 0, k = 1; i < n; i += cols * rows, k++) { const fs = []; for (let j = i; j < Math.min(n, i + cols * rows); j++) fs.push(join(out, String(j + 1).padStart(3, '0') + '.png')); execFileSync('montage', [...fs, '-tile', `${cols}x`, '-geometry', `${tw}x+3+3`, '-background', '#222', join(out, `sheet-${k}.png`)]); } }
 } catch (e) { bad++; say('TOOL ERROR ' + String(e.stack || e).slice(0, 600)); } finally { await browser.close(); srv.kill(); free(); }
 writeFileSync(join(out, 'log.txt'), log.join('\n'));

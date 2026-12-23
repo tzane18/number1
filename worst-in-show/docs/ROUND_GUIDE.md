@@ -52,6 +52,14 @@ Files register themselves by existing. **Never edit shared files** (game, world,
 - `g.finish({ order, best, worst })` once, at the end. `order` is best first with ties in the same inner array and must contain **every** player in `g.players` exactly once. `best` and `worst.why` are what appears on the prize cards: under nine words, specific to what they did just now, funny, kind, with numbers when there are numbers ("Flew eleven metres. Backwards."). `worst` goes to the most spectacular disaster, not automatically to last place, and never to the winner.
 - `g.botPlay = (p, dt, send) => true` makes robots play properly using `p.bot.skill`, `.nerve`, `.speed` (0 to 1). They must look like real people: some good, some hopeless, all a little random. Families of three play against them, so they matter.
 
+## Small families, return visits, records
+
+- `g.players` is everybody on the stage. `g.people` leaves out the house contestants (robots that fill the stage when only three or four people play). Use `g.players` for layout and physics and for `g.finish`, and `g.people` for votes, turns, captains, who holds the pin, whose drawing is shown and who gets named. A house contestant has nobody in the room to cheer for it.
+- `editions: [{ id, name, note }]` on the Round, two or three of them, best first. The first visit of the evening is always the plain one. After that the title card shows the edition's name ("The Foggy Derby") and its note (nine words or fewer), and `g.edition` holds its id. An edition changes **one** thing that you could shout across the room. The thumb, the goal and the words on the phone never change.
+- `g.finish({ marks: { of: Map<Player, number>, less?: true, say: n => `${n.toFixed(1)} metres` } })` gives the evening a record to beat, with a name on it, and lets everybody beat their own last go. Only when the event has an honest number.
+- Nothing may be the same twice: shuffle where the hazards stand, which gags appear and in which order. If content can run out (shapes, scribbles, prompts), keep a module level `Set` of what has been used tonight and prefer the rest.
+- `g.venue` is 0 in the village and grows with every show of the evening (1 county, 2 Nationals, 3 World Finals, 4 the moon).
+
 ## Commentary
 
 `lines: { '<id>.title': [...], '<id>.something': [...] }`, spoken with `void g.say('<id>.something', { p }).catch(() => {})`. Lines are recorded by voice actors afterwards.
@@ -82,4 +90,5 @@ Checklist before you report:
 - [ ] Every phone always has a live job; phones say something useful at every moment.
 - [ ] Nobody can break it: nobody presses anything at all, everybody holds for ever, somebody disconnects (`p.on` false).
 - [ ] The first ten seconds make sense to somebody who did not read the title card.
+- [ ] No more than about 450 draw calls and 500 thousand triangles with 30 players (`see.mjs` prints it). Share geometry and materials, merge what never moves, make no new objects every frame.
 - [ ] At least one moment that made you laugh. If there is none, it is not finished.
