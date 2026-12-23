@@ -330,7 +330,7 @@ export class Show {
       this.sound.hurry(1); this.sound.dip(1, 0.3); this.sound.music(r.music);
       this.hud.title(ed?.name ?? r.name, r.how, no, { twist: ed?.note, record: rec ? `Record tonight: ${rec.name}, ${rec.say}` : undefined }); this.sound.play('stamp'); g.rest(r.how, g.players, r.name); if (ed) this.sound.play('gasp', { delay: 1 });
       const shown = this.clock.now; await r.set?.(g); void this.talk.say(ed ? 'edition' : r.id + '.title', { now: true }).then(() => { const z = g.players.find(p => p.extra === 'walk' && !this.noted.has(p)); if (z) { this.noted.add(z); return this.talk.say('house.sleep', { p: z }); } }).catch(() => {});
-      await this.clock.wait(Math.max(0.6, (ed ? 4 : 3.4) - (this.clock.now - shown))); await this.hud.open();
+      await this.clock.wait(Math.max(0.6, (ed ? 4 : 3.4) - (this.clock.now - shown))); this.hud.showJoin(false); await this.hud.open();
       await r.play(g);
       this.clock.abort(true); this.world.flushMoments(); this.world.slow = 1;
       const w = (g.result as Finish | null)?.worst, m = w && this.world.moments.get(w.p);

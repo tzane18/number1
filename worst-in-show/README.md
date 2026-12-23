@@ -1,0 +1,41 @@
+# Worst in Show
+
+The most prestigious competition for terrible drawings. A party game for 3 to 30 people in one room: one TV, everybody's phone, nothing to install.
+
+You draw yourself, badly, on your phone. Two seconds later your scribble has legs, a name tag and stage fright, and it spends the evening competing on the television against the scribbles of your relatives: hanging from balloons, creeping past a sleeping Grandma, running from a bull, dancing slightly out of time. Two announcers take it all extremely seriously. Best in Show and Worst in Show are equal honours.
+
+**Play:** open <https://worstinshow.pages.dev/tv> on a laptop that is connected to the TV. Phones point their camera at the code.
+**Host it:** <https://worstinshow.pages.dev/host> is one printable page, with rosettes to cut out. The same text is in [docs/HOST_GUIDE.md](docs/HOST_GUIDE.md).
+
+## Run it yourself
+
+```bash
+npm install
+npm run build
+npm start          # prints the address for the TV and for the phones
+```
+
+That is also the plan for an evening without internet: the laptop is the server, and phones join over the house Wi-Fi.
+
+## Where things are
+
+| Folder | What lives there |
+| --- | --- |
+| `src/stage` | The TV: the show, the paper theatre (three.js), sound, commentary |
+| `src/stage/rounds` | One file per event. A new file here is a new event: nothing else to register |
+| `src/stage/acts` | Everything between the events: arriving, opening, makeover, objections, prizes |
+| `src/phone` | The phone: one screen, a handful of controls ("pads"), no knowledge of the rules |
+| `src/server` | The relay. The same class runs on Cloudflare and on a laptop |
+| `src/content` | What the announcers say |
+| `tools` | Build, robots that play the game, pictures of every moment, load tests |
+| `docs` | [Why it is the way it is](docs/DESIGN.md), [research](docs/research.md), [how to build an event](docs/ROUND_GUIDE.md), [the prompts behind the decisions](docs/prompts/README.md), [deploying](docs/DEPLOY.md), [sound credits](docs/audio-credits.md) |
+
+## Watching robots play
+
+```bash
+npm run build
+node tools/see.mjs --only=derby --bots=10 --out=/tmp/derby        # a sheet of pictures of one event
+node tools/family.mjs --phones=3 --for=120 --out=/tmp/family      # real phone pages next to the TV
+node tools/crowd.mjs --phones=30 --for=100 --speed=3 --chaos      # a full living room over the real relay
+npm test                                                          # the relay, which must never fail on the night
+```

@@ -1,13 +1,14 @@
 // Sends the built game to Cloudflare Pages without needing the wrangler command line to be logged in.
 //   node tools/deploy/pages.mjs list                 prints a compact description of every file (see docs/DEPLOY.md)
 //   node tools/deploy/pages.mjs upload <token file>  uploads whatever Cloudflare does not have yet
+//   node tools/deploy/pages.mjs folder <dir>         puts the whole site into one folder, ready for wrangler pages deploy
 //
 // Pages asks for a list of path -> hash, then for the files. The hash is only a name for the content, so instead of
 // hashing every file we use sha256(group stamp + path), where the stamp is a digest of the whole group. That way the
 // list can be rebuilt from a few hundred characters, and a group that has not changed is never sent twice.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +21,13 @@ const stamp = {}; for (const [d, l] of Object.entries(groups)) { const h = creat
 const hashOf = f => { const d = f.slice(0, f.lastIndexOf('/') + 1); return sha(stamp[d] + f).slice(0, 32); };
 const TYPE = { html: 'text/html; charset=utf-8', js: 'application/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', woff2: 'font/woff2', mp3: 'audio/mpeg', bin: 'application/octet-stream', webmanifest: 'application/manifest+json', txt: 'text/plain; charset=utf-8', ico: 'image/x-icon' };
 
-if (cmd === 'list') {
+/** only these reach the code; everything else is a plain file, which is free */
+const ROUTES = '{"version":1,"include":["/ws/*","/health"],"exclude":[]}';
+
+if (cmd === 'folder') {
+  if (!tokenFile || existsSync(tokenFile)) { console.error('Name a folder that does not exist yet.'); process.exit(1); }
+  cpSync(web, tokenFile, { recursive: true }); cpSync(join(web, '..', 'front.js'), join(tokenFile, '_worker.js')); writeFileSync(join(tokenFile, '_routes.json'), ROUTES); console.log(`${files.length} files in ${tokenFile}`);
+} else if (cmd === 'list') {
   // "n-aa.bin n-ab.bin" becomes "n-*.bin:aa ab"
   const short = l => { const fam = new Map(); for (const f of l) { const m = /^(\w)-(.+)\.bin$/.exec(f), k = m ? `${m[1]}-*.bin` : ''; (fam.get(k) ?? fam.set(k, []).get(k)).push(m ? m[2] : f); } return [...fam].map(([k, v]) => k + ':' + v.join(' ')).join('|'); };
   console.log(JSON.stringify(Object.fromEntries(Object.entries(groups).map(([d, l]) => [d, [stamp[d], short(l)]]))));

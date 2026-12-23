@@ -27,7 +27,7 @@ type Say = { line?: string; name?: string };
  */
 export class Sound {
   ctx: AudioContext | null = null;
-  private master!: GainNode; private musicBus!: GainNode; private duck!: GainNode; private level!: GainNode; private sfxBus!: GainNode; private voiceBus!: GainNode; private bedBus!: GainNode;
+  private master!: GainNode; private musicBus!: GainNode; private duck!: GainNode; private level!: GainNode; private sfxBus!: GainNode; private voiceBus!: GainNode; private bedBus!: GainNode; /** effects take a step back while somebody speaks */ private aside!: GainNode;
   private man: Manifest = { sfx: {}, music: {}, voices: [], lines: {}, names: {} };
   private bufs = new Map<string, Promise<AudioBuffer | null>>();
   private cur: { name: string; src: AudioBufferSourceNode; gain: GainNode; at: number } | null = null;
@@ -53,7 +53,9 @@ export class Sound {
     const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
     const g = (v: number, to: AudioNode) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
     const limit = c.createDynamicsCompressor(); limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 14; limit.attack.value = 0.003; limit.release.value = 0.16; limit.connect(c.destination);
-    this.master = g(this.volume, limit); this.level = g(1, this.master); this.duck = g(1, this.level); this.musicBus = g(0.5, this.duck); this.bedBus = g(0.4, this.duck); this.sfxBus = g(0.85, this.master); this.voiceBus = g(1.15, this.master);
+    this.master = g(this.volume, limit); this.level = g(1, this.master); this.duck = g(1, this.level); this.musicBus = g(0.58, this.duck); this.bedBus = g(0.4, this.duck); this.aside = g(1, this.master); this.sfxBus = g(0.85, this.aside);
+    // the two announcers have to be heard over thirty relatives: even them out, which also makes them about twice as loud
+    const press = c.createDynamicsCompressor(); press.threshold.value = -28; press.knee.value = 12; press.ratio.value = 3; press.attack.value = 0.004; press.release.value = 0.16; press.connect(this.master); this.voiceBus = g(1, press);
     void c.resume();
     void this.ready.then(() => { for (const n of ['pop', 'boing', 'ding', 'tick', 'go', 'join', 'whoosh', 'curtain', 'cheer', 'thud', 'splat'] as Sfx[]) for (const f of this.man.sfx[n] ?? []) void this.load('/audio/sfx/' + f); if (this.wantMusic) this.music(this.wantMusic); });
   }
@@ -158,12 +160,13 @@ export class Sound {
     this.quiet();
     let t = c.currentTime + 0.02; const t0 = t;
     for (const b of bufs) { const s = c.createBufferSource(); s.buffer = b; s.connect(this.voiceBus); s.start(t); this.talking.push(s); t += b!.duration - 0.03; }
-    const len = t - t0; this.duck.gain.cancelScheduledValues(c.currentTime); this.duck.gain.setTargetAtTime(0.3, c.currentTime, 0.05); this.duck.gain.setTargetAtTime(1, c.currentTime + len, 0.2);
+    const len = t - t0; this.lower(this.duck, 0.26, len); this.lower(this.aside, 0.7, len);
     return len;
   }
+  private lower(g: GainNode, to: number, secs: number) { const n = this.ctx!.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(to, n, 0.05); g.gain.setTargetAtTime(1, n + secs, 0.2); }
   private speech = 0;
   private quiet() { for (const s of this.talking) { try { s.stop(); } catch { /* finished */ } } this.talking = []; }
-  shush() { this.speech++; this.quiet(); if (this.ctx) { this.duck.gain.cancelScheduledValues(this.ctx.currentTime); this.duck.gain.setTargetAtTime(1, this.ctx.currentTime, 0.15); } }
+  shush() { this.speech++; this.quiet(); if (this.ctx) for (const g of [this.duck, this.aside]) { g.gain.cancelScheduledValues(this.ctx.currentTime); g.gain.setTargetAtTime(1, this.ctx.currentTime, 0.15); } }
   pause(on: boolean) { if (!this.ctx) return; if (on) void this.ctx.suspend(); else void this.ctx.resume(); }
 }
 

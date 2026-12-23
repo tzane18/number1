@@ -30,7 +30,7 @@ try {
   const q = new URLSearchParams({ bots: String(a.bots ?? 6), speed: String(speed), ...(a.lobby ? {} : { auto: '1' }), ...(a.nopics ? { blind: '1' } : {}), ...(a.draft ? { draft: '1' } : {}), ...(a.only ? { only: String(a.only) } : {}), ...(a.seed ? { seed: String(a.seed) } : {}), ...Object.fromEntries(['edition', 'venue', 'traps', 'played'].filter(k => a[k] !== undefined).map(k => [k, String(a[k])])), ...(a.events ? { events: String(a.events) } : {}) });
   await page.goto(`http://localhost:${port}/tv?${q}${a.q ? '&' + a.q : ''}`);
   if (a.lobby) { await page.waitForSelector('.gate .go'); await page.waitForTimeout(400); await page.screenshot({ path: join(out, 'gate.png') }); await page.click('.gate .go'); }
-  await page.waitForFunction(() => window.wis?.show?.joinInfo?.code, null, { timeout: 20000 });
+  await page.waitForFunction(() => window.wis?.show?.joinInfo?.code, null, { timeout: 45000 });
   const code = await page.evaluate(() => window.wis.show.joinInfo.code);
   const phones = [];
   for (let i = 0; i < +(a.phones || 0); i++) { const cx = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); const p = await cx.newPage(); watch(p, 'phone' + i); await p.goto(`http://localhost:${port}/${code}`); phones.push(p); }

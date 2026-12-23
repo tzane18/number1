@@ -1,0 +1,39 @@
+# How to host
+
+The printable version of this page, with four rosettes to cut out, is at <https://worstinshow.pages.dev/host>.
+
+1. Connect a laptop to the TV with a cable. In Chrome or Edge open **worstinshow.pages.dev/tv**, press **Open the doors** and turn the sound up.
+2. Everybody points a phone camera at the code on the TV. Nothing to install, and Wi-Fi or mobile data are both fine.
+3. Everybody draws themselves, badly. The first person in is the host: their phone has the **Start** button.
+
+## Good to know
+
+* **Explain nothing.** The TV does it, in one sentence, before every event.
+* **The next show starts by itself** after the prizes, in a bigger place. To stop, press "Back to the green".
+* **The three lines on the host's phone** open a menu: pause, skip an event, never play it again, a short or a long show, or just one event.
+* **Three or four people?** The house lends you a few creatures to fill the stage. They cannot win.
+* **No phone?** Share one. A child and a grandparent on one phone are the team to beat.
+* **Late arrivals** point at the small code in the corner between two events, and join at the next one. Whoever goes to bed leaves a sleepwalker behind.
+* **Drawings, plasters and records** are still there tomorrow if you use the same laptop and browser. After two weeks they are gone.
+
+## If something is wrong
+
+| | |
+| --- | --- |
+| The TV reacts late | Switch the TV to Game Mode. Use a cable: casting from a phone or laptop adds a delay you can feel. |
+| No sound | Click once on the laptop's page, then check that the laptop sends its sound to the TV. |
+| Jerky picture | Plug in the laptop's charger and close other tabs. The game also makes itself lighter after a few seconds. |
+| A phone lost the TV | Wait five seconds, or reload the page. The seat and the points are kept. |
+| The laptop was restarted | Open the same address in the same browser. Everybody is still there, and the show carries on where it was. |
+| The announcer cannot say a name | Tap your own face on the phone while you wait, and try a nickname. |
+| The browser built into a smart TV | It may work, but it was not made for this. Use a laptop. |
+| An old phone | iPhones and iPads from iOS 12 on, and Android phones with a Chrome from 2018 or later. |
+| No internet at all | See "Run it yourself" in the README: the laptop can be the server. |
+
+## Keys on the laptop
+
+Space pauses and carries on, N skips an event, the up and down arrows change the volume, F is full screen, B adds a house creature while you wait on the green.
+
+## For the best evening
+
+Try it for ten minutes the day before with two phones, on the real TV. On the night: lights down, sound up, and let whoever complains most about games go first.

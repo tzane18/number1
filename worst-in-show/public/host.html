@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worst in Show: how to host, and rosettes to print</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: Abril; src: url(/fonts/abril.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: Shantell; src: url(/fonts/shantell.woff2) format('woff2'); font-weight: 300 900; font-display: swap; }
+@page { margin: 11mm; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; background: #7a1c26; color: #1d1a26; font: 500 17px/1.42 Shantell, 'Comic Sans MS', sans-serif; }
+main { max-width: 860px; margin: 28px auto; padding: 0 16px; }
+.sheet { background: #fffdf6; border-radius: 22px 28px 20px 30px / 28px 20px 30px 22px; padding: 34px 40px; margin-bottom: 28px; box-shadow: 0 14px 40px rgba(0,0,0,.35); }
+h1 { font: 400 58px/.95 Abril, Georgia, serif; margin: 0 0 6px; text-align: center; } h1 i { display: block; font-style: normal; font-size: 22px; color: #d8392f; letter-spacing: .2em; margin: 4px 0; }
+h2 { font: 400 29px/1.1 Abril, Georgia, serif; margin: 26px 0 8px; } p { margin: 6px 0; }
+.lead { text-align: center; font-size: 19px; margin-bottom: 18px; }
+ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+ol li { background: #f7ecd2; border-radius: 16px 20px 14px 22px; padding: 14px 16px 14px; } ol b.n { display: block; font: 400 38px/1 Abril, Georgia, serif; color: #d8392f; }
+ul { margin: 0; padding-left: 20px; } li { margin: 4px 0; }
+table { width: 100%; border-collapse: collapse; } td { vertical-align: top; padding: 6px 8px 6px 0; border-top: 2px dotted #cdbf9d; } td:first-child { width: 33%; font-weight: 800; padding-right: 14px; }
+.adr { font-weight: 800; color: #a51f2b; white-space: nowrap; }
+.roses { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; justify-items: center; } .roses svg { width: 100%; max-width: 330px; height: auto; }
+.bar { text-align: center; margin: 0 0 22px; } button { font: 800 21px Shantell, sans-serif; border: 0; border-radius: 18px 22px 16px 24px; background: #23994a; color: #fff; padding: 13px 28px; box-shadow: 0 5px 0 rgba(0,0,0,.35); cursor: pointer; }
+.cut { text-align: center; color: #6b6472; margin: 0 0 8px; }
+@media (max-width: 640px) { ol { grid-template-columns: 1fr; } .sheet { padding: 24px 20px; } }
+@media print { body { background: none; font-size: 10pt; line-height: 1.3; } main { max-width: none; margin: 0; padding: 0; } .sheet { box-shadow: none; border-radius: 0; padding: 0; margin: 0; background: none; break-after: page; } .sheet:last-child { break-after: auto; } .bar { display: none; } h1 { font-size: 34pt; } h1 i { display: inline; font-size: 15pt; margin: 0 .5em; vertical-align: .5em; } .lead { font-size: 11pt; margin-bottom: 9pt; } ol li { padding: 8pt 10pt; } ol b.n { font-size: 24pt; } h2 { font-size: 16pt; margin: 11pt 0 3pt; } li { margin: 2.4pt 0; } td { padding: 3.4pt 8pt 3.4pt 0; } .roses svg { max-width: 84mm; } }
+</style>
+</head>
+<body>
+<main>
+<div class="bar"><button onclick="print()">Print this</button></div>
+<section class="sheet">
+<h1>Worst<i>IN</i>Show</h1>
+<p class="lead">How to put on the most prestigious competition for terrible drawings.<br>One TV, everybody's phone, 3 to 30 people, about ten minutes a show.</p>
+<ol>
+<li><b class="n">1</b>Connect a laptop to the TV with a cable. In Chrome or Edge open <span class="adr">worstinshow.pages.dev/tv</span>, press <b>Open the doors</b> and turn the sound up.</li>
+<li><b class="n">2</b>Everybody points a phone camera at the code on the TV. Nothing to install, and Wi-Fi or mobile data are both fine.</li>
+<li><b class="n">3</b>Everybody draws themselves, badly. The first person in is the host: their phone has the <b>Start</b> button.</li>
+</ol>
+<h2>Good to know</h2>
+<ul>
+<li><b>Explain nothing.</b> The TV does it, in one sentence, before every event.</li>
+<li><b>The next show starts by itself</b> after the prizes, in a bigger place. To stop, press “Back to the green”.</li>
+<li><b>The three lines on the host's phone</b> open a menu: pause, skip an event, never play it again, a short or a long show, or just one event.</li>
+<li><b>Three or four people?</b> The house lends you a few creatures to fill the stage. They cannot win.</li>
+<li><b>No phone?</b> Share one. A child and a grandparent on one phone are the team to beat.</li>
+<li><b>Late arrivals</b> point at the small code in the corner between two events, and join at the next one. Whoever goes to bed leaves a sleepwalker behind.</li>
+<li><b>Drawings, plasters and records</b> are still there tomorrow if you use the same laptop and browser.</li>
+</ul>
+<h2>If something is wrong</h2>
+<table>
+<tr><td>The TV reacts late</td><td>Switch the TV to Game Mode. Use a cable: casting from a phone or laptop adds a delay you can feel.</td></tr>
+<tr><td>No sound</td><td>Click once on the laptop's page, then check that the laptop sends its sound to the TV.</td></tr>
+<tr><td>Jerky picture</td><td>Plug in the laptop's charger and close other tabs. The game also makes itself lighter after a few seconds.</td></tr>
+<tr><td>A phone lost the TV</td><td>Wait five seconds, or reload the page. The seat and the points are kept.</td></tr>
+<tr><td>The laptop was restarted</td><td>Open the same address in the same browser. Everybody is still there, and the show carries on where it was.</td></tr>
+<tr><td>The announcer cannot say a name</td><td>Tap your own face on the phone while you wait, and try a nickname.</td></tr>
+</table>
+<h2>For the best evening</h2>
+<p>Try it for ten minutes the day before with two phones, on the real TV. On the night: lights down, sound up, and let whoever complains most about games go first.</p>
+</section>
+<section class="sheet">
+<p class="cut">Print in colour, cut out, and pin them on whoever deserves it.</p>
+<div class="roses" id="roses"></div>
+</section>
+</main>
+<script>
+// Rosettes, cut from paper by a slightly unsteady hand.
+(function () {
+  var seed = 7; function r() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+  function ring(n, a, b, fill, turn) { var d = ''; for (var i = 0; i < n * 2; i++) { var t = (i / (n * 2)) * Math.PI * 2 + turn, q = (i % 2 ? a : b) + (r() - .5) * 3, m = t + Math.PI / (n * 2), c = (a + b) / 2 + (i % 2 ? 7 : 7); d += (i ? 'Q' + (Math.cos(t - Math.PI / (n * 2)) * c).toFixed(1) + ' ' + (Math.sin(t - Math.PI / (n * 2)) * c).toFixed(1) + ' ' : 'M') + (Math.cos(t) * q).toFixed(1) + ' ' + (Math.sin(t) * q).toFixed(1) + ' '; } return '<path d="' + d + 'Z" fill="' + fill + '" stroke="rgba(0,0,0,.22)" stroke-width="1.6"/>'; }
+  function pleats(n, a, b) { var s = ''; for (var i = 0; i < n; i++) { var t = (i / n) * Math.PI * 2; s += '<path d="M' + (Math.cos(t) * a).toFixed(1) + ' ' + (Math.sin(t) * a).toFixed(1) + 'L' + (Math.cos(t) * b).toFixed(1) + ' ' + (Math.sin(t) * b).toFixed(1) + '" stroke="rgba(0,0,0,.16)" stroke-width="2"/>'; } return s; }
+  function rose(top, big, small, c, dark) {
+    var tail = '<path d="M-46 96 L-92 268 L-54 246 L-28 276 L4 110Z" fill="' + dark + '" stroke="rgba(0,0,0,.22)" stroke-width="1.6"/><path d="M46 96 L92 268 L54 246 L28 276 L-4 110Z" fill="' + c + '" stroke="rgba(0,0,0,.22)" stroke-width="1.6"/>';
+    var words = '<text y="-40" font-size="21" font-family="Shantell" font-weight="800">' + top + '</text><text y="' + 14 + '" font-size="' + (big.length > 5 ? 46 : big.length > 4 ? 51 : 56) + '" font-family="Abril, Georgia">' + big + '</text><text y="44" font-size="24" font-family="Abril, Georgia">' + small + '</text>';
+    var eyes = '<g stroke="#1d1a26" stroke-width="3"><circle cx="-15" cy="-73" r="11" fill="#fff"/><circle cx="13" cy="-75" r="9" fill="#fff"/></g><circle cx="-12" cy="-69" r="4.6"/><circle cx="11" cy="-72" r="4"/>';
+    return '<svg viewBox="-150 -152 300 440">' + tail + ring(22, 124, 140, dark, 0) + ring(20, 106, 120, c, .1) + pleats(44, 92, 122) + '<circle r="94" fill="#fffdf6" stroke="rgba(0,0,0,.25)" stroke-width="1.6"/><circle r="86" fill="none" stroke="' + c + '" stroke-width="4"/><g text-anchor="middle" fill="#1d1a26">' + eyes + words + '</g></svg>';
+  }
+  document.getElementById('roses').innerHTML = rose('', 'Best', 'in Show', '#f5b52e', '#c98412') + rose('', 'Worst', 'in Show', '#8a3fd1', '#5d2496') + rose('', 'Nearly', 'Best in Show', '#e5342b', '#a51f2b') + rose('', 'Most', 'Improved', '#23994a', '#145f2d');
+})();
+</script>
+</body>
+</html>

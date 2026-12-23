@@ -139,8 +139,10 @@ function askCode(err = '') {
   const go = () => { code = cleanCode(box.value); if (code.length === 4) { box.blur(); connect(); } else play('no'); };
   box.addEventListener('input', () => { box.value = cleanCode(box.value); if (box.value.length === 4) go(); });
   box.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-  show(h('div.join', null, logo(), h('div.mid', null, 'Type the four letters from the TV'), box, h('div.err', null, err), press(h('button.btn.go', null, 'Join'), go), h('div.small', null, 'No TV open yet? On the big screen go to ', h('b', null, location.host + '/tv'))), 'plain');
-  setTimeout(() => box.focus(), 60);
+  // somebody who opens the short address on a laptop is most likely the one who is setting up the television
+  const desk = innerWidth >= 900 && matchMedia('(pointer: fine)').matches;
+  show(h('div.join', null, logo(), desk ? h('div.mid', null, 'Is this the big screen that everybody will look at?') : null, desk ? h('a.btn.go', { href: '/tv' }, 'Yes, open the show here') : null, h('div.mid', null, desk ? 'Or join in with the four letters from the TV' : 'Type the four letters from the TV'), box, h('div.err', null, err), press(h('button.btn' + (desk ? '.pale' : '.go'), null, 'Join'), go), desk ? null : h('div.small', null, 'No TV open yet? On the big screen go to ', h('b', null, location.host + '/tv'))), 'plain');
+  if (!desk) setTimeout(() => box.focus(), 60);
 }
 
 const SILLY = ['Sir Wobbles', 'Big Mavis', 'Turbo Nan', 'Captain Gravy', 'Biscuit', 'Lord Socks', 'Pickle', 'Disco Ken', 'Aunty Chaos', 'Spud', 'Doctor Noodle', 'Princess Bus'];

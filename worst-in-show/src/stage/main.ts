@@ -45,7 +45,7 @@ function gate(): Promise<void> {
     const go = () => { removeEventListener('keydown', key); sound.unlock(); sound.play('fanfare'); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); el.remove(); ok(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
     const open = h('button.go', { onclick: go }, 'Open the doors'), hint = h('div', { style: 'font-size:calc(40*var(--u));opacity:.9' }, 'Put this on the biggest screen you have and turn the sound up');
-    const el = h('div.gate', null, h('h1.logo', { html: 'Worst<i>IN</i>Show' }), h('div', null, 'The most prestigious competition for terrible drawings'), open, hint);
+    const el = h('div.gate', null, h('h1.logo', { html: 'Worst<i>IN</i>Show' }), h('div', null, 'The most prestigious competition for terrible drawings'), open, hint, h('a', { href: '/host', target: '_blank', style: 'position:absolute;bottom:calc(46*var(--u));color:#ffe9b8;font-size:calc(30*var(--u))' }, 'How to host, and rosettes to print'));
     hud.root.append(el); addEventListener('keydown', key);
     // the same people as last time, or a new crowd? The relay needs a moment to remember
     let looks = 0; const look = setInterval(() => {

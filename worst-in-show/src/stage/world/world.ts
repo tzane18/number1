@@ -33,7 +33,7 @@ export class World {
   readonly sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private props: Prop[] = [];
-  private tags = new Map<Puppet, Tag>();
+  private tags = new Map<Puppet, Tag>(); /** names that stay, so that a passing remark can give way to them again */ private names = new Map<Puppet, { text: string; c?: string; size?: number }>();
   private byPlayer = new Map<Player, Puppet>();
   private ticks: ((dt: number, t: number) => void)[] = [];
   private t = 0;
@@ -120,15 +120,15 @@ export class World {
   /** A puppet that belongs to nobody. */
   extra(d: Doodle, colour = '#1d1a26', res = 256): Puppet { return this.crew.add(d, colour, res); }
   removePuppet(u: Puppet) { this.untag(u); for (const [p, q] of this.byPlayer) if (q === u) this.byPlayer.delete(p); this.crew.remove(u); }
-  /** Float a name over a puppet. `secs` makes it temporary. */
+  /** Float a name over a puppet. `secs` makes it temporary, and afterwards the lasting one comes back by itself. */
   tag(u: Puppet, text: string, o: { c?: string; secs?: number; size?: number } = {}) {
-    const old = this.tags.get(u);
-    if (old && old.text === text) { old.left = o.secs ?? Infinity; return; }
-    this.untag(u);
+    const old = this.tags.get(u), lasting = this.names.get(u); if (o.secs === undefined) this.names.set(u, { text, c: o.c, size: o.size });
+    if (old && old.text === text) { old.left = lasting?.text === text ? Infinity : o.secs ?? Infinity; return; }
+    if (old) old.dispose();
     let small = ''; for (const [p, q] of this.byPlayer) if (q === u && p.extra && text === p.name) small = p.extra === 'walk' ? 'asleep' : 'house';
     this.tags.set(u, new Tag(this.scene, text, o.c ?? '#1d1a26', o.secs ?? Infinity, o.size ?? 1, small));
   }
-  untag(u: Puppet) { const t = this.tags.get(u); if (t) { t.dispose(); this.tags.delete(u); } }
+  untag(u: Puppet) { this.names.delete(u); const t = this.tags.get(u); if (t) { t.dispose(); this.tags.delete(u); } }
   /** Name everybody for as long as there is room. In a big crowd names show for a few seconds, long enough to find yourself. */
   tagAll(ps: Player[], limit = 12) { for (const p of ps) { const u = this.byPlayer.get(p); if (u) this.tag(u, p.name, ps.length <= limit ? { c: p.c } : { c: p.c, secs: 4.5, size: 0.8 }); } }
 
@@ -190,10 +190,12 @@ export class World {
   /** Clear the stage completely. */
   strike() {
     for (const t of this.tags.values()) t.dispose();
-    this.tags.clear(); this.byPlayer.clear(); this.crew.clear(); this.bits.clear();
+    this.tags.clear(); this.names.clear(); this.byPlayer.clear(); this.crew.clear(); this.bits.clear();
     for (const p of this.props) p.dispose();
     this.props = []; this.ticks = [];
     this.set.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !(m.geometry.userData.keep)) m.geometry.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; for (const k of Array.isArray(mat) ? mat : mat ? [mat] : []) if (!k.userData.keep) { (k as THREE.MeshStandardMaterial).map?.dispose?.(); k.dispose(); } });
+    // pictures of things that were thrown away in the middle of an event. Anything that is still wanted is simply sent again
+    for (const t of uploaded) if (!t.userData.keep) { uploaded.delete(t); t.dispose(); }
     this.set.removeFromParent();
     this.set = new THREE.Group(); this.scene.add(this.set);
     this.slow = 1; this.trauma = 0; this.stop = 0; this.tape = []; this.films = []; this.wanted = []; this.moments.clear(); this.replaying = false;
@@ -224,11 +226,14 @@ export class World {
     // after the camera, so that scenery which travels with the view is never a frame behind
     for (const f of this.ticks) f(act, this.t);
     this.sun.target.position.set(s.lx, s.ly * 0.4, s.lz); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 50);
-    for (const [u, t] of this.tags) if (!t.update(dt, u, this.cam)) { t.dispose(); this.tags.delete(u); }
+    for (const [u, t] of [...this.tags]) if (!t.update(dt, u, this.cam)) { t.dispose(); this.tags.delete(u); const n = this.names.get(u); if (n) this.tag(u, n.text, n); }
     if (!this.blind) this.renderer.render(this.scene, this.cam);
   }
   private asp = 0;
 }
+/** Every picture that is on the graphics card right now: the renderer starts to listen for its end the moment it is sent there. */
+const uploaded = new Set<THREE.Texture>();
+{ const T = THREE.Texture.prototype as unknown as { addEventListener(type: string, fn: unknown): void }, listen = T.addEventListener; T.addEventListener = function (this: THREE.Texture, type, fn) { if (type === 'dispose') uploaded.add(this); listen.call(this, type, fn); }; }
 interface Snap { u: Puppet; x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number; turn: number; scale: number; face: Puppet['face']; mood: Puppet['mood']; visible: boolean }
 interface PropSnap { o: THREE.Object3D; p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3; v: boolean }
 export interface Moment { p: Player; u: Puppet; how: number; at: number; frames: { t: number; s: Snap[]; o: PropSnap[] }[] }
