@@ -71,11 +71,13 @@ const FIVE = 5000;
 export async function duel(g: Game, p: Player, rival: Player): Promise<boolean> {
   const w = g.world, two = [p, rival], us = await court(g, two), at = new Map(two.map((q, i) => [q, { u: us[i]!, down: 0, up: 0 }])), oldIn = g.onInput, oldBot = g.botPlay;
   await g.say('objection.duel', { now: true });
-  g.onInput = (q, i) => { const s = at.get(q); if (!s || s.up || q.pad?.k !== 'btn') return; const t = i.t ?? g.ms; if (i.v === 1 && !s.down) { s.down = t; s.u.mood = 'brace'; s.u.punch(-0.25); g.play('inflate', { vol: 0.5 }); w.tag(s.u, 'counting…', { c: q.c, size: 1.2 }); } else if (i.v !== 1 && s.down) { s.up = Math.max(t, s.down + 1); s.u.mood = 'idle'; s.u.punch(0.4); g.play('deflate', { vol: 0.6 }); w.tag(s.u, '?', { c: q.c, size: 1.6 }); g.rest('Locked in. Look up!', [q]); } };
+  // the gallery has a horn each
+  let horn = 0; const honk = (q: Player) => { if (g.now < horn) return; horn = g.now + 0.22; g.play('horn', { vol: 0.32, rate: 1.7 + (q.slot % 7) * 0.12, pan: -0.6 + (q.slot % 5) * 0.2 }); w.bits.burst('feather', -9.4 + (q.slot % 7) * 1.5, 3, -2.6, 2); };
+  g.onInput = (q, i) => { const s = at.get(q); if (!s && q.pad?.k === 'btn') honk(q); if (!s || s.up || q.pad?.k !== 'btn') return; const t = i.t ?? g.ms; if (i.v === 1 && !s.down) { s.down = t; s.u.mood = 'brace'; s.u.punch(-0.25); g.play('inflate', { vol: 0.5 }); w.tag(s.u, 'counting…', { c: q.c, size: 1.2 }); } else if (i.v !== 1 && s.down) { s.up = Math.max(t, s.down + 1); s.u.mood = 'idle'; s.u.punch(0.4); g.play('deflate', { vol: 0.6 }); w.tag(s.u, '?', { c: q.c, size: 1.6 }); g.rest('Locked in. Look up!', [q]); } };
   g.botPlay = (q, dt, send) => { const s = at.get(q), b = q.bot!; if (!s) return false; b.t -= dt; if (b.plan !== q.padId) { b.plan = q.padId; b.t = g.rng.range(0.6, 1.8); } if (b.t <= 0) { send({ v: s.down ? 0 : 1, t: g.ms }); b.t = s.down && !s.up ? 5 + g.rng.bell() * (1.3 - b.skill) * 2 : 99; } return true; };
   try {
-    g.pads({ k: 'btn', mode: 'hold', label: 'HOLD', sub: 'Let go after exactly 5 seconds', tone: '#d8392f' }, two); g.rest('Count out loud!', g.all.filter(q => !two.includes(q)), 'Badly. Put them off!');
-    g.hud.prompt('Exactly five seconds!', 'Everybody else: count out loud and put them off');
+    g.pads({ k: 'btn', mode: 'hold', label: 'HOLD', sub: 'Let go after exactly 5 seconds', tone: '#d8392f' }, two); g.pads({ k: 'btn', mode: 'tap', label: 'HONK!', sub: 'Put them off', tone: '#ff7f1f', note: 'And count out loud. Badly!' }, g.all.filter(q => !two.includes(q)));
+    g.hud.prompt('Exactly five seconds!', 'Everybody else: count out loud, badly, and honk');
     const from = g.now; await g.loop((_, t) => { for (const s of at.values()) if (s.down && !s.up) s.u.spin = Math.sin(t * 22) * 0.05; return [...at.values()].every(s => s.up) || g.now - from > 14; });
   } finally { g.onInput = oldIn; g.botPlay = oldBot; for (const s of at.values()) s.u.spin = 0; }
   const off = (q: Player) => { const s = at.get(q)!; return s.up ? Math.abs(s.up - s.down - FIVE) : 1e9; }, say = (q: Player) => { const s = at.get(q)!; return s.up ? ((s.up - s.down) / 1000).toFixed(2) : 'nothing'; }, won = off(p) < off(rival);
