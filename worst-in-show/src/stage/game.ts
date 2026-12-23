@@ -126,7 +126,7 @@ export class Game {
     if (k === 'btn' || k === 'puff') {
       if (typeof i.v === 'number') { p.held = i.v === 1; p.heldAt = t; p.fainted = i.v === 2; if (k === 'btn' && p.pad.mode === 'once' && i.v === 1) p.done = true; }
       if (typeof i.n === 'number' && k === 'btn') p.taps += Math.min(12, Math.max(0, i.n | 0));
-    } else if (k === 'draw') { if (i.d) { const d = cleanDoodle(i.d); if (inkBox(d)) p.draft = d; } if (i.done) p.done = true; }
+    } else if (k === 'draw') { if (i.d) { const d = cleanDoodle(i.d); if (inkBox(d)) p.draft = d; } if (i.done) p.done = true; else if (i.w === 'again') p.done = false; }
     else if (k === 'sling') { if (typeof i.a === 'number' && typeof i.p === 'number' && Number.isFinite(i.a + i.p)) { p.aim = { a: i.a, p: Math.min(1, Math.max(0, i.p)) }; p.done = true; } }
     else if (k === 'pick') { const n = p.pad.opts.length; if (Array.isArray(i.m)) { p.choices = [...new Set(i.m.filter(x => Number.isInteger(x) && x >= 0 && x < n))].slice(0, p.pad.max ?? 1); p.choice = p.choices[0] ?? -1; } else if (Number.isInteger(i.i) && i.i! >= 0 && i.i! < n) { p.choice = i.i!; p.choices = [i.i!]; } p.done = p.choices.length > 0; }
     else if (k === 'slide') { if (typeof i.v === 'number' && Number.isFinite(i.v)) p.slide = Math.min(1, Math.max(0, i.v)); }

@@ -7,7 +7,7 @@ import { h } from '../ui/hud';
 import { makeCutout } from '../world/cutout';
 import type { Mood, Puppet } from '../world/puppet';
 import { addOne, makeoverLines, nightcap, PRICE } from './_makeover_art';
-import { buildBackstage, buildRunway, floorAt, GOLD, GREEN, RED, RUN, type Booth, type Runway } from './_makeover_set';
+import { buildBackstage, buildRunway, dim, floorAt, GOLD, GREEN, RED, RUN, type Booth, type Runway } from './_makeover_set';
 
 export { makeoverLines };
 addLines(makeoverLines);
@@ -19,7 +19,7 @@ const had = new Set<Oops>(), hurt = new Set<string>();
 
 /** Poses nobody has ever held on purpose. `up` is how far off the floor they hang while the picture is taken. */
 const POSES: { mood: Mood; spin?: number; up?: number; punch?: number }[] = [
-  { mood: 'air', up: 0.75, spin: 0.2 }, { mood: 'dance', spin: Math.PI }, { mood: 'sit', spin: 1.25, up: 0.1 }, { mood: 'cheer', spin: -0.45 }, { mood: 'flail', up: 0.5, spin: -0.3 }, { mood: 'float', spin: 0.55, up: 0.15 }, { mood: 'sit', up: 0.7 }, { mood: 'dizzy', spin: -0.7, up: 0.1 }, { mood: 'air', up: 0.3, spin: -1.3 }, { mood: 'brace', spin: 0.3, punch: 0.4 },
+  { mood: 'air', up: 0.75, spin: 0.2 }, { mood: 'dance', spin: Math.PI }, { mood: 'sit', spin: 1.25, up: 0.45 }, { mood: 'cheer', spin: -0.45 }, { mood: 'flail', up: 0.5, spin: -0.3 }, { mood: 'float', spin: 0.55, up: 0.15 }, { mood: 'sit', up: 0.7 }, { mood: 'dizzy', spin: -0.7, up: 0.1 }, { mood: 'air', up: 0.6, spin: -1.2 }, { mood: 'brace', spin: 0.3, punch: 0.4 },
 ];
 
 /**
@@ -52,7 +52,7 @@ async function backstage(g: Game, ps: Player[], dress: (p: Player) => void, duri
   for (const p of ps) if (p.d) p.d = { s: p.d.s.slice(0, 120), e: p.d.e };
   g.robotArt = p => addOne(p.d, r);
   const who = ps.filter(p => p.extra !== 'walk'), pool = who.filter(p => !isHouse(p)), from = g.now, end = from + 25;
-  let count = 0, last: Player | null = null, final: Booth | null = null, roll = 0, slim = '', hurry = false, bird = from + r.range(3, 4.5), said = false;
+  let count = 0, last: Player | null = null, final: Booth | null = null, roll = 0, slim = '', wrote = 0, hurry = false, bird = from + r.range(3, 4.5);
   const ready = (b: Booth) => {
     b.done = true; b.doneAt = g.now; b.shake = 0; for (const m of [b.lamp, b.halo]) (m.material as import('three').MeshBasicMaterial).color.copy(GREEN);
     b.thumb.visible = true; g.sound.ladder(count++, 0.4); g.play('pop', { vol: 0.4, pan: b.x / B.wide }); w.bits.burst('star', b.x + 0.6, b.y + 1.9, b.z + 1.1, 7, { speed: 3.4, life: 0.9, size: 0.2, colours: ['#5dff8a', '#ffffff', b.p.c] }); if (pool.includes(b.p)) last = b.p;
@@ -83,10 +83,10 @@ async function backstage(g: Game, ps: Player[], dress: (p: Player) => void, duri
       const k = b.done ? clamp((now - b.doneAt) * 4) : 0; if (b.done) { const pop = 1 + Math.sin(Math.min(1, (now - b.doneAt) * 2.4) * Math.PI) * 0.45; b.thumb.scale.setScalar(k * pop); b.thumb.rotation.z = Math.sin(t * 5 + b.x) * 0.12; } else (b.halo.material as import('three').MeshBasicMaterial).opacity = 0.22 + Math.sin(t * 7 + b.x * 2) * 0.16;
     }
     if (flight.on) { flight.vy -= 17 * dt; chicken.x += flight.vx * dt; chicken.z = Math.min(4.4, chicken.z + 2.4 * dt); chicken.y += flight.vy * dt; if (chicken.y < 0) { chicken.y = 0; if (flight.vy < -3) g.play('squeak', { vol: 0.3, rate: 0.9 }); flight.vy = r.chance(0.25) ? 4 : 0; chicken.mood = 'run'; flight.vx = flight.dir * 7.5; } chicken.vx = flight.vx; if (Math.abs(chicken.x) > B.wide + 2) { flight.on = false; chicken.visible = false; } }
-    else if (now > bird && now < end - 3) { bird = now + r.range(6.5, 9); const l = B.booths.filter(b => !b.done && b.p.extra !== 'walk'); if (l.length) { release(r.pick(l)); if (!said && !g.talk.busy) { said = true; } } }
+    else if (now > bird && now < end - 3) { bird = now + r.range(6.5, 9); const l = B.booths.filter(b => !b.done && b.p.extra !== 'walk'); if (l.length) release(r.pick(l)); }
     if (now - from > 3.4 && now < end) {
       // the whole room should know who we are waiting for
-      const names = B.booths.filter(b => !b.done && pool.includes(b.p) && (b.p.bot || b.p.on) && !b.p.asleep).map(b => b.p.name), text = !left ? 'All dressed!' : left <= 3 ? `Still in there: ${names.join(', ')}` : `Still in there: ${left}`; if (text !== slim) { slim = text; g.hud.prompt(text, undefined, true); }
+      const names = B.booths.filter(b => !b.done && pool.includes(b.p) && (b.p.bot || b.p.on) && !b.p.asleep).map(b => b.p.name), text = !left ? 'All dressed!' : left <= 3 ? `Still in there: ${names.join(', ')}` : `Still in there: ${left}`; if (text !== slim && now - wrote > 0.6) { slim = text; wrote = now; g.hud.prompt(text, undefined, true); }
       if (!hurry && now > end - 10 && left > 1) { hurry = true; quiet(g.say('mk.hurry')); }
       if (left === 1 && pool.length > 1 && !final && end - now > 1.5) {
         final = lone; const b = final!; quiet(g.say('mk.last', { p: b.p, now: true })); g.sound.dip(0.35, 0.3); g.fx(b.p, { m: 'Everybody is waiting!', sub: 'No pressure.', v: [60, 40, 60, 40, 60], ms: 1500 });
@@ -97,7 +97,7 @@ async function backstage(g: Game, ps: Player[], dress: (p: Player) => void, duri
   });
   g.later(5.2, () => quiet(g.say('mk.back')));
 
-  const out = await g.draw({ who, ask: 'Add one thing!', sub: 'It changes how they perform', secs: 25, under: p => p.d ?? undefined, eyes: false, keep: false, done: 'Lovely!' });
+  const out = !who.length ? new Map<Player, Doodle>() : await g.draw({ who, ask: 'Add one thing!', sub: 'It changes how they perform', secs: 25, under: p => p.d ?? undefined, eyes: false, keep: false, done: 'Lovely!' });
   g.hud.prompt(null); g.sound.dip(1, 0.2);
   for (const [p, d] of out) { p.d = cleanDoodle({ s: d.s, e: p.d?.e ?? d.e }); dress(p); }
   for (const b of B.booths) if (!b.done && b.p.extra !== 'walk') ready(b);
@@ -114,7 +114,7 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
   let stars = ps.filter(p => !isHouse(p) || p.extra === 'walk'); if (!stars.length) stars = [...ps]; const models = ps.filter(p => !stars.includes(p));
   // the one who kept us waiting closes the show
   stars = r.shuffle(stars); if (late && stars.includes(late)) stars = [...stars.filter(p => p !== late), late];
-  const n = stars.length, size = Math.min(5, Math.ceil(n / 6)), G = Math.ceil(n / size), R = buildRunway(g, size, ps.length), sc = [1.42, 1.36, 1.18, 1.08, 1][size - 1]!, wide = [0, 3.1, 2.65, 2.45, 2.3][size - 1]!;
+  const n = stars.length, size = Math.min(5, Math.ceil(n / 6)), G = Math.ceil(n / size), R = buildRunway(g, size, ps.length), sc = [1.42, 1.36, 1.22, 1.15, 1.1][size - 1]!, wide = [0, 3.1, 2.65, 2.45, 2.3][size - 1]!;
   /** seconds between two entrances: whole and half beats of the music */ const T = 0.588 * (G <= 3 ? 6 : G <= 4 ? 5 : 4), WALK = 1.45, FIRST = 1.95;
   const groups: Walk[][] = []; let at = 0;
   for (let k = 0; k < G; k++) { const m = Math.floor(n / G) + (k >= G - (n % G) ? 1 : 0); groups.push(stars.slice(at, at + m).map((p, i): Walk => {
@@ -126,11 +126,12 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
 
   // somebody always has a bad evening: never the same person, never the same way, until everything has happened
   const able = all.filter(q => q.p.extra !== 'walk' && (n < 3 || q.group > 0)), wounds = n >= 5 ? 2 : 1;
-  for (let k = 0, first = -1; k < wounds; k++) { if (OOPS.every(o => had.has(o))) had.clear(); let l = able.filter(q => !q.oops && q.group !== first && !hurt.has(q.p.pid)); if (!l.length) { hurt.clear(); l = able.filter(q => !q.oops && q.group !== first); } if (!l.length) break; const q = r.pick(l), o = ((globalThis as unknown as { __oops?: Oops[] }).__oops?.[k]) ?? r.pick(OOPS.filter(z => !had.has(z))); had.add(o); hurt.add(q.p.pid); q.oops = o; first = q.group; }
+  for (let k = 0, first = -1; k < wounds; k++) { if (OOPS.every(o => had.has(o))) had.clear(); let l = able.filter(q => !q.oops && q.group !== first && !hurt.has(q.p.pid)); if (!l.length) { hurt.clear(); l = able.filter(q => !q.oops && q.group !== first); } if (!l.length) break; const q = r.pick(l), o = r.pick(OOPS.filter(z => !had.has(z))); had.add(o); hurt.add(q.p.pid); q.oops = o; first = q.group; }
   for (const q of all) if (q.oops === 'backwards') { q.real = q.u.cut; q.u.redraw(behind(q.p.extra === 'walk' ? null : q.p.look ?? q.p.d)); }
 
   // the house models have been standing here since Tuesday
-  models.forEach((p, i) => { const u = w.puppet(p, p.look), s = i % 2 ? 1 : -1; u.scale = 1.15; u.place(s * (4 + Math.floor(i / 2) * 1.5), RUN.y + RUN.high, RUN.stairs - 0.5); u.face = -s; u.mood = 'freeze'; });
+  models.forEach((p, i) => { const u = w.puppet(p, p.look), s = i % 2 ? 1 : -1; u.scale = 1.15; u.place(s * (4 + Math.floor(i / 2) * 1.5), RUN.y + RUN.high, RUN.stairs - 0.5); u.face = -s; u.mood = 'idle'; });
+  const strikeModels = () => models.forEach(p => { const v = w.puppetOf(p); if (!v || bowing) return; v.mood = r.pick(['air', 'cheer', 'dance', 'sit', 'dizzy', 'float'] as const); v.spin = r.range(-0.35, 0.35); v.punch(0.2); g.later(0.16, () => { if (!bowing) v.mood = 'freeze'; }); });
 
   // ---------------------------------------------------------------- phones: throw flowers, and dance when it is your turn
   const lastFlower = new Map<Player, number>(), mine = new Map(all.map(q => [q.p, q])); let bowing = false;
@@ -170,16 +171,16 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
     if (q.oops === 'hood') { x += Math.sin(k * Math.PI * 4.5) * 1.15 * (1 - fan * 0.8); spin = Math.sin(t * 17) * 0.2; turn = 0; v.mood = 'flail'; }
     if (q.oops === 'backwards') { spin = Math.sin(t * 7) * 0.2; turn = 0; }
     if (q.oops === 'chicken') { v.mood = 'flail'; spin = Math.sin(t * 24) * 0.16; turn = 0; const c = R.chicken; c.visible = true; c.mood = 'run'; c.x = v.x + (v.x > 0 ? -1.1 : 1.1); c.z = v.z - 0.9; c.y = floorAt(c.z); c.vz = 9; c.vx = 3; c.face = v.x > c.x ? 1 : -1; if (r.chance(0.2)) w.bits.burst('feather', c.x, c.y + 1, c.z, 1, { colours: ['#fff'] }); }
-    v.x = x; v.z = z; v.y = y; v.spin = spin; v.turn = turn; v.vx = clamp((x - px) / Math.max(dt, 1e-3), -5, 5); v.vz = clamp((z - pz) / Math.max(dt, 1e-3), 0, 9); if (Math.abs(v.vx) > 0.6) v.face = v.vx > 0 ? 1 : -1;
+    v.x = x; v.z = z; v.y = y; v.spin = spin; v.turn = turn; v.vx = clamp((x - px) / Math.max(dt, 1e-3), -5, 5); v.vz = clamp((z - pz) / Math.max(dt, 1e-3), 0, 9); if (q.oops === 'backwards') v.face = 1; else if (Math.abs(v.vx) > 0.6) v.face = v.vx > 0 ? 1 : -1;
     if (Math.floor(t * 6.8) !== Math.floor((t - dt) * 6.8)) g.play('step', { vol: 0.25, pan: x / 8 });
   };
   const strike = (q: Walk) => { const v = q.u, o = POSES[q.oops === 'stairs' ? 1 : q.pose]!; q.state = 'pose'; v.x = q.x; v.z = q.z; v.y = RUN.y + (o.up ?? 0) * v.scale; v.vx = v.vz = 0; v.turn = 0; v.spin = (q.p.extra === 'walk' ? 0.3 : o.spin ?? 0) * (q.x > 0 ? -1 : 1); v.mood = q.p.extra === 'walk' ? 'float' : o.mood; if (o.punch) v.punch(o.punch); v.face = q.x > 0 ? -1 : 1; };
   /** A helping hand from whoever is next. */
   const shove = (q: Walk) => { if (q.state === 'fly' || q.state === 'out') return; q.state = 'fly'; const v = q.u, T1 = 0.72, s = q.seat; v.mood = 'flail'; q.vx = (s.x - v.x) / T1; q.vz = (s.z - v.z) / T1; q.vy = (s.y - v.y + 0.5 * 26 * T1 * T1) / T1; q.vs = (s.x > 0 ? -1 : 1) * Math.PI * 2 / T1; v.spin = 0; v.punch(-0.3); w.bits.burst('puff', v.x, v.y + 1, v.z + 0.2, 5); };
-  during((dt, t) => { for (const q of all) if (q.state === 'fly') { const v = q.u; q.vy -= 26 * dt; v.x += q.vx * dt; v.y += q.vy * dt; v.z += q.vz * dt; v.spin += q.vs * dt; v.scale += (0.86 - v.scale) * Math.min(1, dt * 5); v.vy = q.vy; v.vx = q.vx; if (v.y <= q.seat.y && q.vy < 0) { v.x = q.seat.x; v.y = q.seat.y; v.z = q.seat.z; v.spin = 0; v.vx = v.vy = 0; v.mood = r.chance(0.5) ? 'cheer' : 'dance'; v.face = v.x > 0 ? -1 : 1; v.punch(-0.35); q.state = 'out'; g.play('land', { vol: 0.3, pan: v.x / 9 }); w.bits.burst('puff', v.x, 0.3, v.z + 0.3, 5); } }
+  during((dt, t) => { for (const q of all) if (q.state === 'fly') { const v = q.u; q.vy -= 26 * dt; v.x += q.vx * dt; v.y += q.vy * dt; v.z += q.vz * dt; v.spin += q.vs * dt; v.scale += (0.86 - v.scale) * Math.min(1, dt * 5); v.vy = q.vy; v.vx = q.vx; if (v.y <= q.seat.y && q.vy < 0) { v.x = q.seat.x; v.y = q.seat.y; v.z = q.seat.z; v.spin = 0; v.vx = v.vy = 0; v.mood = r.chance(0.5) ? 'cheer' : 'dance'; v.face = v.x > 0 ? -1 : 1; v.punch(-0.35); dim(v); q.state = 'out'; g.play('land', { vol: 0.3, pan: v.x / 9 }); w.bits.burst('puff', v.x, 0.3, v.z + 0.3, 5); } }
     const hood = all.find(q => q.oops === 'hood'); if (hood && R.hood.visible && hood.state === 'walk') { R.hood.position.set(hood.u.x, hood.u.y + 0.45, hood.u.z + 0.02); R.hood.scale.setScalar(sc * 0.94); R.hood.rotation.z = Math.sin(t * 17) * 0.2; }
     R.crowd.forEach((c, i) => { if (Math.floor(t * 0.9 + i * 0.37) !== Math.floor((t - dt) * 0.9 + i * 0.37)) c.jolt(r.range(-0.12, 0.12)); });
-    R.spots.forEach((s, i) => { const lead = all.find(q => q.state === 'walk') ?? all.find(q => q.state === 'pose' || q.state === 'dance'), x = lead ? lead.u.x : Math.sin(t * 1.3 + i * 2) * 5, z = lead ? lead.u.z : 1; s.lookAt(x, lead ? lead.u.y + 0.4 : 1, z); s.rotateX(-Math.PI / 2); }); });
+    R.spots.forEach((s, i) => { const lead = all.find(q => q.state === 'walk') ?? all.find(q => q.state === 'pose' || q.state === 'dance'), x = lead ? lead.u.x : Math.sin(t * 1.3 + i * 2) * 5, z = lead ? lead.u.z : 1; s.lookAt(x, lead ? lead.u.y + 0.4 : 1, z); s.rotateX(-Math.PI / 2); if (i) return; const m = lead ? groups[lead.group]! : [], mid = m.length ? m.reduce((q, y) => q + y.u.x, 0) / m.length : 0, o = R.pool; o.visible = !bowing && !!lead; o.position.set(mid, floorAt(z + 0.4) + 0.03, z + 0.15); o.scale.set(m.length > 1 ? 0.9 + Math.max(...m.map(y => Math.abs(y.u.x - mid))) + 0.6 : 1.7, m.length > 1 ? 1.3 : 0.95, 1); }); });
 
   // ---------------------------------------------------------------- the show itself
   const S = R.shot; w.look({ x: 0, y: 5.4, z: S.z * 0.72, lx: 0, ly: 4.6, lz: -5, fov: 30 }, 0);
@@ -192,7 +193,7 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
   for (let k = 0; k < G; k++) {
     const q = groups[k]!, P = when(k), bad = q.find(z => z.oops);
     // shadow on the sheet
-    quiet(g.wait(Math.max(0, P - WALK - 0.72 - g.now)).then(() => { R.shades.forEach((s, i) => { const z = q[i]; s.u = z ? { cut: z.real ?? z.u.cut, w: z.u.w, h: z.u.h } as Puppet : null; s.x = (i - (q.length - 1) / 2) * Math.min(1.7, 4.4 / q.length); s.g.scale.setScalar(q.length > 3 ? 1.15 : q.length > 1 ? 1.4 : 1.75); }); next(k + 1); }));
+    quiet(g.wait(Math.max(0, P - WALK - 0.72 - g.now)).then(() => { R.shades.forEach((s, i) => { const z = q[i]; s.u = z ? { cut: z.real ?? z.u.cut, w: z.u.w, h: z.u.h } as Puppet : null; s.x = (i - (q.length - 1) / 2) * Math.min(1.7, 4.4 / q.length); s.g.scale.setScalar(q.length > 3 ? 0.95 : q.length > 2 ? 1.15 : q.length > 1 ? 1.4 : 1.75); }); next(k + 1); }));
     // and out they come
     await g.wait(Math.max(0, P - WALK - g.now));
     if (k === 0) { w.light('theatre', { sky: '#1b1130', spread: 13 }); g.play('cymbal', { vol: 0.8 }); g.play('cheer', { vol: 0.5 }); w.punch(0.8); }
@@ -206,7 +207,7 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
     if (q.some(z => z.oops === 'hood')) { const o = R.hood, x = o.position.x > 0 ? 1 : -1; let v = 9; g.play('whoosh'); quiet(g.loop(dt => { v -= 18 * dt; o.position.y += v * dt; o.position.x += x * 7 * dt; o.position.z += 2 * dt; o.rotation.z -= x * 5 * dt; if (o.position.y > -2) return false; o.visible = false; return true; })); }
     const edge = q.find(z => z.oops === 'edge');
     g.play('crack', { vol: 0.5, rate: 1.5 }); g.play('ding', { vol: 0.35, rate: 1.6 }); w.punch(1); R.flash(k * 3); R.flash(k * 3 + 2); R.flash(k * 3 + 5); for (const z of q) { g.fx(z.p, { f: '#ffffff', m: 'CLICK!', v: [90], ms: 700 }); z.p.spot++; }
-    frame = cover(q); const f0 = frame; g.later(0.08, () => { for (const z of q) if (z.state === 'pose' && z.p.extra !== 'walk') z.u.mood = 'freeze'; });
+    strikeModels(); frame = cover(q); const f0 = frame; g.later(0.08, () => { for (const z of q) if (z.state === 'pose' && z.p.extra !== 'walk') z.u.mood = 'freeze'; });
     await g.wait(k === G - 1 ? 0.95 : 0.8);
     f0.animate([{}, { transform: 'translateY(-115%) rotate(-9deg)' }], { duration: 230 / g.clock.speed, fill: 'forwards', easing: 'ease-in' }); g.later(0.3, () => f0.remove()); g.play('paper', { vol: 0.5 }); g.play(k % 2 ? 'clap' : 'cheer', { vol: 0.5 });
     for (const z of q) { const v = z.u; z.state = 'dance'; v.spin = 0; v.y = RUN.y; v.mood = 'dance'; v.punch(-0.25); g.up(z.p, { ...roses, sub: 'you were wonderful' }); }
@@ -216,14 +217,16 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
   }
 
   // ================================================================ 3. everybody, once more
-  await g.wait(0.25); bowing = true; g.play('fanfare', { vol: 0.8 }); w.light('day', { sky: '#3a1d55', spread: 14 }); for (const o of R.spots) o.visible = false;
+  await g.wait(0.25); bowing = true; g.play('fanfare', { vol: 0.8 }); w.light('day', { sky: '#3a1d55', spread: 14 }); for (const o of R.spots) o.visible = false; for (const v of R.crowd) dim(v, false);
   const cast = [...ps].sort((a, b) => (mine.get(a)?.u.w ?? 1) - (mine.get(b)?.u.w ?? 1)), N = cast.length, per = N <= 6 ? N : N <= 14 ? Math.ceil(N / 2) : N <= 21 ? 7 : 8, order = r.shuffle(cast), rows = Math.ceil(N / per), zs = rows === 1 ? [-0.8] : rows === 2 ? [-0.8, -4.2] : rows === 3 ? [-0.8, -2.55, -4.2] : [-0.5, -1.75, -2.75, -4.2];
-  const big = N <= 6 ? 1.5 : N <= 14 ? 1.32 : 0.98, step = Math.min(2.2 * big, 11.8 / Math.max(1, per - 1));
-  order.forEach((p, i) => { const v = w.puppetOf(p); if (!v) return; const row = Math.floor(i / per), m = Math.min(per, N - row * per), c = i % per, z = zs[Math.min(zs.length - 1, row)]!, x = (c - (m - 1) / 2) * step + (row % 2) * 0.35, y = floorAt(z), a = { x: v.x, y: v.y, z: v.z, s: v.scale }, q = mine.get(p); if (q) q.state = 'out'; v.visible = true; v.mood = 'run'; v.spin = 0; v.turn = 0; if (a.y < -2) { a.x = x > 0 ? 9 : -9; a.y = 0; a.z = z; }
+  const big = N <= 4 ? 1.42 : N <= 6 ? 1.3 : N <= 14 ? 1.32 : 0.98, step = Math.min((N <= 6 ? 1.95 : 2.2) * big, (N <= 6 ? 9 : 11.2) / Math.max(1, per - 1));
+  order.forEach((p, i) => { const v = w.puppetOf(p); if (!v) return; const row = Math.floor(i / per), m = Math.min(per, N - row * per), c = i % per, z = zs[Math.min(zs.length - 1, row)]!, x = (c - (m - 1) / 2) * step + (row % 2) * 0.35, y = floorAt(z), a = { x: v.x, y: v.y, z: v.z, s: v.scale }, q = mine.get(p); if (q) q.state = 'out'; v.visible = true; dim(v, false); v.mood = 'run'; v.spin = 0; v.turn = 0; if (a.y < -2) { a.x = x > 0 ? 9 : -9; a.y = 0; a.z = z; }
     quiet(g.loop((_, t) => { const k = clamp((t - i * 0.012) / 0.85), hop = Math.sin(k * Math.PI) * 2.4; v.x = lerp(a.x, x, k); v.z = lerp(a.z, z, k); v.y = Math.max(lerp(a.y, y, k) + hop, 0); v.scale = lerp(a.s, big, k); v.vx = (x - a.x) * (k < 1 ? 1 : 0); if (k < 1) return false; v.vx = v.vz = 0; v.y = y; v.mood = 'cheer'; v.face = x > 0 ? -1 : 1; v.punch(-0.3); return true; })); });
-  const c = R.chicken; c.visible = true; c.scale = 1.15; c.place(0, RUN.y + RUN.high, RUN.door + 0.4); c.mood = 'run'; c.spin = 0; c.face = 1; quiet(g.loop((dt, t) => { const k = clamp((t - 0.5) / 1.1); c.z = lerp(RUN.door + 0.4, 3.2, k); c.y = floorAt(c.z); c.vz = k < 1 ? 7 : 0; if (k < 1) return false; c.mood = 'cheer'; return true; }));
+  const c = R.chicken; c.visible = true; c.scale = 1.15; c.place(0, RUN.y + RUN.high, RUN.door + 0.4); c.mood = 'run'; c.spin = 0; c.face = 1; quiet(g.loop((dt, t) => { const k = clamp((t - 0.5) / 1.1); c.z = lerp(RUN.door + 0.4, 3.2, k); c.x = Math.min(1.5, step / 2) * k; c.y = floorAt(c.z); c.vz = k < 1 ? 7 : 0; if (k < 1) return false; c.mood = 'cheer'; return true; }));
   g.pads(p => ({ k: 'btn', mode: 'tap', label: 'THROW!', sub: 'one last bow', note: 'Bravo!', tone: p.c }), ps);
-  w.look({ x: 0, y: 4.9, z: N <= 6 ? 15.4 : 16.4, lx: 0, ly: 3.5, lz: -1, fov: 30 }, 1.1); R.bags.forEach((b, i) => quiet(g.loop((_, t) => { const k = clamp((t - 0.2 - i * 0.08) / 0.7); b.position.y = lerp(13, 8 - (i % 2) * 0.5, 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2); return k >= 1; }))); for (const v of [R.reginald, R.dot]) v.mood = 'cheer';
+  w.look({ x: 0, y: 4.9, z: N <= 6 ? 14.4 : 16.4, lx: 0, ly: N <= 6 ? 3.8 : 3.5, lz: -1, fov: 30 }, 1.1); R.bags.forEach((b, i) => quiet(g.loop((_, t) => { const k = clamp((t - 0.2 - i * 0.08) / 0.7); b.position.y = lerp(13, (N <= 6 ? 7.5 : 8) - (i % 2) * 0.4, 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2); return k >= 1; }))); for (const v of [R.reginald, R.dot]) v.mood = 'cheer';
+  // in a small family the judges come down and join in
+  if (N <= 6) for (const v of [R.reginald, R.dot]) { const a = { x: v.x, y: v.y, z: v.z }, x = Math.sign(v.x) * Math.min(6.1, ((per - 1) / 2) * step + 2.4); quiet(g.loop((_, t) => { const k = clamp((t - 0.3) / 0.8); v.x = lerp(a.x, x, k); v.y = lerp(a.y, RUN.y, k) + Math.sin(k * Math.PI) * 1.4; v.z = lerp(a.z, -0.7, k); if (k < 1) return false; v.y = RUN.y; v.punch(-0.4); w.shake(0.1); g.play('land', { vol: 0.5 }); return true; })); }
   await g.wait(1.65); quiet(g.say(r.chance(0.5) ? 'mk.bow' : 'makeover.done', { now: true })); g.play('stretch', { vol: 0.6 });
   // one bow, more or less together
   const every = [...order.map(p => w.puppetOf(p)).filter((v): v is Puppet => !!v), c, R.reginald, R.dot];
@@ -242,13 +245,13 @@ async function plunge(g: Game, q: Walk, R: Runway): Promise<void> {
   await g.loop((dt, t) => { if (q.state !== 'pose') return true; if (t < 0.36) { v.z = q.z + (RUN.front + 0.55 - q.z) * (t / 0.36); v.vz = 4; return false; } if (!air) { air = true; v.mood = 'flail'; v.vz = 0; g.play('whistle', { vol: 0.5, rate: 0.8 }); g.play('gasp'); } if (t < 0.64) return false; vy -= 26 * dt; v.y += vy * dt; v.vy = vy; v.spin += dt * 3; return v.y < -3; });
   if (q.state !== 'pose') return; q.state = 'out'; v.vy = 0; v.spin = 0; v.visible = false; g.play('crash'); g.play('laugh', { delay: 0.25 }); w.shake(0.4); w.bits.burst('puff', x, 0.6, RUN.front + 0.6, 16, { speed: 4 }); w.bits.burst('star', x, 0.8, RUN.front + 0.6, 12, { speed: 7 }); g.fx(q.p, { m: 'MIND THE GAP', v: [40, 40, 200], s: 'thud', ms: 1300 }); R.reginald.punch(-0.3);
   // back at the side a moment later, as if nothing had happened
-  await g.wait(0.7); if (q.state !== 'out' || v.y > -2) return; v.place(q.seat.x, q.seat.y, q.seat.z); v.scale = 0.86; v.visible = true; v.mood = 'dizzy';
+  await g.wait(0.7); if (q.state !== 'out' || v.y > -2) return; v.place(q.seat.x, q.seat.y, q.seat.z); v.scale = 0.86; v.visible = true; dim(v); v.mood = 'dizzy';
 }
 
 /** The other side of a contestant is just cardboard. Somebody has written on it. */
 function behind(d: Doodle | null): ReturnType<typeof makeCutout> {
   const src: Doodle = d ? { s: d.s.map(s => ({ ...s, c: s.c === 11 ? 11 : 12 })), e: d.e } : { s: [{ c: 12, w: 120, p: [350, 300, 650, 300, 650, 700, 350, 700, 350, 300] }], e: [] }, k = makeCutout(src, 320), c = k.sheet, x = c.getContext('2d')!, fw = c.width / 3;
   x.globalCompositeOperation = 'source-atop'; x.fillStyle = '#c99a62'; x.fillRect(0, 0, c.width, c.height); x.strokeStyle = 'rgba(120,78,36,.35)'; x.lineWidth = 2; for (let y = 4; y < c.height; y += 9) { x.beginPath(); x.moveTo(0, y); x.lineTo(c.width, y); x.stroke(); }
-  x.fillStyle = '#3a2413'; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i < 3; i++) { const s = Math.min(fw * 0.3, c.height * 0.3); x.font = `800 ${s}px Shantell, sans-serif`; x.save(); x.translate((i + 0.5) * fw, c.height * 0.52); x.rotate(-0.08); x.fillText('BACK', 0, 0, fw * 0.8); x.restore(); } x.globalCompositeOperation = 'source-over';
+  x.fillStyle = '#3a2413'; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i < 3; i++) { const s = Math.min(fw * 0.2, c.height * 0.24); x.font = `800 ${s}px Shantell, sans-serif`; x.save(); x.translate((i + 0.5) * fw, c.height * 0.52); x.rotate(-0.08); x.fillText('BACK', 0, 0, fw * 0.8); x.restore(); } x.globalCompositeOperation = 'source-over';
   k.texture.needsUpdate = true; k.eyes = []; return k;
 }

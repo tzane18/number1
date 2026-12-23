@@ -68,7 +68,7 @@ export const beat: Make<BeatPad> = (pad, ctx) => {
     const [w, H] = size(), x = w / 2, y = H * 0.56, R = Math.min(w, H) * 0.24, t = ctx.now(); hit = Math.max(0, hit - dt * 6); wordT = Math.max(0, wordT - dt * 1.6);
     times.forEach((b, i) => { const d = b - t; if (d < -250 || d > pad.gap * 2.2 || (res[i] !== null && d < 60)) return; const k = Math.max(0, d / (pad.gap * 2.2)); c.strokeStyle = `rgba(255,255,255,${1 - k * 0.8})`; c.lineWidth = 8 + (1 - k) * 8; c.beginPath(); c.arc(x, y, R * (1 + k * 2.1), 0, 7); c.stroke(); });
     c.fillStyle = '#fffdf6'; c.strokeStyle = '#1d1a26'; c.lineWidth = 9; c.beginPath(); c.arc(x, y, R * (0.94 - hit * 0.1), 0, 7); c.fill(); c.stroke();
-    if (wordT > 0) { c.globalAlpha = Math.min(1, wordT * 2); c.fillStyle = '#1d1a26'; c.font = `800 ${Math.round(R * 0.42)}px Shantell`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(word, x, y); c.globalAlpha = 1; }
+    if (wordT > 0) { c.globalAlpha = Math.min(1, wordT * 2); c.fillStyle = '#1d1a26'; c.font = `800 ${Math.round(R * 0.42)}px Shantell`; const fit = Math.min(1, (R * 1.6) / c.measureText(word).width); if (fit < 1) c.font = `800 ${Math.floor(R * 0.42 * fit)}px Shantell`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(word, x, y); c.globalAlpha = 1; }
     report();
   });
   return { el, close() { ctx.send({ e: res, n: times.length, done: 1 }); } };

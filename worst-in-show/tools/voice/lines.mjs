@@ -1,7 +1,6 @@
 // Collects everything the commentators can say, cut into the pieces that are recorded separately.
 //   node tools/voice/lines.mjs <out.json>        writes [[key, 'r' | 'd', text, pack], ...] and prints what looks wrong
 import { build } from 'esbuild';
-import { existsSync } from 'node:fs';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,12 +8,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..'), out = process.argv[2] || 'pieces.json';
 const { COLOURS } = await load(`export { COLOURS } from ${JSON.stringify(join(root, 'src/shared/proto.ts'))};`);
 const rounds = (await readdir(join(root, 'src/stage/rounds'))).filter(f => f.endsWith('.ts') && !f.startsWith('_') && !f.startsWith('ceremonytest'));
-const act = join(root, 'src/stage/acts/ceremony.ts');
+// everything between the events: any export that is called somethingLines
+const acts = (await readdir(join(root, 'src/stage/acts'))).filter(f => f.endsWith('.ts') && !f.startsWith('_'));
 const { all, pieces, voiceKey } = await load(`
   import { LINES, pieces, voiceKey } from ${JSON.stringify(join(root, 'src/content/lines/index.ts'))};
   ${rounds.map((f, i) => `import r${i} from ${JSON.stringify(join(root, 'src/stage/rounds', f))};`).join('\n')}
-  ${existsSync(act) ? `import { ceremonyLines } from ${JSON.stringify(act)};` : 'const ceremonyLines = {};'}
-  export const all = [['show', LINES], ['show', ceremonyLines], ${rounds.map((f, i) => `[r${i}.id, r${i}.lines ?? {}]`).join(', ')}];
+  ${acts.map((f, i) => `import * as a${i} from ${JSON.stringify(join(root, 'src/stage/acts', f))};`).join('\n')}
+  export const all = [['show', LINES], ${acts.map((_, i) => `...Object.entries(a${i}).filter(([k]) => /Lines$/.test(k)).map(([, v]) => ['show', v])`).join(', ')}, ${rounds.map((f, i) => `[r${i}.id, r${i}.lines ?? {}]`).join(', ')}];
   export { pieces, voiceKey };`);
 
 const seen = new Map(), bad = []; let lines = 0, words = 0;

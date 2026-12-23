@@ -10,6 +10,8 @@ export type Sfx =
 const AUDIENCE = new Set<Sfx>(['gasp', 'cheer', 'laugh', 'boo', 'aww', 'ooh', 'clap']);
 declare const __BUILD__: string;
 /** audio files keep their names, so every build asks for them under a new address and no browser can mix old with new */
+/** seconds the band needs to settle into a new speed */
+const GLIDE = 0.25;
 const V = '?v=' + (typeof __BUILD__ === 'string' ? __BUILD__ : 'dev');
 
 type Clip = [pack: string, offset: number, bytes: number, secs: number];
@@ -30,7 +32,8 @@ export class Sound {
   private master!: GainNode; private musicBus!: GainNode; private duck!: GainNode; private level!: GainNode; private sfxBus!: GainNode; private voiceBus!: GainNode; private bedBus!: GainNode; /** effects take a step back while somebody speaks */ private aside!: GainNode;
   private man: Manifest = { sfx: {}, music: {}, voices: [], lines: {}, names: {} };
   private bufs = new Map<string, Promise<AudioBuffer | null>>();
-  private cur: { name: string; src: AudioBufferSourceNode; gain: GainNode; at: number } | null = null;
+  /** the track that is on. At second `at` the band was `pos` seconds into the recording and played `was` times as fast as written */
+  private cur: { name: string; src: AudioBufferSourceNode; gain: GainNode; at: number; pos: number; was: number } | null = null;
   private wantMusic: string | null = null;
   private live: { at: number; name: string }[] = [];
   private rng = new Rng();
@@ -103,7 +106,7 @@ export class Sound {
       if (!b || this.wantMusic !== name || this.cur) return;
       const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true;
       if (t.to) { s.loopStart = t.from ?? 0; s.loopEnd = t.to; }
-      g.gain.value = 0; g.gain.setTargetAtTime(t.gain ?? 1, c.currentTime, fade / 4); s.connect(g).connect(this.musicBus); s.start(0, 0); this.cur = { name, src: s, gain: g, at: c.currentTime };
+      g.gain.value = 0; g.gain.setTargetAtTime(t.gain ?? 1, c.currentTime, fade / 4); s.connect(g).connect(this.musicBus); s.start(0, 0); this.cur = { name, src: s, gain: g, at: c.currentTime, pos: 0, was: this.tempo };
       s.playbackRate.value = this.tempo;
     });
   }
@@ -113,12 +116,20 @@ export class Sound {
    */
   beat(): { next: number; gap: number } | null {
     const c = this.ctx, m = this.cur; if (!c || !m) return null; const t = this.man.music[m.name]; if (!t?.bpm) return null;
-    const gap = 60000 / t.bpm / this.tempo, late = (c.outputLatency || c.baseLatency || 0) * 1000, at = ((c.currentTime - m.at) * 1000 - (t.beat0 ?? 0) * 1000 / this.tempo) % gap;
-    return { next: ((gap - at) % gap) + late, gap };
+    // counted in seconds of the recording, because the band may have changed its speed on the way
+    const gap = 60 / t.bpm, late = (c.outputLatency || c.baseLatency || 0) * 1000, a = t.from ?? 0; let x = this.played(c.currentTime); if (t.to && x > t.to) x = a + (x - a) % (t.to - a);
+    const at = (((x - (t.beat0 ?? 0)) % gap) + gap) % gap;
+    return { next: ((gap - at) % gap) * 1000 / this.tempo + late, gap: gap * 1000 / this.tempo };
   }
   private tempo = 1;
+  /** how far into the recording the band is. Its speed glides from one value to the next, and so does this */
+  private played(now: number) { const m = this.cur!, d = Math.max(0, now - m.at); return m.pos + this.tempo * d + (m.was - this.tempo) * GLIDE * (1 - Math.exp(-d / GLIDE)); }
   /** Speed the band up for the last stretch. 1 is normal. */
-  hurry(rate: number) { this.tempo = rate; if (this.cur && this.ctx) this.cur.src.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, 0.25); }
+  hurry(rate: number) {
+    const m = this.cur, c = this.ctx;
+    if (m && c) { const t = c.currentTime, d = Math.max(0, t - m.at), v = this.tempo + (m.was - this.tempo) * Math.exp(-d / GLIDE); m.pos = this.played(t); m.at = t; m.was = v; m.src.playbackRate.setTargetAtTime(rate, t, GLIDE); }
+    this.tempo = rate;
+  }
   /** Pull the music right down for a hush, or let it back up. */
   dip(level: number, secs = 0.25) { if (this.ctx) { this.level.gain.cancelScheduledValues(this.ctx.currentTime); this.level.gain.setTargetAtTime(level, this.ctx.currentTime, secs / 2); } }
   /** is there a recording of this track? */

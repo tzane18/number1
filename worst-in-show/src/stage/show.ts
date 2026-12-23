@@ -250,7 +250,9 @@ export class Show {
     for (const p of this.players) this.welcome(p);
     if (this.opt.auto) await this.clock.wait(this.quick ? 0.2 : 1.5).catch(() => {}); else await start;
     this.go = null; this.onRename = null; this.onDrawn = this.onNew = this.onGone = this.onBoop = null;
-    this.phase = 'show'; this.lobbyEl?.remove(); this.footEl?.remove(); this.lobbyEl = this.footEl = null;
+    this.phase = 'show'; this.lobbyEl?.remove(); this.footEl?.remove(); this.lobbyEl = this.footEl = null; this.hostNews(true);
+    // everybody runs into the tent. A skip only shortens the run
+    if (!this.quick && set.ready) await set.ready().catch(e => { if (!(e instanceof Skip)) console.error('lobby', e); });
   }
 
   // ---------------------------------------------------------------- one show
