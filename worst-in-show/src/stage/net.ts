@@ -15,6 +15,10 @@ export interface NetEvents {
 /** the relay forgets a room after a fortnight, so there is no point in remembering it for longer */
 const KEEP_MS = 13 * 24 * 60 * 60 * 1000;
 
+/** how long messages to phones may wait for company, in ms */
+const GATHER = 50;
+interface Letter { all: boolean; to: Set<number>; body: string }
+
 /** The TV's end of the relay. */
 export class Net {
   code = ''; private key = ''; private link: Link | null = null;
@@ -58,20 +62,28 @@ export class Net {
     });
   }
   /**
-   * Identical messages sent in one go are posted once, addressed to everybody who needs them. The free hosting plan counts
-   * messages, and thirty phones that all get the same pad should cost one, not thirty. Order is kept for every single phone.
+   * Identical messages are posted once, addressed to everybody who needs them, and everything that happens within a twentieth of a
+   * second travels in one envelope. The free hosting plan counts envelopes, and thirty phones that all get a new pad should cost
+   * one, not thirty. Order is kept for every single phone, and the first message after a pause leaves at once.
    */
   send(to: number | number[] | '*', m: ToPhone) {
-    const body = JSON.stringify(m); if (to === '*') { this.flush(); this.post('*', body); return; }
-    const list = Array.isArray(to) ? to : [to]; if (!list.length) return;
-    let same: { to: Set<number>; body: string } | null = null;
-    for (let i = this.box.length - 1; i >= 0 && !same; i--) { const b = this.box[i]!; if (b.body === body) same = b; else if (list.some(s => b.to.has(s))) break; }
-    if (same) for (const s of list) same.to.add(s); else this.box.push({ to: new Set(list), body });
-    if (this.box.length === 1 && !same) queueMicrotask(() => this.flush());
+    const body = JSON.stringify(m); if (m.t === 'clk') { this.post('T' + String(to) + '|' + body); return; }
+    const all = to === '*', list = all ? [] : Array.isArray(to) ? to : [to]; if (!all && !list.length) return;
+    let same: Letter | null = null;
+    for (let i = this.box.length - 1; i >= 0 && !same && !all; i--) { const b = this.box[i]!; if (b.all) break; if (b.body === body) same = b; else if (list.some(s => b.to.has(s))) break; }
+    if (same) { for (const s of list) same.to.add(s); return; }
+    this.box.push({ all, to: new Set(list), body });
+    if (this.waiting) return; this.waiting = true;
+    const since = performance.now() - this.last; if (since > GATHER) queueMicrotask(() => this.flush()); else setTimeout(() => this.flush(), GATHER - since);
   }
-  private box: { to: Set<number>; body: string }[] = [];
-  private flush() { const l = this.box; this.box = []; for (const b of l) this.post([...b.to].join(','), b.body); }
-  private post(to: string, body: string) { this.sent++; this.link?.send('T' + to + '|' + body); }
+  private box: Letter[] = []; private waiting = false; private last = 0;
+  private flush() {
+    const l = this.box; this.box = []; this.waiting = false; this.last = performance.now(); let lines: string[] = [], size = 0;
+    const go = () => { if (lines.length === 1) this.post('T' + lines[0]!); else if (lines.length) this.post('B|' + lines.join('\n')); lines = []; size = 0; };
+    for (const b of l) { const line = (b.all ? '*' : [...b.to].join(',')) + '|' + b.body; if (size + line.length > 400_000) go(); lines.push(line); size += line.length; }
+    go();
+  }
+  private post(text: string) { this.sent++; this.link?.send(text); }
   save(s: string) { this.sent++; this.link?.send('S|' + s); }
   forgetPhone(slot: number) { this.link?.send('F|' + slot); }
   get rtt() { return this.link?.rtt ?? 0; }

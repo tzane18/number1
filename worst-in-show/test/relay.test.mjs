@@ -37,6 +37,10 @@ test('thirty phones join, talk to the TV, and hear back', async () => {
   await Promise.all(phones.map((_, i) => tv.until(m => m === `P${slots[i]}|hello${i}`)));
   tv.send('T*|everyone');
   await Promise.all(phones.map(p => p.until(m => m === 'everyone')));
+  tv.send(`B|*|all of you\n${slots[5]}|only|you\n${slots[5]},${slots[6]}|both`);
+  await Promise.all(phones.map(p => p.until(m => m === 'all of you')));
+  await phones[5].until(m => m === 'only|you'); await phones[6].until(m => m === 'both');
+  assert.ok(!phones[6].got.includes('only|you')); assert.deepEqual(phones[5].got.slice(-3), ['all of you', 'only|you', 'both']);
   tv.send(`T${slots[3]},${slots[7]}|pair|with|bars`);
   await phones[3].until(m => m === 'pair|with|bars'); await phones[7].until(m => m === 'pair|with|bars');
   await new Promise(r => setTimeout(r, 60));

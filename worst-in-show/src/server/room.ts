@@ -100,11 +100,10 @@ export class Room {
     const bar = text.indexOf('|');
     if (bar < 0) return;
     const body = text.slice(bar + 1);
-    if (kind === 'T') {
-      const to = text.slice(1, bar);
-      if (to === '*') { for (const p of this.phones()) safeSend(p, body); return; }
-      const want = new Set(to.split(',').map(Number));
-      for (const p of this.phones()) if (want.has(p.meta.slot)) safeSend(p, body);
+    if (kind === 'T') this.deliver(text.slice(1, bar), body);
+    else if (kind === 'B') {
+      // several letters in one envelope, a line each, because the free plan counts envelopes
+      for (const line of body.split('\n')) { const at = line.indexOf('|'); if (at > 0) this.deliver(line.slice(0, at), line.slice(at + 1)); }
     } else if (kind === 'M') {
       for (const p of this.mirrors()) safeSend(p, body);
     } else if (kind === 'S') {
@@ -128,6 +127,12 @@ export class Room {
     } else {
       this.toStage('V' + this.mirrors().length);
     }
+  }
+
+  private deliver(to: string, body: string) {
+    if (to === '*') { for (const p of this.phones()) safeSend(p, body); return; }
+    const want = new Set(to.split(',').map(Number));
+    for (const p of this.phones()) if (want.has(p.meta.slot)) safeSend(p, body);
   }
 
   private kick(p: Port, code: number, reason: string) { this.ports.delete(p); p.close(code, reason); }
