@@ -1,6 +1,7 @@
 import { clamp } from '../shared/rng';
 import { Clock } from './clock';
 import { Sound } from './audio/audio';
+import { Net } from './net';
 import { Show, type Options } from './show';
 import { h, Hud } from './ui/hud';
 import { World } from './world/world';
@@ -42,8 +43,14 @@ function gate(): Promise<void> {
   return new Promise(ok => {
     const go = () => { removeEventListener('keydown', key); sound.unlock(); sound.play('fanfare'); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); el.remove(); ok(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
-    const el = h('div.gate', null, h('h1.logo', { html: 'Worst<i>IN</i>Show' }), h('div', null, 'The most prestigious competition for terrible drawings'), h('button.go', { onclick: go }, 'Open the doors'), h('div', { style: 'font-size:calc(34*var(--u));opacity:.85' }, 'Put this on the biggest screen you have and turn the sound up'));
+    const open = h('button.go', { onclick: go }, 'Open the doors'), hint = h('div', { style: 'font-size:calc(40*var(--u));opacity:.9' }, 'Put this on the biggest screen you have and turn the sound up');
+    const el = h('div.gate', null, h('h1.logo', { html: 'Worst<i>IN</i>Show' }), h('div', null, 'The most prestigious competition for terrible drawings'), open, hint);
     hud.root.append(el); addEventListener('keydown', key);
+    // the same people as last time, or a new crowd? The relay needs a moment to remember
+    let looks = 0; const look = setInterval(() => {
+      const l = show.players.filter(p => !p.bot).map(p => p.name); if (!el.isConnected || ++looks > 40) { clearInterval(look); return; } if (!l.length) return; clearInterval(look);
+      open.textContent = 'Welcome back!'; hint.replaceChildren(`${l.slice(0, 5).join(', ')}${l.length > 5 ? ` and ${l.length - 5} more` : ''} ${l.length > 1 ? 'are' : 'is'} still here from last time.`, h('br'), h('button.go.small.on', { style: 'margin-top:calc(22*var(--u))', onclick: () => { Net.forget(); location.reload(); } }, 'No, start fresh with new people'));
+    }, 250);
   });
 }
 

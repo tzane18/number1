@@ -9,7 +9,8 @@ import { CODE_RE, type Role } from '../shared/wire';
  */
 interface Env { ROOMS: DurableObjectNamespace; ASSETS?: { fetch(r: Request): Promise<Response> } }
 
-const DAY = 24 * 60 * 60 * 1000;
+/** drawings, scars and records are still there on Boxing Day, and a fortnight later they are gone */
+const KEEP = 14 * 24 * 60 * 60 * 1000;
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -73,7 +74,7 @@ export class ShowRoom {
       pid: (url.searchParams.get('pid') || '').slice(0, 40),
     });
     if (ok) { this.ports.set(server, port); server.serializeAttachment(port.meta); }
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + DAY);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + KEEP);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -90,9 +91,10 @@ export class ShowRoom {
     try { ws.close(1000, 'bye'); } catch { /* already closed */ }
   }
 
-  /** Rooms clean up after themselves a day after they fall silent. */
+  /** Rooms clean up after themselves a fortnight after they fall silent. */
   async alarm() {
-    if (this.ports.size > 0 || Date.now() - this.room.state.touched < DAY) { await this.ctx.storage.setAlarm(Date.now() + DAY); return; }
+    const left = this.room.state.touched + KEEP - Date.now();
+    if (this.ports.size > 0 || left > 0) { await this.ctx.storage.setAlarm(Date.now() + Math.max(left, 60 * 60 * 1000)); return; }
     await this.ctx.storage.deleteAll();
     this.room.state = Room.blank(this.room.state.code);
   }

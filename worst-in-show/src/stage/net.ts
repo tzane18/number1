@@ -12,7 +12,8 @@ export interface NetEvents {
   /** this room was opened on another screen */
   replaced(): void;
 }
-const KEEP_MS = 10 * 60 * 60 * 1000;
+/** the relay forgets a room after a fortnight, so there is no point in remembering it for longer */
+const KEEP_MS = 13 * 24 * 60 * 60 * 1000;
 
 /** The TV's end of the relay. */
 export class Net {
