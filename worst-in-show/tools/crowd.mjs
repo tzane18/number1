@@ -1,7 +1,8 @@
 // A whole living room over the real relay: the TV page (drawing nothing) and up to 40 network phones that think for themselves.
 //   node tools/crowd.mjs --phones=30 --for=100 --speed=3 [--only=sumo] [--events=4] [--lag=80] [--url=https://...]
 //   --chaos       phones vanish and come back, one goes home for good, one never presses anything, one is new half way through
-//   --reload=40   the TV page is reloaded after so many seconds, as if the laptop had been restarted
+//   --reload=40   the TV page is reloaded after so many seconds, as if the laptop had been restarted; --reload=climb waits for that event
+//   --bed=5       so many people go to bed for good when the second event begins
 // Prints how the show went, every error, and how many messages the relay had to carry.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -76,12 +77,13 @@ try {
   await page.waitForFunction(n => window.wis.show.players.filter(p => p.d).length >= n, N, { timeout: 15000 }).catch(() => {}); let s = await errors(); say(`${s.who} players on the green, ${s.on} connected`); if (s.who < N) { bad++; say(`ONLY ${s.who} OF ${N} GOT IN`); }
   const before = { ...count }; let last = performance.now(); const beat = setInterval(() => { const n = performance.now(), dt = ((n - last) / 1000) * speed; last = n; for (const p of phones) p.live(Math.min(dt, 0.5)); }, 40);
   (phones.find(p => p.host) ?? phones[0]).tell({ t: 'host', do: 'start' });
-  const t0 = Date.now(); let was = '', mark = [0, 0, 0], reloaded = !a.reload, nextDrop = 6000; const parts = []; const el = () => (Date.now() - t0) / 1000;
+  const t0 = Date.now(); let was = '', mark = [0, 0, 0], reloaded = !a.reload, nextDrop = 6000, beds = +(a.bed || 0); const parts = []; const el = () => (Date.now() - t0) / 1000;
   if (a.chaos) { phones[1].sleepy = true; setTimeout(() => { const p = phones[2]; p.want = false; p.ws?.close(); say(`   (${p.p.name} goes home for good)`); }, 15000); setTimeout(() => { const p = new Phone(N); phones.push(p); p.connect(); say(`   (${p.p.name} arrives late)`); }, 30000); }
   for (;;) {
     s = await errors(); if (s.now !== was) { if (was) parts.push([was, Math.round((el() - mark[0]) * speed), count.phones - mark[1], s.sent - mark[2]]); mark = [el(), count.phones, s.sent]; say(`${el().toFixed(0)}s > ${s.now}`); was = s.now; }
     if (a.chaos && Date.now() - t0 > nextDrop) { nextDrop += 1500 + Math.random() * 3500; const p = phones[3 + Math.floor(Math.random() * (N - 3))]; if (p?.ws && p.want) { count.lost++; const w = p.ws; if (Math.random() < 0.5) w.terminate(); else { p.want = false; w.close(); setTimeout(() => { p.want = true; p.back = 250; p.ws = null; p.connect(); }, 1500 + Math.random() * 12000); } } }
-    if (!reloaded && el() > +a.reload) { reloaded = true; const at = s.at; const t = await enter(); say(`   (the TV was reloaded during "${was}", event number ${at}; the page says: ${t.slice(0, 150)})`); await page.waitForTimeout(1500); s = await errors(); say(`   after the reload: ${s.who} players, ${s.on} connected, event number ${s.at}`); if (s.who < N) { bad++; say('PEOPLE WERE LOST IN THE RELOAD'); } (phones.find(p => p.host) ?? phones[0]).tell({ t: 'host', do: 'start' }); }
+    if (beds && s.at >= 2) { const l = phones.slice(-beds); beds = 0; for (const p of l) { p.want = false; p.ws?.close(); } say(`   (${l.map(p => p.p.name).join(', ')} go to bed)`); }
+    if (!reloaded && (Number.isFinite(+a.reload) ? el() > +a.reload : s.now === a.reload && el() - mark[0] > 24 / speed)) { reloaded = true; const at = s.at; const t = await enter(); say(`   (the TV was reloaded during "${was}", event number ${at}; the page says: ${t.slice(0, 150)})`); await page.waitForTimeout(1500); s = await errors(); say(`   after the reload: ${s.who} players, ${s.on} connected, event number ${s.at}`); if (s.who < N) { bad++; say('PEOPLE WERE LOST IN THE RELOAD'); } (phones.find(p => p.host) ?? phones[0]).tell({ t: 'host', do: 'start' }); }
     if (el() > secs) break; await page.waitForTimeout(250);
   }
   clearInterval(beat); s = await errors(); if (s.errors.length) { bad += s.errors.length; say('SHOW ERRORS ' + s.errors.join('\n')); }

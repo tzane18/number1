@@ -38,7 +38,7 @@ const grandma: Round = {
     { id: 'coffee', name: 'Grandma Has Had Coffee', note: 'She wakes up twice as often.' },
   ],
   lines: {
-    'grandma.title': [{ w: 'R', t: 'She has not missed since nineteen sixty two.' }, { w: 'D', t: 'She is so sweet when she is asleep.' }, { w: 'R', t: 'One tin. One Grandma. No survivors.' }, { w: 'D', t: 'Nobody breathe. I mean it.' }],
+    'grandma.title': [{ w: 'R', t: 'She has not missed since nineteen sixty two.' }, { w: 'D', t: 'She is so sweet when she is asleep.' }, { w: 'R', t: 'One tin. One Grandma. No survivors.' }, { w: 'D', t: 'Tiptoes, everybody. Quieter tiptoes.' }],
     'grandma.hit': [{ w: 'R', t: 'A slipper for {p}.' }, { w: 'R', t: 'Size seven. Delivered to {p}.' }, { w: 'R', t: '{p} moved.' }, { w: 'D', t: 'Right in the cardigan!' }, { w: 'R', t: 'Back to the door, {p}.' }],
     'grandma.many': [{ w: 'R', t: 'She has more slippers than feet.' }, { w: 'D', t: 'She did not even stand up!' }, { w: 'R', t: 'Magnificent. She throws in her sleep, you know.' }, { w: 'D', t: 'Somebody count her arms.' }],
     'grandma.clean': [{ w: 'R', t: 'Nothing here but lampshades.' }, { w: 'D', t: 'What a lovely set of lamps.' }, { w: 'R', t: 'She does not remember buying that bucket.' }, { w: 'D', t: 'Nobody is suspicious. Nobody at all.' }],

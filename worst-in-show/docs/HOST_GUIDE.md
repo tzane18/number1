@@ -12,6 +12,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 * **The next show starts by itself** after the prizes, in a bigger place. To stop, press "Back to the green".
 * **The little wheel on the host's phone** opens a menu: pause, skip an event, never play it again, a short or a long show, just one event, or let somebody else be the host.
 * **Three or four people?** The house lends you a few creatures to fill the stage. They cannot win.
+* **No TV?** A laptop in the middle of the table does the job for a small group. A big tablet should too, but try it first.
 * **No phone?** Share one. A child and a grandparent on one phone are the team to beat.
 * **Late arrivals** point at the small code in the corner between two events, and join at the next one. Whoever goes to bed leaves a sleepwalker behind.
 * **Somebody far away?** Share the laptop's screen in a video call. They join with their own phone and the same code, wherever they are. They see everything a moment late, so the events about timing are harder for them.
@@ -23,6 +24,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 | --- | --- |
 | The TV reacts late | Switch the TV to Game Mode. Use a cable: casting from a phone or laptop adds a delay you can feel. |
 | "This browser cannot draw the show" | Switch on graphics acceleration in the browser's settings and restart it, or use another browser or laptop. |
+| The edges of the picture are cut off | On the TV remote, set the picture size to "Just scan", "Screen fit" or "1:1". |
 | No sound | Click once on the laptop's page, then check that the laptop sends its sound to the TV. |
 | Jerky picture | Plug in the laptop's charger and close other tabs. The game also makes itself lighter after a few seconds. |
 | A phone lost the TV | Wait five seconds, or reload the page. The seat and the points are kept. |
