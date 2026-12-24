@@ -37,7 +37,7 @@ export class Talk {
     if (o.p && line.t.includes('{p}')) { this.named = o.p; this.namedAt = this.clock.now; }
     const fill = (v: string) => (v === 'q' ? o.q : o.p);
     const text = line.t.replace(/\{([a-z])\}/g, (_, v: string) => fill(v)?.name ?? '');
-    const parts = pieces(line).map(b => { if ('s' in b) return { line: voiceKey(line.w, b.s) }; const p = fill(b.v)!; const k = this.sound.nameKey(p.name); return k ? { name: k } : { line: '_' + p.cn.toLowerCase() }; });
+    const parts = pieces(line).flatMap((b): { line?: string; name?: string }[] => { if ('s' in b) return [{ line: voiceKey(line.w, b.s) }]; const p = fill(b.v)!, k = this.sound.nameKeys(p.name); return k.length ? k.map(name => ({ name })) : [{ line: '_' + p.cn.toLowerCase() }]; });
     // reading speed as a stand-in when there is no recording
     let secs = Math.max(1.1, 0.35 + text.length * 0.058);
     const known = parts.reduce((s, b) => { const d = this.sound.duration(b); return d === null ? NaN : s + d; }, 0);
@@ -59,7 +59,7 @@ export class Talk {
   prime(keys: string[], ps: Player[] = []) {
     const want: { line?: string; name?: string }[] = [];
     for (const k of keys) for (const l of LINES[k] ?? []) for (const b of pieces(l)) if ('s' in b) want.push({ line: voiceKey(l.w, b.s) });
-    for (const p of ps) { const k = this.sound.nameKey(p.name); want.push(k ? { name: k } : { line: '_' + p.cn.toLowerCase() }); }
+    for (const p of ps) { const k = this.sound.nameKeys(p.name); want.push(...(k.length ? k.map(name => ({ name })) : [{ line: '_' + p.cn.toLowerCase() }])); }
     this.sound.prime(want);
   }
 

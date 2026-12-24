@@ -28,8 +28,8 @@ if (cmd === 'folder') {
   if (!tokenFile || existsSync(tokenFile)) { console.error('Name a folder that does not exist yet.'); process.exit(1); }
   cpSync(web, tokenFile, { recursive: true }); cpSync(join(web, '..', 'front.js'), join(tokenFile, '_worker.js')); writeFileSync(join(tokenFile, '_routes.json'), ROUTES); console.log(`${files.length} files in ${tokenFile}`);
 } else if (cmd === 'list') {
-  // "n-aa.bin n-ab.bin" becomes "n-*.bin:aa ab"
-  const short = l => { const fam = new Map(); for (const f of l) { const m = /^(\w)-(.+)\.bin$/.exec(f), k = m ? `${m[1]}-*.bin` : ''; (fam.get(k) ?? fam.set(k, []).get(k)).push(m ? m[2] : f); } return [...fam].map(([k, v]) => k + ':' + v.join(' ')).join('|'); };
+  // "n-aa.bin n-ab.bin" becomes "n-*.bin:aa ab", and "m-0.bin m-1.bin … m-99.bin" becomes "m-*.bin:0..99"
+  const short = l => { const fam = new Map(); for (const f of l) { const m = /^(\w)-(.+)\.bin$/.exec(f), k = m ? `${m[1]}-*.bin` : ''; (fam.get(k) ?? fam.set(k, []).get(k)).push(m ? m[2] : f); } const run = v => { const n = v.map(Number); return v.length > 9 && Math.max(...n) === v.length - 1 && new Set(n).size === v.length ? '0..' + (v.length - 1) : v.join(' '); }; return [...fam].map(([k, v]) => k + ':' + run(v)).join('|'); };
   console.log(JSON.stringify(Object.fromEntries(Object.entries(groups).map(([d, l]) => [d, [stamp[d], short(l)]]))));
   console.log('check', files.length, sha(files.map(f => f + hashOf(f)).sort().join('\n')).slice(0, 16));
 } else if (cmd === 'upload') {

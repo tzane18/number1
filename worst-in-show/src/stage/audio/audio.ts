@@ -1,3 +1,4 @@
+import { Names } from '../../shared/names';
 import { NEAR } from '../../shared/near';
 import { clamp, Rng } from '../../shared/rng';
 import { chance } from '../../shared/steady';
@@ -21,6 +22,8 @@ interface Track { f: string; gain?: number; bpm?: number; beat0?: number; from?:
 interface Manifest {
   sfx: Record<string, string[]>; music: Record<string, Track>; voices: string[];
   /** where every recording is: [pack, offset, bytes, seconds] inside voice/<pack>.bin */ lines: Record<string, Clip>; names: Record<string, Clip>;
+  /** thousands more names, written short: one text for every pack in names/, "tristan=tristen=trystan 3420 84|…" is who shares a recording, its bytes, its length in hundredths */ more?: string[];
+  /** other spellings of names that were recorded first: "jayden=jaden=jaiden|…" */ same?: string;
   /** the same for effects, all in one file */ pack?: { f: string; at: Record<string, [offset: number, bytes: number]> };
 }
 type Say = { line?: string; name?: string };
@@ -46,7 +49,14 @@ export class Sound {
     try { const v = Number(localStorage.getItem('wis.vol')); if (v > 0) this.volume = v; } catch { /* private window */ }
     const get = (f: string) => fetch('/audio/' + f + V).then(r => (r.ok ? r.json() : null)).then(m => { if (m) Object.assign(this.man, m as Partial<Manifest>); }).catch(() => {});
     this.ready = Promise.all([get('bank.json'), get('voice/voice.json')]).then(() => {});
-    this.again = () => get('voice/voice.json');
+    this.again = () => get('voice/voice.json').then(() => this.spread());
+    this.ready = this.ready.then(() => this.spread());
+  }
+  private names = new Names({});
+  private spread() {
+    const { names, more, same } = this.man; this.names = new Names(names); const put = (who: string, c: Clip | undefined) => { if (c) for (const n of who.split('=')) names[n.replace(/_/g, ' ')] = c; };
+    more?.forEach((t, i) => { let at = 0; for (const e of t.split('|')) { const [who, bytes, secs] = e.split(' '); put(who!, ['names/m-' + i, at, Number(bytes), Number(secs) / 100]); at += Number(bytes); } });
+    for (const g of same?.split('|') ?? []) put(g, names[g.slice(0, g.indexOf('=')).replace(/_/g, ' ')]);
   }
   private again: () => Promise<void>;
   /** How long every sentence takes is part of the show, so several phones that work out the same one all have to know it. */
@@ -56,7 +66,7 @@ export class Sound {
   private rushing = false;
 
   /** Can the commentator say this name? True until we know better. */
-  knows(name: string) { return !Object.keys(this.man.names).length || !!this.nameKey(name); }
+  knows(name: string) { return !Object.keys(this.man.names).length || this.nameKeys(name).length > 0; }
   /** how many people are here: a small room needs a louder audience, a big one brings its own */ room = 8;
 
   /** Must be called from a click: browsers keep pages silent until then. */
@@ -167,16 +177,13 @@ export class Sound {
   private clip(k: Say): Clip | undefined { return k.line ? this.man.lines[k.line] : k.name ? this.man.names[k.name] : undefined; }
   hasLine(key: string) { return Object.hasOwn(this.man.lines, key); }
   /** Looks up a recorded first name: "Uncle Rob" if we have it, else "Rob", else nothing. */
-  nameKey(name: string): string | null {
-    const k = name.toLowerCase().normalize('NFD').replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim(), n = this.man.names; if (!k) return null;
-    const words = k.split(' '); for (const t of [k, words.slice(0, 2).join(' '), words[0]!, ...(words.length > 1 ? [words[words.length - 1]!] : [])]) if (Object.hasOwn(n, t)) return t;
-    return null;
-  }
+  /** which recordings say this name */
+  nameKeys(name: string): string[] { return this.names.keys(name); }
   private spoken = new Map<string, Promise<AudioBuffer | null>>();
   private recording(k: Say): Promise<AudioBuffer | null> {
     const c = this.clip(k), id = (k.line ? 'l/' : 'n/') + (k.line ?? k.name); if (!c || !this.ctx) return Promise.resolve(null);
     let p = this.spoken.get(id);
-    if (p) this.spoken.delete(id); /* and in again at the end, so that the oldest come first */ else { p = this.slice(`/audio/voice/${c[0]}.bin`, c[1], c[2]); void p.then(b => { if (!b) this.spoken.delete(id); }); }
+    if (p) this.spoken.delete(id); /* and in again at the end, so that the oldest come first */ else { p = this.slice(`/audio/${c[0].includes('/') ? '' : 'voice/'}${c[0]}.bin`, c[1], c[2]); void p.then(b => { if (!b) this.spoken.delete(id); }); }
     this.spoken.set(id, p);
     // one line takes about 0.4 MB once it is unpacked, and a phone has no room for a whole evening of them. An event has fewer than 50
     while (this.spoken.size > (NEAR ? 90 : 400)) this.spoken.delete(this.spoken.keys().next().value!);
