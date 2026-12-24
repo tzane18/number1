@@ -26,7 +26,7 @@ Everybody draws themselves once. The drawing stands up, grows noodle arms and le
 
 ### Not everybody enjoys an ugly portrait
 
-For most people a terrible drawing is the joke. For some it is a small embarrassment that then stands on a television for an hour. So the first question on the phone is "Who are you tonight?", with two equal answers: pick one of fifty characters, or draw your own. The characters are made of the same material as the drawings (`src/content/stars`, closed shapes of coloured paper with a pen line around them), so they get the same legs, hats, plasters and prizes and stand next to a scribble without looking like guests from another game. A character has one owner at a time. None of them is better at anything: their bodies are measured with the same rule as a drawing, and a test keeps them close together.
+For most people a terrible drawing is the joke. For some it is a small embarrassment that then stands on a television for an hour. So the first question on the phone is "Who are you tonight?", with two equal answers: pick one of sixty characters, or draw your own. The characters are made of the same material as the drawings (`src/content/stars`, closed shapes of coloured paper with a pen line around them), so they get the same legs, hats, plasters and prizes and stand next to a scribble without looking like guests from another game. A character has one owner at a time. None of them is better at anything: their bodies are measured with the same rule as a drawing, and a test keeps them close together.
 
 ## The shape of an evening
 

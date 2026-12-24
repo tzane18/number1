@@ -4,7 +4,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 
 1. Connect a laptop to the TV with a cable. In Chrome or Edge open **worstinshow.pages.dev/tv**, press **Open the doors** and turn the sound up.
 2. Everybody points a phone camera at the code on the TV. Nothing to install, and Wi-Fi or mobile data are both fine.
-3. Everybody picks one of fifty characters, or draws their own, badly. The first person in is the host: their phone has the **Start** button.
+3. Everybody picks one of sixty characters, or draws their own, badly. The first person in is the host: their phone has the **Start** button.
 
 ## Good to know
 

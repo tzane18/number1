@@ -9,7 +9,7 @@ const js = (await build({ stdin: { contents: code, resolveDir: fileURLToPath(new
 const { STARS, starOf, cleanDoodle, inkBox, bodyOf, crownAt, dressed } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 const twice = l => l.filter((x, i) => l.indexOf(x) !== i);
 
-test('there are more characters than a full room needs', () => { assert.ok(STARS.length >= 40, `only ${STARS.length}`); });
+test('there are more characters than a full room needs', () => { assert.ok(STARS.length >= 60, `only ${STARS.length}`); });
 
 test('no two share a letter code, a name or a motto', () => {
   assert.deepEqual(twice(STARS.map(s => s.id)), []); assert.deepEqual(twice(STARS.map(s => s.name)), []); assert.deepEqual(twice(STARS.map(s => s.says)), []);

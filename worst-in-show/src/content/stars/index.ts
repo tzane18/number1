@@ -1,20 +1,24 @@
 import type { Doodle } from '../../shared/doodle';
 import { COURT } from './court';
+import { DAMES } from './dames';
 import { FARM } from './farm';
 import { FOREST } from './forest';
+import { GENTS } from './gents';
 import { HEROES } from './heroes';
 import { LEGENDS } from './legends';
 import { ONE } from './one';
 import { PANTRY } from './pantry';
 import { cut, type Star } from './paper';
+import { SALON } from './salon';
 import { SHORE } from './shore';
+import { SWEET } from './sweet';
 import { WILD } from './wild';
 
 export type { Star };
 /** Everybody who can be picked instead of drawing somebody. */
-const all = [...ONE, ...FOREST, ...WILD, ...SHORE, ...FARM, ...LEGENDS, ...HEROES, ...COURT, ...PANTRY];
+const all = [...ONE, ...FOREST, ...WILD, ...SHORE, ...FARM, ...LEGENDS, ...HEROES, ...COURT, ...PANTRY, ...SALON, ...DAMES, ...GENTS, ...SWEET];
 /** A good mixture on the first page, so that everybody sees at once that there is more than animals. */
-const ORDER = 'fox lion unicorn shark astronaut penguin dragon pirate cat queen robot avocado panda wizard dog trex hero octopus king flamingo tiger viking bear fairy frog rocker owl knight elephant cactus raccoon detective ghost monkey cowboy pig turtle yeti chef parrot moose alien hedgehog snowman cow rabbit burger rooster gingerbread sheep pineapple'.split(' ');
+const ORDER = 'fox lion unicorn shark astronaut penguin dragon pirate mermaid cat racer queen robot agent heroine panda wizard avocado dog trex ballerina hero octopus diva king giraffe flamingo tiger viking fairy quarterback bear scientist frog rocker gran owl knight bee elephant cupcake detective raccoon cactus ghost monkey cowboy pig turtle yeti chef parrot moose alien hedgehog snowman cow rabbit burger rooster gingerbread sheep pineapple'.split(' ');
 export const STARS: Star[] = [...all].sort((a, b) => (ORDER.indexOf(a.id) + 1 || 99) - (ORDER.indexOf(b.id) + 1 || 99));
 
 const made = new Map<string, Doodle>();

@@ -2,7 +2,7 @@
 
 The most prestigious competition for terrible drawings. A party game for 3 to 30 people in one room: one TV, everybody's phone, nothing to install.
 
-You draw yourself, badly, on your phone. Two seconds later your scribble has legs, a name tag and stage fright, and it spends the evening competing on the television against the scribbles of your relatives (or you pick one of fifty characters, if you would rather look good while losing): hanging from balloons, creeping past a sleeping Grandma, running from a bull, dancing slightly out of time. Two announcers take it all extremely seriously. Best in Show and Worst in Show are equal honours.
+You draw yourself, badly, on your phone. Two seconds later your scribble has legs, a name tag and stage fright, and it spends the evening competing on the television against the scribbles of your relatives (or you pick one of sixty characters, if you would rather look good while losing): hanging from balloons, creeping past a sleeping Grandma, running from a bull, dancing slightly out of time. Two announcers take it all extremely seriously. Best in Show and Worst in Show are equal honours.
 
 **Play:** open <https://worstinshow.pages.dev/tv> on a laptop that is connected to the TV. Phones point their camera at the code.
 **Without a TV:** <https://worstinshow.pages.dev/phones> on one phone, and a link for the others. Everybody has the show on the upper half of their own phone and the buttons below, in the same room or far apart. No picture travels: every phone works out the very same show by itself (`src/stage/tape.ts`).
@@ -32,7 +32,7 @@ You need [Node.js](https://nodejs.org) 20 or newer and this folder on the laptop
 | `src/solo` | Everything on one phone: the page that holds the TV and the phone, with the relay running inside it |
 | `src/phones` | Several phones without a TV: the same two halves, the invitation, and the line that brings the news for the picture |
 | `src/server` | The relay. The same class runs on Cloudflare and on a laptop |
-| `src/content` | What the announcers say, and `stars`: fifty ready made characters, cut out of coloured paper in code |
+| `src/content` | What the announcers say, and `stars`: more than sixty ready made characters, cut out of coloured paper in code |
 | `tools` | Build, robots that play the game, pictures of every moment, load tests |
 | `docs` | [Why it is the way it is](docs/DESIGN.md), [research](docs/research.md), [how to build an event](docs/ROUND_GUIDE.md), [the prompts behind the decisions](docs/prompts/README.md), [deploying](docs/DEPLOY.md), [sound credits](docs/audio-credits.md) |
 
