@@ -45,8 +45,8 @@ let Y: Yard, ED: Twist = '', ROWS = [1, 1], W = 2.1, X = 10, SC = 1, BOX = 1.7, 
 /** Real people always play together when there are only a few of them; robots make up the numbers. */
 function sides(g: Game): Player[][] {
   const n = g.players.length, crew = g.people, staff = g.players.filter(isHouse), folk = g.players.filter(p => !p.bot);
-  // whoever is here alone gets three friends from the house, or there would be a captain and nobody at the rope
-  if (crew.length === 1 && staff.length > 2) { const l = g.rng.shuffle(staff); return [[...crew, ...l.slice(0, 3)], l.slice(3)]; }
+  // whoever is here alone gets up to three friends from the house, or there would be a captain and nobody at the rope
+  if (crew.length === 1 && staff.length) { const l = g.rng.shuffle(staff); return [[...crew, ...l.slice(0, 3)], l.slice(3)]; }
   // a small family stands together against the judges, and the house contestants know who pays them
   if (crew.length <= 4 && crew.length + staff.length === n) return [[...crew], staff];
   if (n <= 4) return [[...g.players], []];
@@ -345,7 +345,7 @@ const tug: Round = {
       phase = 'ready'; honks = []; shown++; g.hud.prompt(null); g.sound.hurry(1); champs = win; win.wins = decider ? need : win.wins + 1;
       if (nobody) speak('tug.nobody', {}, 0);
       // the brink. Heels in the mud, nobody breathes, and then something very small lands on the rope
-      const line = lose.hands.filter(h => !h.cap).sort((a, b) => Math.abs(a.u.x) - Math.abs(b.u.x)), front = line[0]!;
+      const rope = lose.hands.filter(h => !h.cap), line = (rope.length ? rope : [...lose.hands]).sort((a, b) => Math.abs(a.u.x) - Math.abs(b.u.x)), front = line[0]!;
       if (gState !== 'away') gState = 'off'; // the visitor leaves, so that the very small thing has the rope to itself
       phase = 'brink'; goal = win.dir * Math.max(0.9 * SC, Math.min(D, Math.abs(P))); for (const h of all) { h.slip = 0; if (!h.cap) h.heave = 0.9; }
       g.rest(decider ? 'Nobody breathe.' : 'Hold on...'); g.sound.dip(0.02, 0.15); g.play('stretch', { vol: 0.8, rate: 0.7 }); g.play('gasp', { delay: 0.1 });

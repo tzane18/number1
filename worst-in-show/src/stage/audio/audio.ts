@@ -63,6 +63,8 @@ export class Sound {
   unlock(): Promise<void> {
     if (this.off) return Promise.resolve();
     if (this.ctx) return this.ctx.resume().catch(() => {});
+    // an iPhone whose little switch at the side says silent keeps web pages silent too, unless they say that they are here for the sound
+    const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (s) try { s.type = 'playback'; } catch { /* then the switch decides */ }
     const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
     const g = (v: number, to: AudioNode) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
     const limit = c.createDynamicsCompressor(); limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 14; limit.attack.value = 0.003; limit.release.value = 0.16; limit.connect(c.destination);

@@ -1,3 +1,4 @@
+import type { Pass } from '../shared/near';
 import { hash } from '../shared/rng';
 import { chance, TICK } from '../shared/steady';
 import { Beat, type Heard } from './beat';
@@ -18,7 +19,7 @@ import type { World } from './world/world';
  * Between two shows nobody keeps step, because there may be minutes in which nothing happens: that is a "free" scene.
  */
 type Item = [n: number, h: Heard];
-export interface Turn { k: number; n: number; free: boolean; /** the show after this many steps, as Show.snap writes it, or only its sum */ text?: string; sum?: number; /** what has happened since, and how far the scene is by now */ log?: Item[]; up?: number }
+export interface Turn { k: number; n: number; free: boolean; /** the show after this many steps, as Show.snap writes it, or only its sum */ text?: string; sum?: number; /** what has happened since, and how far the scene is by now */ log?: Item[]; up?: number; /** for the day when the leader is gone */ pass?: Pass }
 /** how often the others hear from the leader when nothing happens, in ms */
 const EVERY = 40, QUIET = 1500;
 
@@ -29,7 +30,7 @@ export class Lead {
   /** how many of them have been sent, and until when everybody knows the show */ private sent = 0; private told = -1; private at = 0;
   /** new scenes that still have to be announced */ private news: string[] = [];
   /** phones with a picture, and those among them that have asked, with what they know already */ private seats = new Set<number>(); private asked = new Map<number, [number, number]>();
-  constructor(private clock: Clock, private describe: () => string) {}
+  constructor(private clock: Clock, private describe: () => string, private pass: () => Pass) {}
 
   /** Everything that happens to the show is written down before it happens. */
   note(h: Heard) { if (!this.open) return; this.log.push([this.clock.n, h[0] === 'ready' ? ['ready', h[1], h[2].map(p => ({ slot: p.slot, pid: '' })), null] : h[0] === 'join' ? ['join', { ...h[1], pid: '' }] : h]); }
@@ -46,6 +47,7 @@ export class Lead {
   /** A phone with a picture has missed something, or has only just come in. */
   look(slot: number, k: number, i: number) { this.seats.add(slot); this.asked.set(slot, [k, i]); }
   gone(slot: number) { this.seats.delete(slot); this.asked.delete(slot); }
+  /** the next letter leaves at once */ hurry() { this.at = -1e9; }
 
   /** the end of the log that nobody has heard yet */
   private line(): string { const l = this.log.slice(this.sent), n = this.clock.n; if (!l.length && (this.free || n === this.told)) return ''; const s = `~${this.k},${n},${this.sent}${l.length ? '|' + JSON.stringify(l) : ''}`; this.sent = this.log.length; this.told = n; return s; }
@@ -58,7 +60,7 @@ export class Lead {
     if (old.length) for (const l of [...news, line]) out.push({ to: old, line: l });
     // whoever asks gets everything up to now, so what is new at this very moment is in it already
     for (const [slot, [k, i]] of this.asked) if (k === this.k && i <= this.log.length) out.push({ to: [slot], line: `~${k},${this.clock.n},${i}|${JSON.stringify(this.log.slice(i))}` }); else all.push(slot);
-    if (all.length) out.push({ to: all, line: '~!' + JSON.stringify((this.free ? { k: this.k, n: this.clock.n, free: true, text: this.describe(), up: this.log.length } : { k: this.k, n: this.start, free: false, text: this.text, log: this.log, up: this.clock.n }) satisfies Turn) });
+    if (all.length) out.push({ to: all, line: '~!' + JSON.stringify({ pass: this.pass(), k: this.k, ...(this.free ? { n: this.clock.n, free: true, text: this.describe(), up: this.log.length } : { n: this.start, free: false, text: this.text, log: this.log, up: this.clock.n }) } satisfies Turn) });
     this.asked.clear(); return out;
   }
 }
@@ -86,19 +88,19 @@ export class Follow extends Beat {
   /** the scene this phone cannot get right, and how often it has tried */ private bad = -1; private tries = 0;
   /** steps to keep in hand, so that a late packet does not make the picture stutter */ spare = 4; private low = 99; private since = 0;
   /** for the tests: how often this phone had to be put right, and how many lines have come */ odd = 0; lines = 0; /** when the leader was last heard */ last = performance.now();
-  constructor(private time: Clock, world: World, private show: Stage, private ask: (k: number, i: number) => void) { super(time, world, show); }
+  constructor(private time: Clock, world: World, private show: Stage, private ask: (k: number, i: number) => void, private trust: (p: Pass) => void) { super(time, world, show); }
 
   /** Something is missing here: the rest of this scene, or everything. */
   private more(all: boolean) { const now = performance.now(); if (now - this.asked < 1500) return; this.asked = now; this.ask(all ? -1 : this.k, all ? 0 : this.have); }
   /** This phone is not where it should be. After two goes at the same scene it waits for the next one. */
   private lost(): false { if (performance.now() - this.asked < 1500) return false; if (this.bad !== this.k) { this.bad = this.k; this.tries = 0; } if (this.tries++ < 2) { this.odd++; this.more(true); } return false; }
-  /** The line is there, for the first time or again. */
-  back() { this.asked = -1e9; this.more(this.k < 0); }
+  /** The line is there, or somebody at the other end, for the first time or again. */
+  back() { this.asked = -1e9; this.last = performance.now(); this.more(this.k < 0); }
   /** A line from the leader. */
   take(line: string) {
     this.last = performance.now(); this.lines++;
     if (line[1] === '!') {
-      const t = JSON.parse(line.slice(2)) as Turn;
+      const t = JSON.parse(line.slice(2)) as Turn; if (t.pass) this.trust(t.pass);
       // the whole story up to this moment: nothing that is still waiting here matters any more
       if (t.up !== undefined) { this.asked = -1e9; this.list = [t, ...(t.log ?? [])]; this.have = t.log ? t.log.length : t.up; this.up = t.free ? 0 : t.up; }
       else if (this.k !== t.k - 1) { this.more(true); return; }
@@ -137,6 +139,8 @@ export class Follow extends Beat {
     const e = this.list[0], t = e && !Array.isArray(e) ? e : null, n = this.time.n;
     // the show waits between two scenes, or has none
     if (this.gap || this.idle) {
+      // between two shows this one may be through a moment before the leader's is. Whatever still happens there does not matter here any more: the next scene comes with everything
+      if (e && !t && this.idle) { this.list.shift(); return true; }
       if (!t) return this.gap && this.up > n ? this.lost() : false;
       if (t.text !== undefined) { this.enter(t); return true; }
       if (t.n !== n || t.free !== !this.gap || t.sum !== hash(this.gap ? this.gap.text : this.show.snap())) return this.lost();

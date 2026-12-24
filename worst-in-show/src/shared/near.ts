@@ -34,7 +34,15 @@ export interface Near {
   invite?(): void;
   /** switch the noise of the show on or off, on this phone only */
   noise?(on: boolean): void;
+  /** the key to the room, for the day when the phone that runs the show is gone */
+  trust?(p: Pass): void;
+  /** that day has come: what to call when somebody wants to carry on from here, or null when this phone has no key or no line */
+  heir?(): (() => void) | null;
+  /** somebody else carries on with the show of this phone, which is a guest from now on */
+  resign?(code: string): void;
 }
+/** What it takes to run a show on several phones: the room, the key to it, and how often it has changed hands. The phone with the highest number is right. */
+export interface Pass { code: string; key: string; gen: number }
 /** The stage of a phone that follows, as the page around it sees it. */
 export interface Mirror {
   /** a line from the leader */ take(line: string): void;

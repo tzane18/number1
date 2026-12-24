@@ -248,7 +248,7 @@ export async function ceremony(g: Game, all: Player[] = [...g.all], wreck: Playe
 
     // ---- click
     const flash = h('div', { style: 'position:absolute;inset:0;background:#fff;z-index:30' });
-    g.hud.prompt(null); finder.remove(); g.play('zap'); g.play('stamp', { delay: 0.04 }); g.hud.layer.append(flash);
+    g.hud.prompt(null); finder.remove(); g.play('zap'); g.play('stamp', { delay: 0.04 }); if (!w.calm) g.hud.layer.append(flash);
     // the photograph is sharp even when a slow laptop has turned its own picture down
     if (!w.blind) w.renderer.setPixelRatio(Math.max(w.renderer.getPixelRatio(), 1600 / innerWidth)); w.frame(0);
     const shot = document.createElement('canvas'); { const k = Math.min(1, 1600 / w.canvas.width); shot.width = Math.max(2, Math.round(w.canvas.width * k)); shot.height = Math.max(2, Math.round(w.canvas.height * k)); shot.getContext('2d')!.drawImage(w.canvas, 0, 0, shot.width, shot.height); if (!w.blind) w.size(); }
@@ -266,7 +266,7 @@ export async function ceremony(g: Game, all: Player[] = [...g.all], wreck: Playe
     for (const p of all) U(p).mood = g.rng.chance(0.5) ? 'dance' : 'cheer'; for (const u of [reginald, dot, ...hall.extras]) u.mood = 'cheer'; w.bits.confetti(0, 11, 3, 18, 200);
     await g.wait(1.3); w.bits.confetti(0, 11, 3, 18, 120); dot.mood = 'dance'; reginald.mood = 'dance'; await g.wait(1.8);
   } finally {
-    over = true; frozen = false; w.slow = 1; g.onInput = null; g.botPlay = null; g.hud.layer.replaceChildren(); g.hud.prompt(null); g.sound.dip(1, 0.3); photo ??= ''; deliver(); // an empty one: nobody waits for a photo that was never taken
+    over = true; frozen = false; w.slow = 1; g.onInput = null; g.botPlay = null; g.hud.layer.replaceChildren(); g.hud.prompt(null); g.sound.dip(1, 0.3); if (!sent) { const url = photo ?? ''; photo = undefined; deliver(); post(url); } else if (photo === undefined) post(''); // an empty one: nobody waits for a photo that was never taken
     if (g.hud.shut) quiet(g.hud.open());
   }
 }

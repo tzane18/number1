@@ -77,7 +77,8 @@ function grid(g: Game): Runner[] {
     return { p, u, x, y: 0, z, v: 0, vy: 0, lane: rows === 1 ? lerp(-LANE, LANE, (i * 0.618) % 1) : z + g.rng.range(-1, 1), lag: -x, nose, lung: lungs(g, p), air: 1, out: 0, held: false, owed: 0, road: 1, faints: 0, pond: false, flown: 0, caked: false, coat: 0, coatC: '#7d4f30', spin: 0, puff: 0, team: [], roll: 0, flat: false, fly: null, done: 0, place: 0 };
   });
   for (const r of rs) r.team = [r];
-  if (legs) for (let i = 0; i < n; i += 2) { const t = i + 3 === n ? rs.slice(i, i + 3) : rs.slice(i, i + 2), base = clamp(rows === 2 ? lerp(-LANE, LANE, ((i / 2) * 0.618 + 0.1) % 1) : t.reduce((a, r) => a + r.lane, 0) / t.length, -LANE + 0.6 * sc, LANE - 0.4 * sc); t.forEach((r, k) => { r.team = t; r.lane = base + (k - (t.length - 1) / 2) * 1.15 * sc; }); if (t.length === 3) break; }
+  // the odd one out makes a team of three, unless there are only three: that would not be a race
+  if (legs) for (let i = 0; i < n; i += 2) { const t = i + 3 === n && n > 3 ? rs.slice(i, i + 3) : rs.slice(i, i + 2), base = clamp(rows === 2 ? lerp(-LANE, LANE, ((i / 2) * 0.618 + 0.1) % 1) : t.reduce((a, r) => a + r.lane, 0) / t.length, -LANE + 0.6 * sc, LANE - 0.4 * sc); t.forEach((r, k) => { r.team = t; r.lane = base + (k - (t.length - 1) / 2) * 1.15 * sc; }); if (t.length === 3) break; }
   return rs;
 }
 
@@ -339,7 +340,7 @@ async function race(g: Game) {
   }
   const heat = winners.length > first.team.length || (winners.length > 1 && ed !== 'legs'), who = winners.map(r => r.p.name).join(' and ');
   const title = heat ? 'Dead heat!' : ed === 'legs' ? 'One finish, three legs!' : cm < 100 ? `By ${cm} centimetres of ${part}!` : second ? `${far} clear of ${second.p.name}` : 'What a finish!';
-  const flash = h('div', { style: 'position:absolute;inset:0;background:#fff;transition:opacity .5s;z-index:5' }), dark = h('div', { style: 'position:absolute;inset:0;background:rgba(29,20,30,.72);z-index:1' });
+  const flash = h('div', { style: 'position:absolute;inset:0;background:#fff;transition:opacity .5s;z-index:5;opacity:' + (w.calm ? 0 : 1) }), dark = h('div', { style: 'position:absolute;inset:0;background:rgba(29,20,30,.72);z-index:1' });
   photo.style.cssText = `width:${px(1200)};height:${px(675)};display:block`;
   const ruler = h('div', { style: `position:absolute;top:0;bottom:0;left:100%;width:${px(9)};margin-left:${px(-4)};background:#e5342b` }), frame = h('div', { style: `position:relative;overflow:hidden;width:${px(1200)};height:${px(675)}` }, photo, ruler);
   const cap = h('div', { style: `text-align:center;font-size:${px(who.length > 24 ? 64 : 92)};line-height:1.05;padding:${px(12)} 0 ${px(2)};visibility:hidden` }, who), foot = h('div', { style: `text-align:center;font-size:${px(48)};line-height:1.1;font-weight:700;visibility:hidden` }, title);

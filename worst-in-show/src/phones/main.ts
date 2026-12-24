@@ -2,9 +2,9 @@ import '../shared/old';
 import '../solo/style.css';
 import './style.css';
 import { halves } from '../shared/halves';
-import type { Mirror, Near } from '../shared/near';
+import type { Mirror, Near, Pass } from '../shared/near';
 import { qrSvg } from '../shared/qr';
-import { cleanCode } from '../shared/wire';
+import { cleanCode, type PhoneWelcome } from '../shared/wire';
 
 /**
  * Several people play without a television: every phone has the show in its upper half and its buttons underneath. Whoever opens
@@ -19,17 +19,25 @@ const recall = (k: string) => { try { return localStorage.getItem(k); } catch { 
 /** The address with the letters is the one people send each other, and it stays the same for whoever runs the show: that phone knows its own room. */
 const asked = cleanCode(/^\?([a-z]{4})(?=&|$)/i.exec(location.search)?.[1] ?? ''), rest = location.search.replace(/^\?[a-z]{4}(?=&|$)/i, '').replace(/^[?&]/, '');
 const mine = (() => { try { return (JSON.parse(recall('wis.phones') || 'null') as { code?: string } | null)?.code ?? ''; } catch { return ''; } })();
-const lead = !asked || asked === mine || (history.state as { lead?: string } | null)?.lead === asked;
+const state = history.state as { lead?: string; heir?: 1 } | null, lead = !asked || asked === mine || state?.lead === asked;
+/** this phone has only just taken the show over from one that is gone */ const heir = lead && !!state?.heir;
+/** the page starts again as somebody else */ const again = (code: string, as: typeof state) => { history.replaceState(as, '', '/phones?' + code + (rest ? '&' + rest : '') + location.hash); location.reload(); };
 
 // ---------------------------------------------------------------- the line of the buttons, which also brings the news for the picture
-let wire: WebSocket | null = null, mirror: Mirror | null = null;
+let wire: WebSocket | null = null, mirror: Mirror | null = null, seat = 0;
+/** with this a guest can run the show, if the phone that does it now should disappear for good */ let pass: Pass | null = null;
+try { const p = JSON.parse(recall('wis.pass') || 'null') as Pass | null; if (p?.code === asked) pass = p; } catch { /* unreadable */ }
 function line(url: string): WebSocket {
   const ws = new WebSocket(url); if (lead) return ws; wire = ws;
   ws.addEventListener('open', () => mirror?.back());
   // the show has come back from somewhere, and does not know that there are pictures out here
-  ws.addEventListener('message', e => { const s = e.data as string; if (s[0] === '~') mirror?.take(s); else if (s === 'H1') mirror?.back(); });
+  ws.addEventListener('message', e => { const s = e.data as string; if (s[0] === 'W') seat = (JSON.parse(s.slice(1)) as PhoneWelcome).slot; if (s[0] === '~') mirror?.take(s); else if (s === 'H1') mirror?.back(); });
   return ws;
 }
+
+// The picture hears from the leader at least every other second. If it does not, this phone's own line may have died without a word: have it looked after (Link.nudge)
+let poked = 0;
+if (!lead) setInterval(() => { if (!mirror || mirror.silent() < 4 || Date.now() - poked < 9000) return; poked = Date.now(); buttons?.contentWindow?.dispatchEvent(new Event('online')); }, 1000);
 
 // ---------------------------------------------------------------- the two halves
 let show: { unlock(): void; begin(): void; noise(on: boolean): void } | null = null, pressed = false, buttons: HTMLIFrameElement | null = null;
@@ -53,6 +61,13 @@ const near: Near = {
   ask(k, i) { if (wire && wire.readyState === 1) wire.send(JSON.stringify({ t: 'look', k, i })); },
   time: () => (mirror ? mirror.time() : null),
   noise(on) { near.loud = on; note(on); show?.noise(on); },
+  trust(p) { pass = p; keep('wis.pass', JSON.stringify(p)); },
+  // two people may press this at the same time, so no two of them get the same number
+  heir: () => (pass && wire && wire.readyState === 1 ? () => { const p = pass!; keep('wis.phones', JSON.stringify({ ...p, at: Date.now(), gen: Math.floor(p.gen) + 1 + seat / 100 })); again(p.code, { lead: p.code, heir: 1 }); } : null),
+  resign(code) {
+    keep('wis.phones', null); // whoever has opened this page without a code wants to run a show of their own
+    if (!asked && !near.code) { location.reload(); return; } keep('wis.where', code + 2); again(code, null);
+  },
 };
 (window as unknown as { wisNear: Near }).wisNear = near;
 const screen = halves(phone, top, bottom, (wide, full) => { near.covered = full; buttons?.contentDocument?.documentElement?.classList.toggle('beside', wide); /* the element is missing for a moment while the page is still arriving */ });
@@ -71,10 +86,11 @@ function ready() {
   clearTimeout(slow); if (!lead) return;
   // without a room there would be nobody to play with
   if (!near.code) { setTimeout(() => { if (!near.code) hint.textContent = 'There is no line to the others yet. Is this phone online?'; }, 6000); return; }
-  go.textContent = fresh ? doors : 'Welcome back!'; go.disabled = false;
+  go.textContent = fresh ? doors : heir ? 'Carry on!' : 'Welcome back!'; go.disabled = false;
 }
 /** the same people as last time, or a new crowd? */
 function welcome(people: string[]) {
+  if (heir) { who.textContent = 'The show runs on your phone now.'; hint.textContent = 'All the others come along by themselves. Keep this page open!'; more.hidden = true; return; }
   who.textContent = `${people.slice(0, 5).join(', ')}${people.length > 5 ? ` and ${people.length - 5} more` : ''} ${people.length > 1 ? 'are' : 'is'} still in the show from last time.`; hint.textContent = 'Everybody comes back with the same link.';
   const other = document.createElement('button'); other.className = 'plain'; other.type = 'button'; other.textContent = 'Start afresh with new people'; other.onclick = () => { keep('wis.phones', null); history.replaceState(null, ''); location.href = '/phones' + (rest ? '?' + rest : ''); }; hint.after(other);
 }
@@ -83,7 +99,8 @@ else {
   // Guests need not wait for the stage: they have a name to type and a portrait to draw. Two phones with sound next to each other are one too many
   who.textContent = 'You are invited to a very serious competition. Where are you?'; hint.textContent = 'No TV and no app needed: the show is on your phone, and so are your buttons.'; more.hidden = true; far.hidden = false;
   const say = (b: HTMLElement, t: string, s: string) => { b.classList.add('where'); b.textContent = t; const l = document.createElement('small'); l.textContent = s; b.append(l); };
-  if (were.slice(0, 4) === asked) { who.textContent = 'Your seat is still warm.'; go.classList.add('where'); go.textContent = 'Back to the show!'; far.hidden = true; }
+  if (were === asked + 2) who.textContent = 'Somebody else runs the show now. Where are you?';
+  if (were.slice(0, 4) === asked && were[4] !== '2') { who.textContent = 'Your seat is still warm.'; go.classList.add('where'); go.textContent = 'Back to the show!'; far.hidden = true; }
   else { say(go, 'In the same room', 'their phone makes the noise'); say(far, 'Somewhere else', 'my phone makes the noise'); }
 }
 function enter(loud: boolean) {

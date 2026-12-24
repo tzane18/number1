@@ -80,12 +80,15 @@ export class Link {
       this.tries = this.hung = 0;
       this.setUp(true);
       clearInterval(this.beat);
+      // nobody can press anything while the phone that runs the show is deaf, so there it takes half the time to find out
+      const quick = !!this.ev.busy && !!NEAR, limit = quick ? 3500 : 7000;
+      const dead = () => this.ws === ws && this.pingAt > 0 && Math.min(performance.now() - this.pingAt, performance.now() - this.lastHeard) > limit;
       this.beat = window.setInterval(() => {
         if (document.visibilityState === 'hidden') return;
-        const quiet = performance.now() - this.lastHeard;
-        if (this.pingAt && performance.now() - this.pingAt > 7000 && quiet > 7000) { this.restart(); return; }
-        if (this.ev.busy || quiet > 21000) this.ping();
-      }, 4000);
+        // a page that has been busy itself may have the answer waiting already, so it looks twice
+        if (dead()) { setTimeout(() => { if (dead()) this.restart(); }, 200); return; }
+        if (this.ev.busy || performance.now() - this.lastHeard > 21000) this.ping();
+      }, quick ? 2000 : 4000);
       this.ping();
       this.ev.open();
     };

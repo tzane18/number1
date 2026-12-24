@@ -12,7 +12,7 @@ body { font-family: 'Shantell', 'Comic Sans MS', system-ui, sans-serif; font-wei
 #bottom.full { z-index: 2; background: #fff3d9; }
 iframe { display: block; width: 100%; height: 100%; border: 0; }
 #cover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; overflow: auto; text-align: center; padding: calc(16px + env(safe-area-inset-top)) 24px calc(16px + env(safe-area-inset-bottom)); background: repeating-linear-gradient(90deg, #a92330 0, #c8303c 14px, #e0434c 23px, #b92935 35px, #8e1b28 49px); transition: transform .5s cubic-bezier(.6,.02,.25,1); }
-#cover.up { transform: translateY(-101%); }
+#cover.up { transform: translateY(-101%); } #cover.up > * { pointer-events: none; }
 #cover > * { margin: 0 0 18px; }
 #cover h1 { font-family: 'Abril', Georgia, serif; font-weight: 400; font-size: min(25vw, 19vh, 150px); line-height: .8; color: #fffdf6; text-shadow: 0 .05em 0 rgba(0,0,0,.32); margin-bottom: .22em; }
 #cover h1 i { display: block; font-style: normal; font-size: .36em; line-height: 1.15; letter-spacing: .1em; color: #ffdf94; }

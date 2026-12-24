@@ -9,7 +9,7 @@ const PORT = 18200 + Math.floor(Math.random() * 800);
 const base = `ws://127.0.0.1:${PORT}/ws/`;
 let srv;
 before(async () => {
-  srv = spawn(process.execPath, [fileURLToPath(new URL('../dist/server.mjs', import.meta.url)), String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  srv = spawn(process.execPath, [process.env.WIS_OUT ? process.env.WIS_OUT + '/server.mjs' : fileURLToPath(new URL('../dist/server.mjs', import.meta.url)), String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise(r => srv.stdout.once('data', r));
 });
 after(() => srv.kill());
@@ -81,4 +81,18 @@ test('heartbeats and oversized or hostile frames are harmless', async () => {
   assert.ok(!tv.got.some(m => m.length > 400100)); assert.ok(!p.got.includes('spoof'));
   const bad = new C('FFFF', { role: 'phone', pid: '../../x' }); assert.equal(await bad.closed, 4000);
   p.ws.close(); tv.ws.close();
+});
+
+test('a show on several phones can change hands', async () => {
+  const old = new C('HHHH', { role: 'stage', key: 'k9' }); await old.until(m => m[0] === 'W');
+  const guest = new C('HHHH', { role: 'phone', pid: id(1) }); await guest.until(m => m[0] === 'W'); old.send('S|the evening so far'); await old.until(m => m[0] === 'J');
+  // the guest has been given the key, and carries on on their own phone
+  const heir = new C('HHHH', { role: 'stage', key: 'k9' }), w = JSON.parse((await heir.until(m => m[0] === 'W')).slice(1));
+  assert.equal(await old.closed, 4010); assert.equal(w.save, 'the evening so far'); assert.deepEqual(w.phones.map(p => p.pid), [id(1)]); await guest.until(m => m === 'H1');
+  heir.send('S|{"v":3,"gen":1.02}'); heir.send('T*|here I am'); await guest.until(m => m === 'here I am');
+  // whoever ran it before wakes up, pushes the heir out without meaning to, and learns from the save that it is over
+  const back = new C('HHHH', { role: 'stage', key: 'k9' }), v = JSON.parse((await back.until(m => m[0] === 'W')).slice(1));
+  assert.equal(await heir.closed, 4010); assert.equal(v.save, '{"v":3,"gen":1.02}'); back.ws.close(); await guest.until(m => m === 'H0');
+  const again = new C('HHHH', { role: 'stage', key: 'k9' }); assert.equal(JSON.parse((await again.until(m => m[0] === 'W')).slice(1)).save, '{"v":3,"gen":1.02}'); again.send('T*|here I am again'); await guest.until(m => m === 'here I am again');
+  again.ws.close(); guest.ws.close();
 });

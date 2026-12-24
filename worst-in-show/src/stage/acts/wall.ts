@@ -21,7 +21,7 @@ export interface WallOpts {
  * so one look says what is missing. The host picks on the phone, or somebody clicks at the laptop, and everybody else shouts.
  */
 export class Wall {
-  private cells = new Map<string, Cell>(); private head = h('small'); readonly el: HTMLElement; private grid = h('div.album'); private busy = false;
+  private cells = new Map<string, Cell>(); private head = h('small'); readonly el: HTMLElement; private grid = h('div.album'); /** the lamp is running */ busy = false;
   constructor(private hud: Hud, private sound: Sound, private clock: Clock, private o: WallOpts) {
     this.el = h('div.board.wall', null, h('h3.show', null, o.title, this.head), this.grid, o.keys.length ? h('div.keys', null, ...o.keys.map(([t, tone, fn]) => h('button.go.small.on' + (tone ? '.' + tone : ''), { onclick: () => { if (!this.busy) fn(); } }, t))) : null);
     hud.root.append(this.el); hud.root.classList.add('walled');

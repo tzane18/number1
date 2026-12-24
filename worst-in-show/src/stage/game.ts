@@ -144,7 +144,7 @@ export class Game {
   /** "Look at the TV." */
   rest(msg = 'Look at the TV!', who: Player[] = this.players, sub?: string) { this.pads({ k: 'wait', msg, sub, up: true }, who); }
   /** Flash, word, buzz or sound on phones. */
-  fx(to: Player | Player[], fx: Fx) { const s = (Array.isArray(to) ? to : [to]).filter(p => !p.bot && p.on).map(p => p.slot); if (s.length) this.out(s, { t: 'fx', fx }); }
+  fx(to: Player | Player[], fx: Fx) { if (fx.f && this.world.calm) fx = { ...fx, f: undefined }; const s = (Array.isArray(to) ? to : [to]).filter(p => !p.bot && p.on).map(p => p.slot); if (s.length) this.out(s, { t: 'fx', fx }); }
 
   /** Everything a phone or a robot sends arrives here. */
   receive(p: Player, padId: number, i: Input) {

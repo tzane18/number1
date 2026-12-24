@@ -303,7 +303,7 @@ const pin: Round = {
       // the sky changes with the height and the hour, and in a storm somebody keeps turning it off
       if (storm) {
         const age = now - struck, flash = clamp(1.35 - age / 0.62), on = phase !== 'fly' || t < 0.7 || rigs.some(k => k.state !== 'fly' && now - k.endAt < 1.6) || rigs.every(k => k.settled) ? 1 : 0;
-        if (!on && now > nextBolt) strike(); lit = damp(lit, Math.max(on, flash), 26, dt); w.sun.intensity = sun0 * (0.02 + 0.98 * lit); if (hemi) hemi.intensity = hemi0 * (0.05 + 0.95 * lit); if (flashes) flashes.visible = age < 0.26; rain?.update(dt, cy + LOOK);
+        if (!on && now > nextBolt) strike(); lit = damp(lit, Math.max(on, w.calm ? 0.4 : flash), 26, dt); w.sun.intensity = sun0 * (0.02 + 0.98 * lit); if (hemi) hemi.intensity = hemi0 * (0.05 + 0.95 * lit); if (flashes) flashes.visible = !w.calm && age < 0.26; rain?.update(dt, cy + LOOK);
       }
       skyK = Math.min(1, skyK + dt * 0.8); for (const i of [0, 1, 2]) skyNow[i]!.lerp(cA.set(SKY[hour][i]!), Math.min(1, dt * 2.5));
       const a = clamp(cy / H) * 2; sky.copy(skyNow[a < 1 ? 0 : 1]!).lerp(skyNow[a < 1 ? 1 : 2]!, a % 1 || (a >= 2 ? 1 : 0)); (w.scene.background as THREE.Color).copy(cB.copy(sky)).multiplyScalar(0.07 + 0.93 * lit);

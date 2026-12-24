@@ -28,7 +28,7 @@ const act: Stage = {
   step() { const dt = clock.step(); show.frame(dt); world.step(dt); hud.frame(); }, hear: h => show.hear(h), print: parts => show.print(parts),
   snap: () => show.snap(), load: text => show.place(text), leave: () => show.leave(), rush: on => sound.rush(on),
 };
-const lead = NEAR?.many === 'lead' ? new Lead(clock, () => show.snap()) : null, follow = NEAR?.many === 'follow' ? new Follow(clock, world, act, (k, i) => NEAR!.ask!(k, i)) : null;
+const lead = NEAR?.many === 'lead' ? new Lead(clock, () => show.snap(), () => show.net.pass) : null, follow = NEAR?.many === 'follow' ? new Follow(clock, world, act, (k, i) => NEAR!.ask!(k, i), p => NEAR!.trust!(p)) : null;
 const beat = follow ?? (STEADY ? new Beat(clock, world, act) : null);
 if (follow) { opt.agree = text => follow.agree(text); opt.next = async () => (await follow.next()).free; }
 else if (beat) {
@@ -36,10 +36,15 @@ else if (beat) {
   if (lead) { beat.note = h => lead.note(h); opt.look = (slot, k, i) => lead.look(slot, k, i); opt.gone = slot => lead.gone(slot); }
 }
 /** Why nothing moves on this phone, or everything at once. */
-let word: HTMLElement | null = null, said = '';
-function explain(f: Follow) {
-  const quiet = performance.now() - f.last, says = clock.paused ? '' : quiet > 25000 ? 'The show runs on the phone of ' + (show.host?.name ?? 'your host') + ', and it cannot be reached. Ask them to open it again!' : quiet > (show.phase === 'show' ? 4500 : 12000) ? `Waiting for ${show.host?.name ?? 'the show'}.` : f.behind > 260 || (f.rushing && said) ? 'Catching up with the others.' : ''; if (says === said) return; said = says;
-  word?.remove(); word = says ? h('div.pause', null, h('b.show', null, 'One moment!'), says) : null; if (word) hud.root.append(word);
+let word: HTMLElement | null = null, said = '', hush = 0, heard = 0, /** the cover of this phone is gone */ seated = false;
+function explain(f: Follow, real: number) {
+  // seconds without a word from the leader. Those in which this phone was asleep itself do not count
+  if (heard !== f.last) { heard = f.last; hush = 0; } else hush += real;
+  // in the middle of an event nobody goes away for long. In a break, or while they send somebody the link, it takes a little more patience
+  const on = show.phase === 'show', who = show.leader?.name, gone = hush > (on && !clock.paused ? 25 : 75), carry = gone ? NEAR!.heir!() : null;
+  const says = gone ? `The show runs on ${who ? `the phone of ${who}` : 'another phone'}, and it cannot be reached. ${carry ? 'Wait for it, or carry on from here.' : 'Ask them to open it again!'}` : clock.paused ? '' : hush > (on ? 4.5 : 12) ? `Waiting for ${who ?? 'the show'}.` : f.behind > 260 || (f.rushing && said) ? 'Catching up with the others.' : ''; if (says === said) return; said = says;
+  word?.remove(); word = says ? h(gone ? 'div.pause.gone' : 'div.pause', null, h('b.show', null, 'One moment!'), says) : null; if (!word) return;
+  if (carry) word.append(h('div', null, h('button.go.on', { onclick: carry }, `Carry on without ${who ?? 'them'}`))); hud.root.append(word);
 }
 /** the leader tells the others what they have missed */
 function post() { if (lead && show) for (const l of lead.letters(performance.now())) show.net.tell(l.to, l.line); }
@@ -67,7 +72,7 @@ function frame() {
     if (show) beat.frame(real);
     // a pause has no steps, but whoever waits for a host who has left wants to know how long
     if (!follow && clock.paused) { if ((lull += real) > 1) { beat.hear(['tock', lull]); lull = 0; } } else lull = 0;
-    post(); if (follow && show && show.phase !== 'gate') explain(follow); if (!follow?.rushing || ++missed % 4 === 0) world.draw(); return;
+    post(); if (follow && seated) explain(follow, real); if (!follow?.rushing || ++missed % 4 === 0) world.draw(); return;
   }
   world.frame(dt === 0 && clock.paused ? 0 : Math.min(dt || real, 0.1)); hud.frame();
 }
@@ -80,6 +85,7 @@ async function begin() {
   requestAnimationFrame(frame);
   if (NEAR?.many === 'lead' && NEAR.room) { const tellRoom = () => { if (show.joinInfo.code) NEAR!.room!(show.joinInfo.code, show.players.filter(p => !p.bot).map(p => p.name)); else setTimeout(tellRoom, 60); }; tellRoom(); }
   if (NEAR) await cue(NEAR); else if (!opt.auto) await gate();
+  seated = true;
   void show.run();
   if (follow) NEAR!.mirror!({ take: l => follow.take(l), back: () => follow.back(), time: () => follow.when, silent: () => (performance.now() - follow.last) / 1000, late: () => follow.rushing });
 }
@@ -130,9 +136,11 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (show.phase !== 'show' || clock.paused) return; if (!lead) { show.pause(true); return; }
     // the others hear about it before this phone falls asleep, and when it is back everything goes on by itself
-    away = true; show.pause(true, 'One moment!', `${show.host?.name ?? 'The host'} has to look at something else.`); beat!.settle(); post();
-  } else if (away) { away = false; setTimeout(() => { if (!document.hidden) show.pause(false); }, 1300); }
+    away = true; show.pause(true, 'One moment!', `${(lead ? show.leader : show.host)?.name ?? 'The host'} has to look at something else.`); beat!.settle(); lead.hurry(); post();
+  } else if (away) back(1700);
 });
+/** Everything goes on by itself, as soon as somebody can hear it: the line is often dead after a nap, and it takes a second and a half to find that out */
+function back(ms: number) { setTimeout(() => { if (document.hidden || !away) return; if (!show.net.up) { back(250); return; } away = false; show.pause(false); }, ms); }
 // a phone in a pocket keeps on playing the band, so between two shows the sound goes away with the page
 if (NEAR) document.addEventListener('visibilitychange', () => { if (show && (follow || show.phase !== 'gate') && !clock.paused) sound.pause(document.hidden); });
 let lock: { released: boolean } | null = null;

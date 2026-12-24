@@ -2,6 +2,8 @@
 //   node tools/phones.mjs --phones=3 [--only=blow,tug] [--events=3] [--for=90] [--out=DIR] [--draft] [--blind] [--every=6]
 //        [--late=20] one more phone comes in after so many seconds     [--reload=30] the second phone is reloaded     [--cut=40] the third one loses its line for five seconds
 //        [--boss=50] the phone that runs the show is reloaded          [--away=50] it looks at something else for four seconds
+//        [--heir=50] it loses its line and does not come back, so the second phone carries on     [--heir=50:asleep] the same, but it has only been put away     [--heir=50:both] everybody wants to carry on at the same moment
+//        [--home=140] and later it is there again, as a guest
 //        [--first=one:blow] what the host asks for instead of a whole show     [--do=20:set:lvl:1,45:next:tug] and what they ask for later, after so many seconds
 //        [--lag=60] ms on every way through the relay                  [--engine=webkit|firefox]   [--speed=2]   [--url=https://…]
 // Every phone takes a fingerprint of its show twice a second (src/stage/beat.ts), and at the end they are compared step by step.
@@ -71,14 +73,20 @@ async function compare() {
     if (wrong.length || !both.length) bad++; say(`${wrong.length ? 'DIFFERENT' : both.length ? 'the same' : 'NOTHING TO COMPARE'}  ${p.name}: ${both.length} of ${boss.prints.size} prints, put right ${s?.odd} times${wrong.length ? `, first at step ${odd} (${p.prints.get(odd)[1].on}) in ${diff}; wrong ${wrong.length} of them` : ''}`);
   }
 }
+/** a phone that is put away, or taken out again: a hidden page draws nothing */
+const hide = (p, on) => Promise.all([p.tv(), p.pad()].map(f => f.evaluate(on => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (on ? 'hidden' : 'visible') });
+  if (on) { window.rafs = window.requestAnimationFrame; window.requestAnimationFrame = fn => { window.late = fn; return 0; }; } else if (window.rafs) { window.requestAnimationFrame = window.rafs; if (window.late) window.requestAnimationFrame(window.late); }
+  document.dispatchEvent(new Event('visibilitychange'));
+}, on)));
 const state = p => p.tv()?.evaluate(() => { const { show, clock, follow, lead } = window.wis ?? {}; return show ? { now: show.now, scene: show.scene, phase: show.phase, n: clock.n, fps: window.fps, behind: follow?.behind, spare: follow?.spare, odd: follow?.odd, errors: show.errors.splice(0), hist: show.history.slice(), kb: lead ? Math.round(lead.text.length / 1000) : undefined } : null; }).catch(() => null);
 try {
   const boss = await open(0); await boss.page.locator('#go:not([disabled])').waitFor({ timeout: 60000 }); const code = new URL(boss.page.url()).search.slice(1, 5); say('room ' + code);
   const others = await Promise.all(Array.from({ length: N - 1 }, (_, i) => open(i + 1, code))); ph.sort((x, y) => x.i - y.i);
   await enter(boss, 0); for (const p of others) await enter(p, p.i); await wait(3500); for (const p of ph) await p.page.screenshot({ path: join(out, `1-green-${p.i}.png`) });
-  const order = what => boss.tv().evaluate(what => { const { beat, show } = window.wis; beat.hear(['msg', show.host.slot, { t: 'host', do: what }]); }, what), orders = String(a.do || '').split(',').filter(Boolean).map(q => { const i = q.indexOf(':'); return { at: +q.slice(0, i), what: q.slice(i + 1) }; });
+  const order = what => ph[0].tv().evaluate(what => { const { beat, show } = window.wis; beat.hear(['msg', show.host.slot, { t: 'host', do: what }]); }, what), orders = String(a.do || '').split(',').filter(Boolean).map(q => { const i = q.indexOf(':'); return { at: +q.slice(0, i), what: q.slice(i + 1) }; });
   if (a.first) await order(a.first); else await boss.pad().locator('.doors .btn', { hasText: /^Start/ }).click(); say(a.first ? 'first ' + a.first : 'started');
-  const t0 = Date.now(), passed = () => (Date.now() - t0) / 1000; let last = '', over = false, k = 0; const done = new Set(), when = (key, fn) => { if (a[key] && !done.has(key) && passed() > +a[key]) { done.add(key); return fn(); } };
+  const t0 = Date.now(), passed = () => (Date.now() - t0) / 1000; let last = '', over = false, k = 0; const done = new Set(), when = (key, fn) => { if (a[key] && !done.has(key) && passed() > parseFloat(a[key])) { done.add(key); return fn(); } };
   for (const p of ph) p.play = (async () => { while (!over) { if (!p.rest) { p.busy = true; await thumb(p).catch(() => {}); p.busy = false; } await wait(120); } })();
   for (;;) {
     for (const p of ph) await gather(p); const all = await Promise.all(ph.map(state)), s = all[0];
@@ -90,9 +98,25 @@ try {
     await when('reload', async () => { const p = ph[1]; say(`${passed().toFixed(0)}s: ${p.name} reloads`); await gather(p); await p.page.reload(); await p.page.locator('#go:not([disabled])').click(); });
     await when('cut', async () => { const p = ph[2] ?? ph[1]; say(`${passed().toFixed(0)}s: ${p.name} loses the line`); p.cut = true; await p.cx.setOffline(true); await p.tv().evaluate(() => 0); await p.pad().evaluate(() => 0); void wait(5000).then(async () => { await p.cx.setOffline(false); await wait(4000); p.cut = false; }); });
     await when('boss', async () => { say(`${passed().toFixed(0)}s: the show itself reloads`); boss.rest = true; await compare(); await boss.page.reload(); await boss.page.locator('#go:not([disabled])').waitFor({ timeout: 60000 }); await boss.page.screenshot({ path: join(out, '2-boss-back.png') }); await boss.page.locator('#go').click(); await boss.pad().locator('.doors .btn.go').waitFor({ timeout: 15000 }); await wait(4000); for (const p of ph) { await gather(p); p.prints.clear(); } /* the steps count from the beginning again */ for (const p of ph) await p.page.screenshot({ path: join(out, `2-back-${p.i}.png`) }); await boss.pad().locator('.doors .btn.go').click(); boss.rest = false; });
+    await when('heir', async () => {
+      say(`${passed().toFixed(0)}s: ${boss.name} disappears`); boss.rest = true; await compare(); let next = ph[1]; next.rest = true;
+      if (/asleep/.test(a.heir)) await hide(boss, true); else { boss.cut = true; await boss.cx.setOffline(true); }
+      const b = next.tv().locator('.pause .go'); await wait(9000); await next.page.screenshot({ path: join(out, '4-waiting.png') }); const t = Date.now(); await b.waitFor({ timeout: 110000 }); say(`   after ${Math.round((Date.now() - t) / 1000 + 9)} s: ${await next.tv().locator('.pause.gone').innerText()}`.replace(/\s+/g, ' ')); ph.shift(); for (const p of ph) await p.page.screenshot({ path: join(out, `4-gone-${p.i}.png`) });
+      if (/both/.test(a.heir)) {
+        // everybody presses it at the same moment, and in the end there is one phone that runs the show
+        for (const p of ph) p.rest = true; await Promise.all(ph.map(p => p.tv().locator('.pause .go').click())); await wait(14000); const roles = await Promise.all(ph.map(p => p.page.evaluate(() => window.wisNear.many)));
+        say('   everybody pressed: ' + ph.map((p, i) => `${p.name} ${roles[i]}`).join(', ')); if (roles.filter(r => r === 'lead').length !== 1) { bad++; say('   THAT IS NOT ONE'); } next = ph[roles.indexOf('lead')]; ph.sort((x, y) => (y === next) - (x === next));
+      } else await b.click();
+      await wait(1500); await next.page.locator('#go:not([disabled])').waitFor({ timeout: 60000 }); await next.page.screenshot({ path: join(out, '5-heir.png') }); say(`   ${next.name}: ${(await next.page.locator('#cover').innerText()).replace(/\s+/g, ' ')}`); await next.page.locator('#go').click(); if (/both/.test(a.heir)) for (const p of ph.slice(1)) { await p.page.screenshot({ path: join(out, `5-guest-${p.i}.png`) }); await p.page.locator('#go').click(); p.rest = false; }
+      await next.pad().locator('.doors .btn.go').waitFor({ timeout: 15000 }); await wait(4000);
+      for (const p of ph) { await gather(p); p.prints.clear(); } for (const p of ph) await p.page.screenshot({ path: join(out, `5-back-${p.i}.png`) }); const [x, y] = await Promise.all([state(next), state(boss)]); say(`   ${next.name} is in the ${x?.scene}; ${boss.name}: ${y?.scene ?? 'has started again'}`); await next.pad().locator('.doors .btn.go').click(); next.rest = false;
+    });
+    await when('home', async () => {
+      say(`${passed().toFixed(0)}s: ${boss.name} is there again`); if (/asleep/.test(a.heir)) await hide(boss, false).catch(() => {}); else await boss.cx.setOffline(false);
+      await boss.page.locator('#far:not([hidden])').waitFor({ timeout: 40000 }); await wait(1500); await boss.page.screenshot({ path: join(out, '6-home.png') }); say(`   ${(await boss.page.locator('#cover').innerText()).replace(/\s+/g, ' ')}`); await boss.page.locator('#go').click(); boss.cut = false; boss.prints.clear(); ph.push(boss); await wait(6000); for (const p of ph) await p.page.screenshot({ path: join(out, `6-all-${p.i}.png`) }); boss.rest = false;
+    });
     await when('away', async () => {
-      say(`${passed().toFixed(0)}s: ${boss.name} looks at something else`); const hide = on => Promise.all([boss.tv(), boss.pad()].map(f => f.evaluate(on => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (on ? 'hidden' : 'visible') }); document.dispatchEvent(new Event('visibilitychange')); }, on)));
-      await hide(true); await wait(2500); for (const p of ph) await p.page.screenshot({ path: join(out, `3-away-${p.i}.png`) }); const still = await Promise.all(ph.map(state)); await wait(1500); await hide(false); await wait(3500); const go = await Promise.all(ph.map(state));
+      say(`${passed().toFixed(0)}s: ${boss.name} looks at something else`); await hide(boss, true); await wait(2500); for (const p of ph) await p.page.screenshot({ path: join(out, `3-away-${p.i}.png`) }); const still = await Promise.all(ph.map(state)); await wait(1500); await hide(boss, false); await wait(3500); const go = await Promise.all(ph.map(state));
       say(`   everybody waits: ${still.map(q => q.n).join(', ')}; and goes on: ${go.map(q => q.n).join(', ')}`); if (go.some((q, i) => q.n <= still[i].n)) { bad++; say('   SOMEBODY IS STUCK'); }
     });
     if (passed() > secs || (a.only && !orders.length && s?.scene === 'end') || (s?.now === 'done' && !orders.length)) { say('results ' + JSON.stringify(s?.hist)); break; }

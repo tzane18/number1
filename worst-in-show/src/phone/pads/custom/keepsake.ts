@@ -110,7 +110,8 @@ const keepsake: Make = (raw, ctx) => {
   const show = (url: string) => { photo = url; two.src = url; second.replaceChildren(two); paint(); };
   const draw = () => { cert = certificate(p).toDataURL('image/jpeg', 0.9); one.src = cert; };
   draw(); void Promise.all([document.fonts.load('400 40px Abril'), document.fonts.load('800 40px Shantell')]).then(draw).catch(() => {});
-  if (photo) show(photo); else if (photo === '') { tabs[1]!.remove(); second.remove(); } paint();
+  /** the show was cut short, and nobody has taken a photo */ const none = () => { tabs[1]!.remove(); second.remove(); at = 0; paint(); };
+  if (photo) show(photo); else if (photo === '') none(); else paint();
 
   /** The TV has moved on. Stay on top of the waiting screen, get out of the way of a game. */
   const close = () => {
@@ -123,6 +124,6 @@ const keepsake: Make = (raw, ctx) => {
     queueMicrotask(() => { if (dead) return; sheet.append(el, h('button.btn.pale.back', { onclick: () => { ctx.play('pop'); tuck(); } }, 'Back to the show')); open(); at = page; strip.scrollTo({ left: strip.clientWidth * page }); paint(); const now = body.querySelector('.pad'); if (now && !now.classList.contains('wait')) tuck(); topbar.observe(bar, { childList: true }); pads.observe(body, { childList: true }); });
     forget = () => { dead = true; topbar.disconnect(); pads.disconnect(); sheet.remove(); btn.remove(); };
   };
-  return { el, close, update(u) { if (typeof u.photo === 'string') { show(u.photo); if (!at) { tabs[1]!.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 420, iterations: 3 }); ctx.play('chime'); } } } };
+  return { el, close, update(u) { if (u.photo === '') { if (!photo) none(); } else if (typeof u.photo === 'string') { show(u.photo); if (!at) { tabs[1]!.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 420, iterations: 3 }); ctx.play('chime'); } } } };
 };
 export default keepsake;
