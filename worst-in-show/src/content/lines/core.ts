@@ -131,6 +131,9 @@ export const CORE: Lines = {
   'final.next': [
     { w: 'R', t: 'One event remains. It is worth a fortune.' }, { w: 'D', t: 'The Grand Final! Anybody can still win this! Anybody!' }, { w: 'R', t: 'Everything is still possible. Unfortunately.' },
   ],
+  'final.which': [
+    { w: 'D', t: 'Ooh, which one, which one, which one!' }, { w: 'R', t: 'Round and round it goes. Nobody is safe.' }, { w: 'R', t: 'The final has been chosen by a chicken.' }, { w: 'D', t: 'Not that one! Not that one! Oh, any of them!' },
+  ],
   'winner.wait': [{ w: 'R', t: 'And tonight, the very Best in Show.' }, { w: 'R', t: 'Your champion of the evening.' }],
   'winner': [{ w: 'R', t: '{p}! Who would have thought it!' }, { w: 'R', t: '{p}! I always knew!' }, { w: 'R', t: '{p}! Somebody ring the mayor!' }],
   'wreck': [{ w: 'R', t: 'And the highest honour of all. Worst in Show, {p}!' }, { w: 'R', t: 'And our most glorious disaster. {p}!' }],

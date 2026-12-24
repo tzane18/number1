@@ -21,25 +21,33 @@ export interface WallOpts {
  * so one look says what is missing. The host picks on the phone, or somebody clicks at the laptop, and everybody else shouts.
  */
 export class Wall {
-  private cells = new Map<string, Cell>(); private head = h('small'); readonly el: HTMLElement; private grid = h('div.album'); /** the lamp is running */ busy = false;
+  private cells = new Map<string, Cell>(); private head = h('small'); readonly el: HTMLElement; private grid = h('div.album'); /** the grand finals stand on a shelf of their own */ private gold = h('div.album'); private shelf = h('div.golden', null, h('h4.show', null, 'Grand finals'), this.gold); /** the lamp is running */ busy = false;
   constructor(private hud: Hud, private sound: Sound, private clock: Clock, private o: WallOpts) {
-    this.el = h('div.board.wall', null, h('h3.show', null, o.title, this.head), this.grid, o.keys.length ? h('div.keys', null, ...o.keys.map(([t, tone, fn]) => h('button.go.small.on' + (tone ? '.' + tone : ''), { onclick: () => { if (!this.busy) fn(); } }, t))) : null);
+    this.el = h('div.board.wall', null, h('h3.show', null, o.title, this.head), h('div.shelves', null, this.grid, this.shelf), o.keys.length ? h('div.keys', null, ...o.keys.map(([t, tone, fn]) => h('button.go.small.on' + (tone ? '.' + tone : ''), { onclick: () => { if (!this.busy) fn(); } }, t))) : null);
     hud.root.append(this.el); hud.root.classList.add('walled');
   }
   draw(cards: GameCard[], hold?: string) {
     this.head.textContent = this.o.sub(cards.filter(c => c.n).length, cards.length);
+    const many = cards.filter(c => c.last).length > 1; this.el.classList.toggle('many', many); this.shelf.hidden = !many; this.grid.style.setProperty('--rows', String(Math.ceil(cards.filter(c => !many || !c.last).length / 4)));
+    const fresh: HTMLElement[] = [];
     cards.forEach((card, i) => {
       let c = this.cells.get(card.id);
       if (!c) {
-        const ring = h('span.ring'), who = h('i'), fans = h('span.fans'), el = h('button.stub.on', { style: `--c:${COLOURS[(i + Math.floor(i / 4)) % COLOURS.length]};--i:${i}`, 'aria-label': card.name, onclick: () => { if (!this.busy) this.o.pick(card.id); } }, h('span.sign', null, card.sign), h('span.words', null, h('b.show' + (card.name.length > 13 ? '.long' : ''), null, card.name), who), ring, fans);
-        c = { el, ring, who, fans, card }; this.cells.set(card.id, c); this.grid.append(el);
+        const ring = h('span.ring'), who = h('i'), fans = h('span.fans'), el = h('button.stub.on', { style: `--c:${COLOURS[(i + Math.floor(i / 4)) % COLOURS.length]};--i:${i}`, 'aria-label': card.name, onclick: () => { if (!this.busy) this.o.pick(card.id); } }, h('span.sign', null, card.sign), h('span.words', null, h('b.show', null, card.name), who), ring, fans);
+        c = { el, ring, who, fans, card }; this.cells.set(card.id, c); (many && card.last ? this.gold : this.grid).append(el); fresh.push(el);
       }
       c.card = card; if (card.id !== hold) this.stamp(c);
     });
+    if (!NEAR) this.fit(fresh, many ? 36 : 43);
+  }
+  /** Every name is as big as it fits next to the face, so nobody has to think of this board when a game gets its name. */
+  private fit(els: HTMLElement[], most: number) {
+    let l = els.map(e => e.querySelector('b')!);
+    for (let s = most; l.length && s > 20; s -= 2) { for (const b of l) b.style.fontSize = `calc(${s}*var(--u))`; l = l.filter(b => b.scrollWidth > b.clientWidth + 1 || b.parentElement!.offsetHeight > b.parentElement!.parentElement!.clientHeight - 2); }
   }
   private stamp(c: Cell) {
-    const { card } = c, name = card.by?.[0].replace(/ and \d+ others?$/, ''), d = name ? this.o.face(name) : null; c.el.classList.toggle('played', card.n > 0);
-    c.who.textContent = card.by ? card.by[0] : card.n ? 'Played' : 'Not yet'; c.ring.replaceChildren(d ? pic(d, 150) : card.n ? '✓' : '');
+    const { card } = c, name = card.by?.[0].replace(/ and \d+ others?$/, ''), d = name ? this.o.face(name) : null; c.el.classList.toggle('played', card.n > 0); c.el.classList.toggle('due', !!card.due);
+    c.who.textContent = card.due ? 'Tonight!' : card.by ? card.by[0] : card.n ? 'Played' : 'Not yet'; c.ring.replaceChildren(d ? pic(d, 150) : card.n ? '✓' : '');
     if (card.by) c.ring.style.setProperty('--k', card.by[1]);
   }
   /** The face of whoever has just won this one lands on it. */

@@ -6,11 +6,12 @@
 //        [--home=140] and later it is there again, as a guest
 //        [--first=one:blow] what the host asks for instead of a whole show     [--do=20:set:lvl:1,45:next:tug] and what they ask for later, after so many seconds
 //        [--stars] everybody picks a ready made character instead of drawing
+//        [--pasts] every phone remembers other grand finals from earlier evenings: they still have to agree on the same one
 //        [--lag=60] ms on every way through the relay                  [--engine=webkit|firefox]   [--speed=2]   [--url=https://…]
 // Every phone takes a fingerprint of its show twice a second (src/stage/beat.ts), and at the end they are compared step by step.
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort, slot } from './slot.mjs';
@@ -24,11 +25,13 @@ const srv = a.url ? null : spawn(process.execPath, [join(process.env.WIS_OUT || 
 const base = a.url || `http://localhost:${port}`; await wait(500);
 const browser = await pw[a.engine || 'chromium'].launch(!a.engine || a.engine === 'chromium' ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'] } : {});
 const NAMES = ['Mum', 'Theo', 'Grandma', 'Uncle Rob', 'Mia', 'Dad', 'Zoe', 'Grandpa'], KINDS = ['iPhone 13', 'Pixel 7', 'iPhone SE', 'Galaxy S9+', 'iPad Mini'], ph = [];
+const rounds = join(root, 'src/stage/rounds'), FINALS = readdirSync(rounds).filter(f => !f.startsWith('_') && /\bfinal: true/.test(readFileSync(join(rounds, f), 'utf8'))).map(f => f.slice(0, -3));
 const more = ['only', 'edition', 'events', 'seed', 'speed', 'level', 'length', 'help', 'draft', 'blind', 'rules'].filter(k => a[k] !== undefined).map(k => `${k}=${a[k] === true ? 1 : a[k]}`).concat('trail=30').join('&');
 
 async function open(i, code) {
   const p = { i, name: NAMES[i], far: i % 2 === 0, prints: new Map(), busy: false, rest: false };
   p.cx = await browser.newContext({ ...pw.devices[KINDS[i % KINDS.length]], ...(a.engine === 'firefox' ? { isMobile: undefined } : {}), deviceScaleFactor: 1 }); p.page = await p.cx.newPage();
+  if (a.pasts) await p.cx.addInitScript(l => { try { localStorage.getItem('wis.finals') || localStorage.setItem('wis.finals', l); } catch { /* a page that has no memory */ } }, FINALS.filter((_, k) => k % (N + 1) !== i % (N + 1)).join(','));
   p.page.on('console', m => { const t = m.text(); if (/GPU stall|GL Driver|swiftshader|navigator\.vibrate/i.test(t) || /\/audio\//.test(m.location().url) || (/WebSocket|ERR_INTERNET/.test(t) && p.cut)) return; if (m.type() === 'error') { bad++; say(`[${p.name} error] ${t.slice(0, 500)}`); } });
   p.page.on('pageerror', e => { bad++; say(`[${p.name} CRASH] ${String(e.stack || e).slice(0, 900)}`); });
   p.pad = () => p.page.frames().find(f => f.url().includes('/?phones')); p.tv = () => p.page.frames().find(f => f.url().includes('/tv?phones'));
@@ -85,7 +88,7 @@ const hide = (p, on) => Promise.all([p.tv(), p.pad()].map(f => f.evaluate(on => 
   if (on) { window.rafs = window.requestAnimationFrame; window.requestAnimationFrame = fn => { window.late = fn; return 0; }; } else if (window.rafs) { window.requestAnimationFrame = window.rafs; if (window.late) window.requestAnimationFrame(window.late); }
   document.dispatchEvent(new Event('visibilitychange'));
 }, on)));
-const state = p => p.tv()?.evaluate(() => { const { show, clock, follow, lead } = window.wis ?? {}; return show ? { now: show.now, scene: show.scene, phase: show.phase, n: clock.n, fps: window.fps, behind: follow?.behind, spare: follow?.spare, odd: follow?.odd, errors: show.errors.splice(0), hist: show.history.slice(), kb: lead ? Math.round(lead.text.length / 1000) : undefined } : null; }).catch(() => null);
+const state = p => p.tv()?.evaluate(() => { const { show, clock, follow, lead } = window.wis ?? {}; return show ? { now: show.now, scene: show.scene, phase: show.phase, n: clock.n, fps: window.fps, behind: follow?.behind, spare: follow?.spare, odd: follow?.odd, final: show.finale?.id, errors: show.errors.splice(0), hist: show.history.slice(), kb: lead ? Math.round(lead.text.length / 1000) : undefined } : null; }).catch(() => null);
 try {
   const boss = await open(0); await boss.page.locator('#go:not([disabled])').waitFor({ timeout: 60000 }); const code = new URL(boss.page.url()).search.slice(1, 5); say('room ' + code);
   const others = await Promise.all(Array.from({ length: N - 1 }, (_, i) => open(i + 1, code))); ph.sort((x, y) => x.i - y.i);
@@ -125,7 +128,7 @@ try {
       say(`${passed().toFixed(0)}s: ${boss.name} looks at something else`); await hide(boss, true); await wait(2500); for (const p of ph) await p.page.screenshot({ path: join(out, `3-away-${p.i}.png`) }); const still = await Promise.all(ph.map(state)); await wait(1500); await hide(boss, false); await wait(3500); const go = await Promise.all(ph.map(state));
       say(`   everybody waits: ${still.map(q => q.n).join(', ')}; and goes on: ${go.map(q => q.n).join(', ')}`); if (go.some((q, i) => q.n <= still[i].n)) { bad++; say('   SOMEBODY IS STUCK'); }
     });
-    if (passed() > secs || (a.only && !orders.length && s?.scene === 'end') || (s?.now === 'done' && !orders.length)) { say('results ' + JSON.stringify(s?.hist)); break; }
+    if (passed() > secs || (a.only && !orders.length && s?.scene === 'end') || (s?.now === 'done' && !orders.length)) { say('results ' + JSON.stringify(s?.hist)); say('the grand final: ' + all.map((q, i) => `${ph[i].name} ${q?.final}`).join(', ')); if (new Set(all.map(q => q?.final)).size > 1) { bad++; say('THEY DO NOT AGREE ON THE FINAL'); } break; }
     await wait(Math.max(100, k * every * 1000 - passed() * 1000));
   }
   over = true; await wait(300); await compare();

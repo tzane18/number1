@@ -112,6 +112,11 @@ export class Hud {
     setTimeout(() => { if (!el.isConnected) return; hit(); el.classList.add('hit'); if (red) el.innerHTML = SPLAT; c.animate([{ transform: 'none' }, { transform: `rotate(${(chance() - 0.5) * 3}deg) translateY(1%)` }, { transform: 'none' }], { duration: 160 }); setTimeout(() => el.remove(), 2600); }, 430);
   }
   untitle() { this.curtain.querySelector('.titlecard')?.remove(); }
+  /** One picture of the fruit machine on the closed curtain. */
+  reel(says: string, sign: string, name: string, stop = false) {
+    let d = this.curtain.querySelector<HTMLElement>('.titlecard.which'); if (!d) { this.untitle(); d = h('div.titlecard.which', null, h('div.no', null, says), h('div.reel')); this.curtain.append(d); }
+    d.classList.toggle('stop', stop); d.querySelector('.reel')!.replaceChildren(h('div', null, h('span', null, sign), h('b.show', null, name)));
+  }
 
   // ---------------------------------------------------------------- standings
   /** Scores climb while the rows swap places. Shows everyone up to 12, otherwise the top ten and the best climber. */

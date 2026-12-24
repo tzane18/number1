@@ -4,7 +4,7 @@ import { inkOn } from '../shared/proto';
 import { h, press } from './dom';
 import { buzz, hush, play, setHush } from './sound';
 
-export interface GamesInfo { all: GameCard[]; /** a game can start at once, otherwise it is the next one */ now: boolean; next?: string }
+export interface GamesInfo { all: GameCard[]; /** a game can start at once, otherwise it is the next one */ now: boolean; /** a show is on and its grand final is still to come */ end?: boolean; next?: string }
 type Tell = (what: string) => void;
 /** A page over everything, with its way out always in sight. */
 export interface Sheet { el: HTMLElement; close(): void; /** the line was cut and is back: ask the stage again */ again(): void }
@@ -26,27 +26,29 @@ export function gamesSheet(tell: Tell): Sheet & { take(i: GamesInfo): void } {
   const s = sheet('Pick a game', 'menu', tell); let info: GamesInfo | null = null, open = '';
   const go = (what: string) => { tell(what); play('chime'); buzz(30); s.close(); };
   const more = (c: GameCard) => {
-    const verb = info!.now ? 'one' : 'next', plain = c.n - c.eds.reduce((n, e) => n + e[3], 0), next = c.eds.find(e => e[0] === c.next);
+    const verb = info!.now ? 'one' : 'next', /** a final can wait until the end of the show */ keep = c.last && info!.end, plain = c.n - c.eds.reduce((n, e) => n + e[3], 0), next = c.eds.find(e => e[0] === c.next);
     const key = (id: string, says: string, note: string | undefined, tone: string, n = 0) => press(h('button.btn.' + tone, null, h('span', null, says, note ? h('small', null, note) : null), n ? h('i.tick', null, '✓') : null), () => go(`${verb}:${c.id}:${id || 'plain'}`));
     return h('div.more', null,
       c.rec ? h('div.fact', null, 'Record: ', h('b', null, c.rec)) : null, c.by ? h('div.fact', null, 'Won last by ', h('b', null, c.by[0])) : null, c.fans ? h('div.fact', null, h('b', null, c.fans.join(', ')), c.fans.length > 1 ? ' want this one' : ' wants this one') : null,
-      key(c.next, info!.now ? 'Play it!' : c.last ? 'Go to the final now' : 'Play it next!', next ? `${next[1]}: ${next[2]}` : undefined, 'go'),
+      keep && !c.due ? press(h('button.btn.go', null, h('span', null, 'Save it for last', h('small', null, 'The show ends with this one'))), () => go('last:' + c.id)) : null,
+      key(c.next, info!.now ? 'Play it!' : 'Play it next!', next ? `${next[1]}: ${next[2]}` : keep ? 'Straight to the grand final' : undefined, keep ? 'pale' : 'go'),
       c.eds.length ? h('div.fact', null, 'Or choose how:') : null,
       ...([['', c.name, 'The plain game', plain], ...c.eds] as GameCard['eds']).filter(([id]) => c.eds.length && id !== c.next).map(([id, name, note, n]) => key(id, name, note, 'pale', n)),
-      c.last ? null : h('div.panel', null, toggle('Comes up in shows', undefined, !c.out, (el, fn) => press(el, fn), () => tell('bin:' + c.id)).el));
+      h('div.panel', null, toggle(c.last ? 'Comes up as a final' : 'Comes up in shows', undefined, !c.out, (el, fn) => press(el, fn), () => tell('bin:' + c.id)).el));
   };
   const row = (c: GameCard) => {
     const on = open === c.id;
-    return h('div.game' + (on ? '.on' : '') + (c.out ? '.out' : ''), { 'data-id': c.id }, press(h('button.rowhead', { 'aria-expanded': String(on) }, h('span.sign', null, c.sign), h('span.what', null, h('b', null, c.name), h('small', null, c.how)), c.fans ? h('span.fan', null, '♥ ' + c.fans.length) : null, c.by ? h('span.by', { style: `background:${c.by[1]};color:${inkOn(c.by[1])}` }, c.by[0].replace(/ and (\d+) others?$/, ' +$1')) : c.n ? h('span.by', null, '✓') : null), () => { open = on ? '' : c.id; play('pop'); draw(); if (open) s.body.querySelector('.game.on')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }), on ? more(c) : null);
+    return h('div.game' + (on ? '.on' : '') + (c.out ? '.out' : ''), { 'data-id': c.id }, press(h('button.rowhead', { 'aria-expanded': String(on) }, h('span.sign', null, c.sign), h('span.what', null, h('b', null, c.name), h('small', null, c.how)), c.due ? h('span.fan', null, 'Tonight') : null, c.fans ? h('span.fan', null, '♥ ' + c.fans.length) : null, c.by ? h('span.by', { style: `background:${c.by[1]};color:${inkOn(c.by[1])}` }, c.by[0].replace(/ and (\d+) others?$/, ' +$1')) : c.n ? h('span.by', null, '✓') : null), () => { open = on ? '' : c.id; play('pop'); draw(); if (open) s.body.querySelector('.game.on')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }), on ? more(c) : null);
   };
   const draw = () => {
     if (!info) { s.body.replaceChildren(h('div.fact', null, 'One moment…')); return; }
-    const y = s.body.scrollTop, all = info.all, done = all.filter(c => c.n), left = all.filter(c => !c.n), part = (t: string, l: GameCard[]) => (l.length ? [h('div.part', null, t), ...l.map(row)] : []);
+    const y = s.body.scrollTop, all = info.all, done = all.filter(c => c.n), games = all.filter(c => !c.last), ends = all.filter(c => c.last), left = games.filter(c => !c.n), part = (t: string, l: GameCard[], note?: string) => (l.length ? [h('div.part', null, t, note ? h('small', null, note) : null), ...l.map(row)] : []);
     s.body.replaceChildren(...[
-      h('div.count', null, h('span', null, left.length ? `${done.length} of ${all.length} played` : `All ${all.length} played!`), h('span.bar', null, h('i', { style: `width:${((done.length / all.length) * 100).toFixed(1)}%` }))),
+      h('div.count', null, h('span', null, done.length < all.length ? `${done.length} of ${all.length} played` : `All ${all.length} played!`), h('span.bar', null, h('i', { style: `width:${((done.length / all.length) * 100).toFixed(1)}%` }))),
       info.next ? h('div.fact.next', null, 'Next: ', h('b', null, info.next), press(h('button', null, 'Never mind'), () => tell('next:'))) : null,
       press(h('button.btn.go.any', null, 'Surprise us!'), () => go(info!.now ? 'one:?' : 'next:?')),
-      ...part('Still to play', left), ...part(left.length ? 'Played' : 'Play any of them again', done)].filter((n): n is HTMLElement => !!n));
+      // what is new comes first; the finals stay together, because any of them can end the evening
+      ...part('Still to play', left), ...part('Grand finals', [...ends.filter(c => !c.n), ...ends.filter(c => c.n)], ends.length > 1 ? 'Another one ends every show' : undefined), ...part(left.length ? 'Played' : 'Play any of them again', games.filter(c => c.n))].filter((n): n is HTMLElement => !!n));
     s.body.scrollTop = y;
   };
   const soon = gently(s.el, draw); draw(); tell('menu');

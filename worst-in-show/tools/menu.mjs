@@ -27,8 +27,10 @@ const thumb = f => setInterval(() => { f.evaluate(() => { const e = document.que
 async function menu(f, pg, tv, name, solo) {
   const shot = n => pg.screenshot({ path: join(out, `${name}-${n}.png`) }), S = fn => tv.evaluate(fn);
   await f.locator('.doors .btn', { hasText: 'Pick a game' }).click(); await f.locator('.page .game').first().waitFor({ timeout: 5000 }); await sleep(500); await shot('games');
-  ok('all sixteen games are there', await f.locator('.page .game').count() === 16, await f.locator('.page .game').count());
-  ok('none has been played', (await f.locator('.count').innerText()).includes('0 of 16'));
+  const N = await S(() => window.wis.show.games.length), F = await S(() => window.wis.show.games.filter(r => r.final).length), plain = N - F;
+  ok(`all ${N} games are there`, await f.locator('.page .game').count() === N, await f.locator('.page .game').count());
+  ok('none has been played', (await f.locator('.count').innerText()).includes(`0 of ${N}`));
+  ok('the finals have a part of their own', await f.locator('.page .part', { hasText: 'Grand finals' }).count() === 1);
   await f.locator('.game[data-id=derby] .rowhead').click(); await sleep(450); await shot('open'); ok('a tap opens one', await f.locator('.game.on .more .btn.go').isVisible());
   ok('with all its editions', await f.locator('.game.on .more .btn.pale').count() === 3, await f.locator('.game.on .more').innerText());
   await f.locator('.game.on .flip').click(); ok('a game can stay out of the shows', await until(() => S(() => window.wis.show.banned?.includes('derby')))); await f.locator('.game.on .flip').click(); ok('and come back', await until(() => S(() => !window.wis.show.banned.includes('derby'))));
@@ -36,7 +38,7 @@ async function menu(f, pg, tv, name, solo) {
   // ---- settings
   await f.locator('.top .menu').click(); await sleep(300); await shot('gear'); await f.locator('.host .btn', { hasText: 'Settings' }).click(); await f.locator('.panel').waitFor({ timeout: 5000 }); await sleep(350); await shot('settings');
   const knob = (n, o) => f.locator('.page .kn', { hasText: n }).locator('.seg button', { hasText: o }).first();
-  await knob('Games in a show', 'All 15').click(); ok('fifteen games', await until(() => S(() => window.wis.show.rules.n === 15))); ok('and how long that takes', /about \d+ minutes/.test(await f.locator('.page .kn', { hasText: 'Games in a show' }).innerText()));
+  await knob('Games in a show', `All ${plain}`).click(); ok(`all ${plain} games`, await until(async () => await S(() => window.wis.show.rules.n) === plain)); ok('and how long that takes', /about \d+ minutes/.test(await f.locator('.page .kn', { hasText: 'Games in a show' }).innerText()));
   await knob('Length of each game', 'Quick').click(); await knob('Difficulty', 'Hard').click(); ok('length and difficulty', await until(() => S(() => window.wis.show.rules.len === -1 && window.wis.show.rules.lvl === 1)));
   await f.locator('.page .flip', { hasText: 'Objections' }).click(); ok('a switch', await until(() => S(() => window.wis.show.rules.moan === 0)));
   await f.locator('.page .chips button').first().click(); ok('a helping hand', await until(() => S(() => window.wis.show.players.some(p => p.help))));
@@ -56,7 +58,7 @@ async function menu(f, pg, tv, name, solo) {
   const busy = thumb(f);
   ok('then the board asks what is next', await until(() => S(() => window.wis.show.now === 'what next'), 90000)); clearInterval(busy); await S(() => { window.wis.clock.speed = 1; }); await sleep(2500); await shot('what-next');
   ok('two games have been played', await S(() => Object.keys(window.wis.show.won).length === 2), await S(() => window.wis.show.won)); ok('no countdown', await until(() => f.locator('.doors .btn', { hasText: 'Same again!' }).isVisible()));
-  await f.locator('.doors .btn', { hasText: 'Pick a game' }).click(); await f.locator('.page .game').first().waitFor(); await sleep(400); await shot('games2'); ok('two of sixteen', (await f.locator('.count').innerText()).includes('2 of 16')); await f.locator('.page .head .btn').click();
+  await f.locator('.doors .btn', { hasText: 'Pick a game' }).click(); await f.locator('.page .game').first().waitFor(); await sleep(400); await shot('games2'); ok(`two of ${N}`, (await f.locator('.count').innerText()).includes(`2 of ${N}`)); await f.locator('.page .head .btn').click();
   await f.locator('.doors .btn', { hasText: 'Same again!' }).click(); ok('the same again', await until(() => S(() => window.wis.show.now === 'ten' && window.wis.show.phase === 'show'), 9000)); await sleep(800);
   await S(() => { window.wis.clock.speed = 6; }); ok('and the board again', await until(() => S(() => window.wis.show.now === 'what next'), 90000)); await S(() => { window.wis.clock.speed = 1; });
   await f.locator('.doors .btn', { hasText: 'Pick a game' }).click(); await f.locator('.btn.any').click(); await sleep(1100); await shot('surprise'); ok('a surprise', await until(() => S(() => window.wis.show.phase === 'show' && !['ten', 'derby', 'what next'].includes(window.wis.show.now)), 12000), await S(() => window.wis.show.now));
@@ -73,7 +75,7 @@ try {
     // ---- the laptop
     if (one) {
     await tv.locator('.foot .gear').click(); await sleep(400); await tv.screenshot({ path: join(out, 'tv-settings.png') }); await tv.locator('.setup .seg button', { hasText: 'A crowd' }).click(); ok('the laptop has settings too', await tv.evaluate(() => window.wis.show.rules.house === 2)); await tv.locator('.setup .seg button', { hasText: 'Just enough' }).click(); await tv.locator('.setup .go').click();
-    await tv.locator('.foot .btn, .foot .go', { hasText: 'Pick a game' }).click(); await sleep(700); ok('the board opens from the laptop', await tv.locator('.album .stub').count() === 16);
+    await tv.locator('.foot .btn, .foot .go', { hasText: 'Pick a game' }).click(); await sleep(700); ok('the board opens from the laptop', await tv.locator('.wall .stub').count() === await tv.evaluate(() => window.wis.show.games.length));
     if (ph[1]) { await ph[1].locator('.opt', { hasText: 'Slingshot' }).click(); await ph[2]?.locator('.opt', { hasText: 'Slingshot' }).click(); await sleep(700); await ph[1].screenshot({ path: join(out, 'tv-wish.png') }); ok('everybody can point at one', await tv.locator('.fans span').count() >= 1); }
     await tv.screenshot({ path: join(out, 'tv-board.png') }); await tv.locator('.keys .go', { hasText: 'Close' }).click(); await sleep(300); ok('and closes', await tv.locator('.album').count() === 0);
     const every = setInterval(() => {}, 1e6); await menu(host, host, tv, 'host', false); clearInterval(every);
@@ -82,7 +84,7 @@ try {
     if (two) {
     const busy = ph.map(thumb);
     // ---- a show in which the host chooses, and which gets longer on the way
-    await tv.evaluate(() => { const s = window.wis.show; window.wis.clock.speed = 8; s.command('set:n:3'); s.command('set:half:0'); s.command('set:pick:1'); s.command('start'); }); await until(() => tv.evaluate(() => window.wis.show.phase === 'show' && window.wis.show.prog.length === 3), 9000);
+    await tv.evaluate(q => { const s = window.wis.show; window.wis.clock.speed = q; s.command('set:n:3'); s.command('set:half:0'); s.command('set:pick:1'); s.command('start'); }, +(a.speed ?? 8)); await until(() => tv.evaluate(() => window.wis.show.phase === 'show' && window.wis.show.prog.length === 3), 9000);
     const plan = await tv.evaluate(() => window.wis.show.prog.map(r => r.id)); await tv.evaluate(() => window.wis.show.command('set:n:6')); ok('a show gets longer while it is on', await tv.evaluate(() => window.wis.show.prog.length === 6), await tv.evaluate(() => window.wis.show.prog.map(r => r.id))); say('first ' + plan + ', then ' + await tv.evaluate(() => window.wis.show.prog.map(r => r.id)));
     await tv.evaluate(() => window.wis.show.command('next:cake')); ok('a wish comes next', await until(() => tv.evaluate(() => window.wis.show.now === 'cake'), 120000), await tv.evaluate(() => window.wis.show.now)); ok('and takes a place that was planned', await tv.evaluate(() => window.wis.show.prog.length === 6), await tv.evaluate(() => window.wis.show.prog.map(r => r.id)));
     await tv.evaluate(() => window.wis.show.command('next:climb')); ok('straight to the final', await until(() => tv.evaluate(() => window.wis.show.now === 'climb'), 120000), await tv.evaluate(() => window.wis.show.now + ' ' + window.wis.show.prog.map(r => r.id))); ok('and the ceremony', await until(() => tv.evaluate(() => window.wis.show.phase === 'end'), 200000), await tv.evaluate(() => [window.wis.show.now, window.wis.clock.paused, window.wis.show.players.filter(p => !p.bot).map(p => [p.name, p.on, p.asleep, p.missed, p.quiet])]));

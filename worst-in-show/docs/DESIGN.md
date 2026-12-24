@@ -32,6 +32,21 @@ For most people a terrible drawing is the joke. For some it is a small embarrass
 
 Half time used to ask for one more drawing, on top of a picture that was already finished. Somebody who does not like to draw had nothing to do there, and somebody who had picked a character spoiled it. So now there is a wardrobe (`src/content/wardrobe`): hats, things on top, hair, glasses, faces, necks, wings and extras, made of the same paper as the characters. A tap puts something on where it belongs, whatever the contestant looks like, and then it can be dragged, turned, made bigger or taken off again. The pen is still there, in the last drawer, and what somebody draws becomes one more thing that can be moved. What everybody wears is written on the cover of the magazine, and the two announcers have opinions about it. Clothes never change how well somebody plays.
 
+### Another ending every time
+
+At first every show ended with the same climb out of the custard. It is a good final, and by the third show everybody knew how the evening would end. So now there are eight. A fruit machine on the closed curtain decides, and it prefers the ones you have not seen; the host can also save a certain one for last. They share a promise (everybody plays until the end, whoever was last can still win, and the last ten seconds belong to one name) and nothing else:
+
+| The final | What the thumb does | How it ends |
+| --- | --- | --- |
+| The Climb | Jump from ledge to ledge while the custard rises | One last leap for everybody, one throne on top |
+| The Big Dog | Let go to run along her back, hold on when she shakes | She swallows the winner, looks innocent, and burps |
+| Mind the Window | Stand where the window will land when the house falls on you | One round window, a lot of dust, one pair of shoes in the hole |
+| The Midnight Crown | Leap for the crown that rides on the hand of a clock | Twelve strokes, one last leap each, a ball of dust, one glove |
+| The Giant's Foot | Leave the carpet that everybody is on | The light goes out, one bright strip, both feet, a sprint for the door |
+| Into the Hat | Aim, let go, fly into the hat of a giant | He puts it on, frowns, and lifts it very slowly |
+| Down the Plughole | Paddle, or go round with the bath water | The last one fits the plughole perfectly. An elephant pulls: pop |
+| Hot Air | Rise, sink, land on heads, steal balloons | Everybody hangs in the sky as a chart, and the last two strings go tight |
+
 ## The shape of an evening
 
 | Part | Length | Why it is there |
@@ -41,7 +56,7 @@ Half time used to ask for one more drawing, on top of a picture that was already
 | Two events | 60 to 75 s each | One thumb, one verb, one sentence of rules |
 | Makeover | 45 s | Everybody dresses up their contestant for the catwalk: 78 ready made things from eight drawers, or their own pen. The longer the evening, the worse they look |
 | Two more events | 60 to 75 s each | The person who needs it most chooses what comes next, and nobody chooses twice |
-| The Grand Final | 60 to 70 s | Worth about 40 percent of all points, so nobody is out of it |
+| The Grand Final | 70 to 90 s | One of eight, and another one every show. Worth about 40 percent of all points, so nobody is out of it |
 | Prizes | 60 s | A podium, a silly prize for every single person, a family photo |
 | The next show | starts by itself | In a bigger place: village, county, city, the Nationals, the Moon |
 

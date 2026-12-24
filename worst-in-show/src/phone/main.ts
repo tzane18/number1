@@ -368,6 +368,8 @@ function connect() {
       else if (m.t === 'hold') hold(m.on, m.b, m.why);
       // no television here: the show wants to be on this phone too
       else if (m.t === 'phones') { if (!NEAR) location.replace('/phones?' + code + tail); }
+      else if (m.t === 'tv') { if (NEAR?.many) parent.location.replace('/' + code + tail); }
+      else if (m.t === 'renew') { if (m.v <= PROTO) { tell({ t: 'v', v: PROTO }); return; } const v = String(m.v); try { if (sessionStorage.getItem('wis.v') === v) return; sessionStorage.setItem('wis.v', v); } catch { return; } location.reload(); }
       else if (m.t === 'slip') { offset -= m.ms; for (const s of samples) s.off -= m.ms; }
       else if (m.t === 'gone') { joined = false; fresh = true; me = null; askName(); }
     },

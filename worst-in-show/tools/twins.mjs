@@ -4,13 +4,14 @@
 // Needs a build with all the games (WIS_OUT=<dir> node tools/build.mjs --dev).
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort, slot } from './slot.mjs';
 const pw = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), port = await freePort(), secs = +(a.secs || 60), every = +(a.every || 30);
-const all = ['blow', 'ten', 'chute', 'derby', 'bull', 'chairs', 'grandma', 'pin', 'tug', 'cake', 'whose', 'parcel', 'prance', 'sumo', 'scribble', 'climb'], list = a.only ? a.only.split(',') : all;
+const all = readdirSync(join(root, 'src/stage/rounds')).filter(f => f.endsWith('.ts') && !f.startsWith('_')).map(f => f.slice(0, -3)), list = a.only ? a.only.split(',') : all;
 const free = await slot(), srv = spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' }), sleep = ms => new Promise(r => setTimeout(r, ms)); await sleep(500);
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio', '--autoplay-policy=no-user-gesture-required'], A = await pw.chromium.launch({ args }), B = !a.b || a.b === 'chromium' ? A : await pw[a.b].launch();
 let bad = 0;

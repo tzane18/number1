@@ -121,11 +121,22 @@ export class Show {
         if (m.t === 'look') { if (Number.isInteger(m.k) && Number.isInteger(m.i) && m.i >= 0) this.opt.look?.(s, m.k, m.i); return; }
         // somebody has typed the code into the page for people with a television in front of them
         if (m.t === 'hi' && !m.pic && NEAR?.many) this.net.send(s, { t: 'phones' });
+        // or the other way round
+        if (m.t === 'hi' && m.pic && !NEAR) this.net.send(s, { t: 'tv' });
+        // a page that has been open since before the last update does not know the newest buttons
+        else if (m.t === 'hi' && !NEAR && !m.mind) this.renew(s, m.v);
+        if (m.t === 'v') { this.modern.add(s); return; }
         hear(['msg', s, m]);
       }, status: up => this.line(up), replaced: () => { this.clock.paused = true; sound.pause(true); hud.root.append(h('div.pause', null, h('b.show', null, 'Moved!'), 'The show is running on another screen now.')); },
     }, opt.code);
   }
 
+  /** phones that have been told to open their page afresh: once is enough, or it would never end if they keep getting the old one */ private renewed = new Set<number>();
+  /** phones whose page is as new as this one */ private modern = new Set<number>();
+  /** The very first pages do not understand `renew`. They are sent to the page for people without a television, and that one sends them back here. */
+  private renew(slot: number, v: number) { if (v >= PROTO) { this.modern.add(slot); return; } if (this.renewed.has(slot)) return; this.renewed.add(slot); this.net.send(slot, v < 2 ? { t: 'phones' } : { t: 'renew', v: PROTO }); }
+  /** Whoever was here before this page was opened may not have heard of the last update. Pages that know this question answer it. */
+  private roll(slots: number[]) { slots = slots.filter(s => !this.modern.has(s)); if (NEAR || !slots.length) return; for (const s of slots) this.net.send(s, { t: 'renew', v: PROTO }); setTimeout(() => { for (const s of slots) if (!this.modern.has(s) && !this.bySlot(s)?.mind) this.renew(s, 1); }, 4000); }
   /** Whatever comes from outside goes through one door. In a show on several phones it is written down on the way, and happens everywhere at the same step. */
   private outside(h: Heard) { if (this.opt.hear) this.opt.hear(h); else this.hear(h); }
   hear(h: Heard) {
@@ -199,7 +210,7 @@ export class Show {
     // everybody who ran this show before has to see at once that it has changed hands
     if (this.net.gen) this.write();
     for (const p of this.players) if (!p.bot) { const on = here.some(x => x.slot === p.slot); if (p.on && !on) this.onLeave(p.slot); p.on = on; if (on) this.greet(p); }
-    this.drawLobby(); this.electHost(); clearTimeout(this.adrift);
+    this.roll(here.map(x => x.slot)); this.drawLobby(); this.electHost(); clearTimeout(this.adrift);
     if (this.marooned) { this.marooned = false; this.veil?.replaceChildren(h('b.show', null, 'Here we go!'), 'The phones can hear us again.'); setTimeout(() => this.pause(false), 1500); }
   }
   /** a timer for when the TV has no line, and whether the show is waiting because of it */ private adrift = 0; private marooned = false;
@@ -240,7 +251,6 @@ export class Show {
   /** Somebody is choosing who they are, or knows it now. The others see whom they are waiting for. */
   private minds(p: Player, on: boolean) { if (!!p.mind === on) return; p.mind = on || undefined; this.drawLobby(); }
   private onHi(slot: number, p: Player | undefined, m: Extract<FromPhone, { t: 'hi' }>) {
-    if (m.v !== PROTO) { /* an old page from the phone's cache: it still understands the basics */ }
     if (m.lead) this.leads = slot;
     if (!p && typeof m.was === 'number') {
       const old = this.bySlot(m.was);
@@ -336,7 +346,7 @@ export class Show {
     else if (what === 'usual') { const { n, house } = this.rules; this.rules = this.usual(); if (house !== this.rules.house) this.tune('house'); this.tune(n === this.rules.n ? '' : 'n'); this.keep(); this.sendRules(); }
     else if (verb === 'help') { const p = this.bySlot(Number(id)); if (p) { p.help = !p.help; this.sendMe(p); this.keep(); } this.sendRules(); }
     else if (verb === 'bin') { const r = gameOf(id); if (r) { this.banned = this.banned.includes(id) ? this.banned.filter(q => q !== id) : [...this.banned, id]; if (this.banned.includes(id)) this.swap(r); this.keep(); } this.sendGames(); }
-    else if (verb === 'last') { const r = this.games.find(q => q.id === id && q.final); if (r && this.phase === 'show' && !this.lastOn?.final) { this.finale = this.promised = r; this.hud.toast(`Tonight ends with ${r.name}!`, '#23994a', 2.6); this.sound.play('ding'); this.keep(); } this.sendGames(); }
+    else if (verb === 'last') { const r = this.games.find(q => q.id === id && q.final); if (r && this.ahead) { this.finale = this.promised = r; this.hud.toast(`Tonight ends with ${r.name}!`, '#23994a', 2.6); this.sound.play('ding'); this.keep(); } this.sendGames(); }
     else if (what === 'pause' && (this.phase === 'show' || this.phase === 'end')) this.hold(true);
     else if (what === 'resume') this.hold(false);
     else if (what === 'skip' && this.phase === 'show') { this.clock.abort(); this.hud.toast(ALONE ? 'We shall never speak of it again.' : 'The host moves us along.', '#24305e', 2); }
@@ -393,9 +403,11 @@ export class Show {
   // ---------------------------------------------------------------- any game, whenever somebody wants it
   /** every game there is for as many people as we are */
   private get games() { const n = this.heads; return GAMES.filter(r => n >= r.min && n <= r.max); }
+  /** the show still has its grand final ahead of it */
+  private get ahead() { return this.phase === 'show' && !this.single && !this.quitting && this.now !== 'ceremony' && !this.lastOn?.final; }
   /** At once when nothing is on, otherwise straight after this one. A question mark leaves it to chance, and no name at all takes the wish back. */
   private ask(id: string, ed: string | undefined, now: boolean) {
-    if (now && this.wall?.busy) return; const show = this.phase === 'show' && !this.single && !this.quitting && this.now !== 'ceremony' && !this.lastOn?.final;
+    if (now && this.wall?.busy) return; const show = this.ahead;
     const r = id === '?' ? this.surprise(!show) : this.games.find(q => q.id === id), form = ed === undefined ? undefined : ed === 'plain' ? '' : r && this.kinds(r).some(e => e.id === ed) ? ed : undefined;
     if (now) {
       const go = this.go; if (!r || !go) return; const start = () => { if (this.go !== go) return; this.single = r; this.wish = { r, ed: form }; go(); };
@@ -421,7 +433,7 @@ export class Show {
       return { id: r.id, name: r.name, how: r.how, sign: SIGN[r.id] ?? '⭐', n: this.visits[r.id] ?? 0, by: w ? [w.name + (w.more ? ` and ${plural(w.more, 'other')}` : ''), w.c] : undefined, rec: rec ? `${rec.name}, ${rec.say}` : undefined, eds: this.kinds(r).map(e => [e.id, e.name, e.note, this.forms[`${r.id}.${e.id}`] ?? 0]), next: this.turn(r)?.id ?? '', out: this.banned.includes(r.id) || undefined, last: r.final, due: (r.final && this.promised === r && this.phase === 'show') || undefined, fans: fans.length ? fans : undefined };
     });
   }
-  private sendGames() { const p = this.host, w = this.wish; if (p && this.browsing) this.net.send(p.slot, { t: 'games', all: this.cards(), now: this.phase !== 'show', next: w && this.phase === 'show' ? w.r.editions?.find(e => e.id === w.ed)?.name ?? w.r.name : undefined }); this.wall?.draw(this.cards()); }
+  private sendGames() { const p = this.host, w = this.wish; if (p && this.browsing) this.net.send(p.slot, { t: 'games', all: this.cards(), now: this.phase !== 'show', end: this.ahead || undefined, next: w && this.phase === 'show' ? w.r.editions?.find(e => e.id === w.ed)?.name ?? w.r.name : undefined }); this.wall?.draw(this.cards()); }
 
   /** the board with all the games, and whether it belongs to the end of a game, where it stays until something has been chosen */
   private wall: Wall | null = null; private fixed = false;
@@ -722,6 +734,13 @@ export class Show {
     const who = this.game.players.filter(p => !p.d && !p.bot && p.on); for (const p of who) this.net.send(p.slot, { t: 'now' });
     for (let i = 0; i < 12 && who.some(p => !p.d && p.on); i++) await this.clock.wait(0.1);
   }
+  /** Which final will it be? A fruit machine on the closed curtain goes through all of them, slows down and stops at tonight's. */
+  private async which(r: Round) {
+    const l = this.games.filter(q => q.final && q !== r), n = this.world.calm ? 4 : 11; if (l.length < 2) return;
+    this.sound.music(null); this.sound.play('roll'); void this.talk.say('final.which').catch(() => {}); this.game.rest('Which one will it be?', this.players, 'The Grand Final');
+    for (let i = 0; i < n; i++) { const q = l[(this.shows * 3 + i) % l.length]!; this.hud.reel('Tonight’s grand final', SIGN[q.id] ?? '⭐', q.name); this.sound.play('tick', { rate: 0.85 + i * 0.03, vol: 0.8 }); await this.clock.wait((this.world.calm ? 0.45 : 0.1 + 0.02 * i) + (i > n - 4 ? 0.13 * (i - n + 4) : 0)); }
+    this.hud.reel('Tonight’s grand final', SIGN[r.id] ?? '⭐', r.name, true); this.sound.play('stamp'); this.sound.play('cymbal', { vol: 0.7 }); this.sound.play('ooh', { delay: 0.1 }); await this.clock.wait(1.5);
+  }
   /** Title card, scenery, event, prizes, standings. */
   private async event(r: Round, no: string, final: boolean) {
     this.fillStage(); this.train(); const g = this.game, all = this.players; this.world.owner = this.opt.own ? all[0]! : ALONE ? this.humans[0] ?? null : NEAR?.me ? all.find(p => p.pid === NEAR!.me!()) ?? null : null;
@@ -738,7 +757,7 @@ export class Show {
     const ok = await this.part(r.id, async () => {
       this.current = this.lastOn = r; this.startedAt = t0; this.mix(); this.hostNews(); this.sendRules();
       await this.hud.close(); this.world.strike(); this.hud.clear(); this.world.light(r.light ?? 'day'); this.world.crew.update(0.016);
-      this.sound.hurry(1); this.sound.dip(1, 0.3); this.sound.music(r.music);
+      this.sound.hurry(1); this.sound.dip(1, 0.3); if (final && !this.single && !this.opt.finale && !this.opt.only.length && this.promised !== r) await this.which(r); this.sound.music(r.music);
       this.hud.title(ed?.name ?? r.name, r.how, no, { twist: ed?.note, record: rec ? `Record tonight: ${rec.name}, ${rec.say}` : undefined }); this.sound.play('stamp'); g.rest(r.how, g.players, r.name); if (ed) this.sound.play('gasp', { delay: 1 });
       const shown = this.clock.now; await r.set?.(g);
       // the first time an event is on, Dot also says the rule, and the card stays up until that is done

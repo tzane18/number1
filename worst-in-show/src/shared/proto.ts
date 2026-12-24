@@ -110,7 +110,7 @@ export type ToPhone =
   | { t: 'ask'; /** the TV has no idea who this is */ who: { slot: number; name: string; c: string; d: Doodle | null }[] }
   | { t: 'host'; /** controls shown on the host's phone */ can: string[]; note?: string; /** who could take over as the host */ heirs?: [slot: number, name: string][]; /** nothing is running, so anybody may redraw their contestant */ free?: boolean; /** the big buttons between two shows, and what each of them does */ go?: [does: string, says: string][] }
   /** the games menu, sent when the host opens it and whenever something in it changes. `now` when a game can start at once, otherwise it is the next one */
-  | { t: 'games'; all: GameCard[]; now: boolean; /** already chosen to come next */ next?: string }
+  | { t: 'games'; all: GameCard[]; now: boolean; /** a show is on and its grand final is still to come */ end?: boolean; /** already chosen to come next */ next?: string }
   | { t: 'rules'; rules: Rules; /** everybody here, and who gets a helping hand */ who: [slot: number, name: string, colour: string, helped: boolean][]; /** a game is on, so changes count from the next one */ busy: boolean }
   /** who has picked which of the ready made characters. `late`: the one you wanted has just gone to this person */
   | { t: 'taken'; by: [star: string, name: string, slot: number][]; late?: string }
@@ -123,7 +123,11 @@ export type ToPhone =
   | { t: 'slip'; ms: number }
   | { t: 'gone' }
   /** there is no television here: this phone should open the page with the show on it */
-  | { t: 'phones' };
+  | { t: 'phones' }
+  /** and here there is one, so the page with the show on it has nothing to show */
+  | { t: 'tv' }
+  /** the TV has learned something since this phone opened its page: open it afresh */
+  | { t: 'renew'; v: number };
 
 export type FromPhone =
   | { t: 'hi'; n?: string; d?: Doodle | null; v: number; /** saved seat token from another life */ was?: number; /** there is a page with the show on it around these buttons, and perhaps it is the very phone that runs it */ pic?: 1; lead?: 1; /** still choosing who to be */ mind?: 1 }
@@ -133,11 +137,14 @@ export type FromPhone =
   | { t: 'look'; k: number; i: number }
   | { t: 'in'; id: number; i: Input }
   | { t: 'boop' }
+  /** the answer to `renew` from a page that is as new as the TV */
+  | { t: 'v'; v: number }
   | { t: 'host'; do: string }
   | { t: 'help'; on: boolean }
   | { t: 'clk'; a: number };
 
-export const PROTO = 1;
+/** Goes up whenever phones have to know something new, for example the buttons of a new game. Whoever still has an older page open gets the new one by itself. */
+export const PROTO = 2;
 
 /** Thirty shoe colours. The first dozen are as far apart as possible, because most games use only those. */
 export const COLOURS: [name: string, hex: string][] = [

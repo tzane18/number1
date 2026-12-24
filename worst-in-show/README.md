@@ -2,7 +2,7 @@
 
 The most prestigious competition for terrible drawings. A party game for 3 to 30 people in one room: one TV, everybody's phone, nothing to install.
 
-You draw yourself, badly, on your phone. Two seconds later your scribble has legs, a name tag and stage fright, and it spends the evening competing on the television against the scribbles of your relatives (or you pick one of sixty characters, if you would rather look good while losing): hanging from balloons, creeping past a sleeping Grandma, running from a bull, dancing slightly out of time. Two announcers take it all extremely seriously. Best in Show and Worst in Show are equal honours.
+You draw yourself, badly, on your phone. Two seconds later your scribble has legs, a name tag and stage fright, and it spends the evening competing on the television against the scribbles of your relatives (or you pick one of sixty characters, if you would rather look good while losing): hanging from balloons, creeping past a sleeping Grandma, running from a bull, dancing slightly out of time. Every show ends with another grand final. Two announcers take it all extremely seriously. Best in Show and Worst in Show are equal honours.
 
 **Play:** open <https://worstinshow.pages.dev/tv> on a laptop that is connected to the TV. Phones point their camera at the code.
 **Without a TV:** <https://worstinshow.pages.dev/phones> on one phone, and a link for the others. Everybody has the show on the upper half of their own phone and the buttons below, in the same room or far apart. No picture travels: every phone works out the very same show by itself (`src/stage/tape.ts`).
