@@ -131,6 +131,20 @@ a.btn { text-decoration: none; }
   .knob { width: min(60vw, 66vh); height: min(60vw, 66vh); } .press { flex-direction: row; } .top { min-height: 46px; padding-top: 4px; }
   .draw .sent { grid-area: 1 / 1 / -1 / -1; flex-direction: row; gap: 26px; } .draw .sent .hop canvas { width: 36vh; height: 57.6vh; margin-top: -21.6vh; }
 }
+/* a page over everything: the games, and the settings */
+.whole { align-items: stretch; padding: calc(10px + var(--st)) 10px calc(10px + var(--sb)); }
+.page { width: min(620px, 100%); display: flex; flex-direction: column; overflow: hidden; } .page .head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 10px 18px; border-bottom: 2px solid rgba(29,26,38,.12); } .page .head .mid { font-size: 26px; } .page .head .btn { min-height: 46px; padding: 5px 20px 9px; font-size: 20px; }
+.sheetbody { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 12px 16px 26px; } .page .panel { font-size: 18px; }
+.count { display: flex; align-items: center; font-size: 18px; white-space: nowrap; } .count .bar { flex: 1; height: 14px; margin-left: 12px; border-radius: 8px; background: rgba(29,26,38,.13); overflow: hidden; } .count .bar i { display: block; height: 100%; border-radius: 8px; background: var(--gold); }
+.btn.any { width: 100%; margin: 12px 0 4px; } .part { margin: 16px 0 6px; font-size: 21px; font-weight: 800; color: var(--red); }
+.game { border-radius: 16px 19px 15px 20px; background: rgba(29,26,38,.06); margin-bottom: 7px; overflow: hidden; } .game.on { background: #ffeebb; } .rowhead { display: flex; align-items: center; width: 100%; min-height: 62px; padding: 7px 10px 9px; text-align: left; } .rowhead.dn { background: rgba(29,26,38,.08); }
+.game .sign { flex: none; width: 46px; font-size: 31px; line-height: 1; text-align: center; } .game .what { flex: 1; min-width: 0; padding: 0 8px; } .game .what b { display: block; font-size: 20px; line-height: 1.08; font-weight: 800; } .game .what small { display: block; font-size: 15px; line-height: 1.14; opacity: .72; font-weight: 600; } .game.out .what b { text-decoration: line-through; opacity: .6; }
+.game .by { flex: none; max-width: 92px; padding: 3px 9px 5px; border-radius: 12px; font-size: 15px; line-height: 1.1; text-align: center; overflow: hidden; text-overflow: ellipsis; background: rgba(29,26,38,.1); } .game .fan { flex: none; margin-right: 7px; font-size: 17px; color: var(--red); }
+.more { padding: 2px 12px 12px; } .more .btn { width: 100%; justify-content: space-between; text-align: left; margin-top: 7px; padding: 8px 18px 11px; } .more .btn span { min-width: 0; line-height: 1.08; } .more .btn.go { justify-content: center; text-align: center; font-size: 27px; } .more .btn small { display: block; font-size: 16px; font-weight: 600; opacity: .86; margin-top: 2px; } .more .btn.pale { font-size: 20px; min-height: 52px; } .tick { color: var(--green); font-style: normal; margin-left: 10px; } .more .panel { margin-top: 8px; padding: 0 6px; font-size: 18px; } .more .kn { border: 0; }
+.fact { font-size: 17px; line-height: 1.2; padding: 4px 2px; } .fact.next { margin-top: 10px; padding: 8px 14px 10px; border-radius: 13px; background: #ffe28a; } .fact.next button { text-decoration: underline; margin-left: 10px; font-size: 16px; }
+.host .panel { font-size: 18px; } .host .who .small { flex-basis: 100%; }
+@media (orientation: landscape) and (max-height: 560px) { .page .head { padding: 4px 6px 4px 14px; } .page .head .btn { min-height: 38px; padding: 2px 16px 5px; font-size: 18px; } .page .head .mid { font-size: 21px; } .rowhead { min-height: 50px; } }
+
 /* old phones: space between things without "gap" */
 .nogap .top > * + *, .nogap .host .row > * + *, .nogap .tabs > * + *, .nogap .acts > * + *, .nogap .inks > * + * { margin-left: 8px; } .nogap .ammo > * + * { margin-left: 14px; } .nogap .ideas > * { margin: 4px; }
 .nogap .join > * + * { margin-top: 18px; } .nogap .pad > * + *, .nogap .sent > * + *, .nogap .host > * + * { margin-top: 12px; } .nogap .draw > * + *, .nogap .tools > * + * { margin-top: 8px; } .nogap .sheet > *, .nogap .sling > canvas, .nogap .beat > canvas { margin-top: 0 !important; }
@@ -148,4 +162,5 @@ a.btn { text-decoration: none; }
 .near .pick { gap: 8px; } .near .pick .grid { flex: 1 1 0; min-height: 0; grid-auto-rows: minmax(46px, 1fr); gap: 8px; } .near .opt { min-height: 0; padding: 4px 10px 7px; font-size: max(18px, min(5.4vw, 6.4vh, 28px)); } .near .opt canvas { flex: 1 1 0; min-height: 0; height: auto; }
 .near .ammo button { height: min(56vh, 260px); }
 .doors { position: relative; z-index: 3; display: flex; gap: 10px; padding: 0 14px 16px; } .doors:empty { display: none; } .doors .btn { flex: 1 1 0; min-width: 0; min-height: 58px; padding: 6px 8px 10px; font-size: 18px; line-height: 1.05; } .doors .btn.go { flex: 2.1 1 0; font-size: 24px; }
-.near .veil { align-items: center; } .near .host { max-height: 100%; }
+.near .veil { align-items: center; } .near .whole { align-items: stretch; } .near .host { max-height: 100%; }
+.doors .btn.go:first-child:last-child { flex: 1; }

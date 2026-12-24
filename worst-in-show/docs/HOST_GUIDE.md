@@ -10,7 +10,9 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 
 * **Explain nothing.** The TV does it, in one sentence, before every event.
 * **The next show starts by itself** half a minute after the prizes, in a bigger place. Pause holds it while you fill the glasses (the wheel on the host's phone, or the space bar). To stop, press "Back to the green".
-* **The little wheel on the host's phone** opens a menu: pause, skip an event, never play it again, a short or a long show, just one event, or let somebody else be the host.
+* **"Pick a game" on the host's phone** plays any of the sixteen games on its own, whenever you like. The list says which ones you have not had yet and who won the others, every game comes in four versions, and "Surprise us!" chooses for you. Everybody else can point at the one they want. A show always starts with the games you have not seen.
+* **The little wheel on the host's phone** opens a menu: pause, skip an event, never play it again, choose what comes next, let somebody else be the host, and the settings.
+* **Settings:** 3 games in a show or all 15, quick or long games, easy or hard, who picks the next game, special editions, house players, a helping hand for somebody small, music, commentary, subtitles, a calm picture. The same page opens at the laptop with the wheel on the green, or with the S key.
 * **Three or four people?** The house lends you a few creatures to fill the stage. They cannot win.
 * **No TV?** A laptop in the middle of the table does the job for a small group. A big tablet should too, but try it first.
 * **Just you?** Open **worstinshow.pages.dev/solo** on a phone, a tablet or a laptop: the show above (or beside), your buttons below, and five creatures from the house as rivals. No TV and no second device. They get a little better at every bigger venue, and better still when you win everything.
@@ -47,7 +49,7 @@ The game's server is free and has a daily allowance, shared with everything else
 
 ## Keys on the laptop
 
-Space pauses and carries on, also while the next show is counting down. N skips an event, the up and down arrows change the volume, F is full screen, B adds a house creature while you wait on the green.
+Space pauses and carries on, also while the next show is counting down. N skips an event, the up and down arrows change the volume, F is full screen, G shows all the games, S the settings, and B adds a house creature while you wait on the green.
 
 ## For the best evening
 

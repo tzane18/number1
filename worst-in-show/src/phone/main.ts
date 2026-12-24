@@ -10,6 +10,8 @@ import { h, press } from './dom';
 import { still } from './mini';
 import { CUSTOM, PADS } from './pads';
 import type { PadCtx, Widget } from './pads/types';
+import { toggle } from '../shared/panel';
+import { gamesSheet, ownToggles, rulesSheet } from './menu';
 import { buzz, play, rewakeSound, unlockSound } from './sound';
 
 const app = document.getElementById('app')!;
@@ -52,7 +54,7 @@ function hold(on: boolean, b: number) {
 /** On one phone the pause is also the menu: whoever wants to skip something has the show stopped while they look for the button. */
 function rest() {
   const go = (t: string, tone: string, ...then: string[]) => press(h('button.btn.' + tone, null, t), () => { for (const k of ['resume', ...then]) tell({ t: 'host', do: k }); });
-  return h('div.veil.paused', null, h('div.card.host.tall', null, h('div.mid', null, 'Paused'), go('Carry on', 'go'), go('Skip this event', 'pale', 'skip'), go('Never play this one again', 'pale', 'ban'), go('End the show here', 'warn', 'end')));
+  return h('div.veil.paused', null, h('div.card.host.tall', null, h('div.mid', null, 'Paused'), go('Carry on', 'go'), go('Skip this event', 'pale', 'skip'), press(h('button.btn.pale', null, 'Choose the next game…'), openGames), press(h('button.btn.pale', null, 'Settings…'), openRules), go('Never play this one again', 'pale', 'ban'), go('End the show here', 'warn', 'end')));
 }
 function sample() { tell({ t: 'clk', a: performance.now() }); }
 function clocked(a: number, b: number) {
@@ -93,14 +95,14 @@ function chrome() {
 function show(el: HTMLElement, mode: 'plain' | 'mine' | 'dark') {
   app.className = mode === 'plain' ? '' : 'mine' + (mode === 'dark' ? ' dark' : '') + (link && !link.up ? ' off' : '');
   if (mode === 'plain') { view = null; widget?.close?.(); widget = null; padId = -1; app.replaceChildren(el); return; }
-  if (!topBar.isConnected || !body.isConnected) app.replaceChildren(grain, topBar, body, ...(NEAR ? [doors] : []));
+  if (!topBar.isConnected || !body.isConnected) app.replaceChildren(grain, topBar, body, doors);
   view = el; body.replaceChildren(el); knobs();
 }
-/** On one phone there is no television with a button on it, so what comes next waits under everything else: the first of these is big and green. */
+/** What comes next waits under everything else, for whoever is in charge: the first of these is big and green. */
 const doors = h('div.doors'); let next: [string, string][] = [];
 function knobs() {
-  if (!NEAR) return; const on = free && !!me && !selfie;
-  doors.replaceChildren(...(on ? next : []).map(([k, t], i) => press(h('button.btn.' + (i ? 'pale' : 'go'), null, t), () => { if (k === 'one') openList('Which one?', hostList.map(([id, n]) => ['one:' + id, n])); else tell({ t: 'host', do: k }); })));
+  const on = free && !!me && !selfie;
+  doors.replaceChildren(...(on ? next : []).map(([k, t], i) => press(h('button.btn.' + (i ? 'pale' : 'go'), null, t), () => { if (k === 'menu') openGames(); else tell({ t: 'host', do: k }); })));
 }
 /** Whoever types, draws, reads a long list or looks at their certificate gets the whole phone. Everybody else sees the show above. */
 if (NEAR) new MutationObserver(() => NEAR!.full(!!document.querySelector('.join, .pad.draw, .pad.keep, .tall, .field'))).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -157,19 +159,27 @@ function fx(f: Fx) {
 }
 
 // ---------------------------------------------------------------- host controls
-let hostCan: string[] = [], hostNote = '', hostList: [string, string][] = [], heirs: [number, string][] = [], free = false;
-const HOST: Record<string, [string, string]> = { start: ['Start the show!', 'go'], short: ['Short, 8 min', 'pale'], long: ['Long, 15 min', 'pale'], one: ['Play just one event…', 'pale'], lobby: ['Back to the green', 'pale'], again: ['Again!', 'go'], pause: ['Pause', 'pale'], resume: ['Carry on', 'go'], skip: ['Skip this event', 'pale'], ban: ['Never play this one again', 'pale'], bots: ['Add a house player', 'pale'], nobots: ['Remove house players', 'pale'], pass: ['Change the host…', 'pale'], end: ['End the show here', 'warn'] };
+let hostCan: string[] = [], hostNote = '', heirs: [number, string][] = [], free = false;
+const HOST: Record<string, [string, string]> = { menu: ['Choose the next game…', 'pale'], rules: ['Settings…', 'pale'], pause: ['Pause', 'pale'], resume: ['Carry on', 'go'], skip: ['Skip this event', 'pale'], ban: ['Never play this one again', 'pale'], bots: ['Add a house player', 'pale'], nobots: ['Remove house players', 'pale'], pass: ['Change the host…', 'pale'], end: ['End the show here', 'warn'] };
 function openHost() {
   const close = () => veil.remove();
-  const one = (k: string) => { const [t, c] = HOST[k] ?? [k, 'pale']; return press(h('button.btn.' + c, null, t), () => { if (k === 'one' || k === 'pass') { close(); openList(k === 'one' ? 'Which one?' : 'Who is in charge?', k === 'one' ? hostList.map(([id, n]) => ['one:' + id, n]) : heirs.map(([s, n]) => ['to:' + s, n])); return; } tell({ t: 'host', do: k }); if (k !== 'bots') close(); }); };
+  const one = (k: string) => { const [t, c] = HOST[k] ?? [k, 'pale']; return press(h('button.btn.' + c, null, t), () => { if (k === 'pass') { close(); openList('Who is in charge?', heirs.map(([s, n]) => ['to:' + s, n])); return; } if (k === 'menu' || k === 'rules') { close(); if (k === 'menu') openGames(); else openRules(); return; } tell({ t: 'host', do: k }); if (k !== 'bots') close(); }); };
   const veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.who', null, h('div.mid', null, NEAR ? 'What shall we do?' : 'You are the host'), hostNote ? h('div.small', null, hostNote) : null),
-    ...hostCan.filter(k => k !== 'long').map(k => k === 'short' ? h('div.row', null, one(k), one('long')) : one(k)),
+    ...hostCan.filter(k => HOST[k]).map(one),
     h('div.row', null, press(h('button.btn.pale', null, 'Quieter'), () => tell({ t: 'host', do: 'vol-' })), press(h('button.btn.pale', null, 'Louder'), () => tell({ t: 'host', do: 'vol+' }))),
     press(h('button.btn', null, 'Close'), close)));
   app.append(veil);
 }
 
-/** One event on its own ("again, again!"), or somebody else in charge */
+/** the page with all the games, or the one with the settings, while it is open */
+let games: ReturnType<typeof gamesSheet> | null = null, rules: ReturnType<typeof rulesSheet> | null = null;
+const boss = (what: string) => { tell({ t: 'host', do: what }); };
+function openGames() { games?.close(); games = gamesSheet(boss); app.append(games.el); }
+function openRules() { rules?.close(); rules = rulesSheet(boss); app.append(rules.el); }
+/** Somebody else is in charge now, or a show has begun. */
+function shutSheets() { games?.close(); rules?.close(); }
+
+/** Somebody else in charge */
 function openList(ask: string, list: [string, string][]) {
   const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host.scroll' + (NEAR ? '.tall' : ''), null, h('div.mid', null, ask), ...list.map(([id, n]) => press(h('button.btn.pale', null, n), () => { tell({ t: 'host', do: id }); close(); })), press(h('button.btn', null, 'Close'), close)));
   app.append(veil);
@@ -177,7 +187,7 @@ function openList(ask: string, list: [string, string][]) {
 /** Between shows anybody may have a change of heart about their face. */
 function openMe() {
   if (!free || selfie) { ctx.boop(); play('squeak'); return; }
-  const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.mid', null, me?.name ?? ''), press(h('button.btn.go', null, 'Draw a new contestant'), () => { close(); doodle = null; draft = null; askDoodle(); }), press(h('button.btn.pale', null, 'Change my name'), () => { close(); askName(); }), press(h('button.btn', null, 'Close'), close)));
+  const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.mid', null, me?.name ?? ''), press(h('button.btn.go', null, 'Draw a new contestant'), () => { close(); doodle = null; draft = null; askDoodle(); }), press(h('button.btn.pale', null, 'Change my name'), () => { close(); askName(); }), h('div.panel', null, toggle('Make it easier for me', 'Kinder rules, and nobody is told', !!me?.help, (el, fn) => press(el, fn), on => tell({ t: 'help', on })).el, ...ownToggles()), press(h('button.btn', null, 'Close'), close)));
   app.append(veil);
 }
 
@@ -249,7 +259,7 @@ function connect() {
   const looking = h('div.mid', null, NEAR ? 'One moment…' : 'Finding the room…'); show(h('div.join', null, logo(), looking), 'plain');
   if (!NEAR) setTimeout(() => { if (looking.isConnected) looking.textContent = 'Still looking. Is this phone online? If it is, the TV knows what is wrong.'; }, 7000);
   link = new Link(() => `${wsBase()}/ws/${code}?role=phone&pid=${pid}`, {
-    open() { samples = []; hello(); syncClock(); },
+    open() { samples = []; hello(); syncClock(); if (games?.el.isConnected) games.again(); if (rules?.el.isConnected) rules.again(); },
     status(up) { app.classList.toggle('off', !up); if (up) document.querySelector('.lost')?.remove(); else if (me && !document.querySelector('.lost')) setTimeout(() => { if (link && !link.up && me && !document.querySelector('.lost')) app.append(h('div.card.lost', null, 'Reconnecting. Your seat is safe.')); }, 1200); },
     wedged() { location.reload(); },
     refused(c) {
@@ -270,7 +280,9 @@ function connect() {
       else if (m.t === 'pad') mount(m.id, m.pad);
       else if (m.t === 'up') { if (m.id === padId) { Object.assign(shown, m.up); widget?.update?.(m.up); } }
       else if (m.t === 'fx') fx(m.fx);
-      else if (m.t === 'host') { hostCan = m.can; hostNote = m.note ?? ''; hostList = m.list ?? []; heirs = m.heirs ?? []; next = m.go ?? []; if (free !== !!m.free) { free = !!m.free; chrome(); } knobs(); faceless(); }
+      else if (m.t === 'host') { hostCan = m.can; hostNote = m.note ?? ''; heirs = m.heirs ?? []; next = m.go ?? []; if (!hostCan.length && !next.length) shutSheets(); if (free !== !!m.free) { free = !!m.free; chrome(); } knobs(); faceless(); }
+      else if (m.t === 'games') games?.take(m);
+      else if (m.t === 'rules') rules?.take(m);
       else if (m.t === 'ask') { if (!joined) { if (m.who.length) askWho(m.who); else askName(); } }
       else if (m.t === 'hold') hold(m.on, m.b);
       else if (m.t === 'slip') { offset -= m.ms; for (const s of samples) s.off -= m.ms; }

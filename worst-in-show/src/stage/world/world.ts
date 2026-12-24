@@ -80,6 +80,8 @@ export class World {
     this.cam.aspect = w / h;
   }
   /** Turn detail down when the laptop is struggling. */
+  /** 0 looks after itself, 1 always sharp, 2 always fast */ pinned = 0;
+  pin(how: number) { if (how === this.pinned) return; this.pinned = how; this.setQuality(how === 2 ? 0.6 : 1); }
   setQuality(q: number) { if (q === this.quality) return; this.quality = q; this.sun.shadow.mapSize.setScalar(q < 0.75 ? 1024 : 2048); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.size(); }
 
   light(m: Mix, o: { sky?: string; spread?: number } = {}) {
@@ -103,9 +105,10 @@ export class World {
   /** Keep chasing a moving target. Call every frame. `k` is how tightly. */
   chase(s: Partial<Shot>, k = 4) { this.goal = { ...this.goal, ...s }; this.from = null; this.follow = k; }
   /** 0..1. Tiny for a bump, 0.6 for the winner. */
-  shake(v: number) { this.trauma = Math.min(1, this.trauma + v); }
+  shake(v: number) { if (!this.calm) this.trauma = Math.min(1, this.trauma + v); }
+  /** the host has asked for a picture that keeps still */ calm = false;
   /** A quick lens punch in. */
-  punch(v = 1) { this.kick += v * 2.4; }
+  punch(v = 1) { if (!this.calm) this.kick += v * 2.4; }
   /** Freeze the actors for a few hundredths of a second so a hit lands. */
   hitstop(s = 0.06) { this.stop = Math.max(this.stop, Math.min(0.2, s)); }
 

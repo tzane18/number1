@@ -1,0 +1,14 @@
+/* The settings, on a phone and on the big screen. Everything is in em: whoever shows it says how big one em is */
+.panel { display: flex; flex-direction: column; font-weight: 700; line-height: 1.12; text-align: left; color: #1d1a26; } .panel section { margin-bottom: .9em; }
+.panel [hidden] { display: none; }
+.panel h4 { margin: .2em 0 .35em; font-size: 1.25em; line-height: 1.1; font-weight: 800; color: #d8392f; }
+.panel button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+.kn { padding: .5em 0 .6em; border-top: .09em solid rgba(29,26,38,.13); width: 100%; } .panel h4 + .kn { border-top: 0; }
+.kt { display: block; } .kt b { display: block; font-weight: 800; } .kt small { display: block; font-size: .82em; opacity: .72; font-weight: 600; } .kt small:empty { display: none; }
+.seg { display: flex; margin-top: .4em; border-radius: .7em .8em .65em .85em; background: rgba(29,26,38,.1); overflow: hidden; }
+.seg button { flex: 1 1 0; min-width: 0; min-height: 2.5em; padding: .3em .2em .42em; line-height: 1.02; text-align: center; border-right: .1em solid #fffdf6; } .seg button:last-child { border-right: 0; } .seg button.on { background: #23994a; color: #fff; }
+.panel .flip { display: flex; align-items: center; justify-content: space-between; text-align: left; } .flip .kt { flex: 1; min-width: 0; }
+.sw { flex: none; position: relative; width: 3.1em; height: 1.75em; margin-left: .7em; border-radius: 1em; background: rgba(29,26,38,.22); transition: background .15s; } .sw u { position: absolute; left: .17em; top: .17em; width: 1.41em; height: 1.41em; border-radius: 50%; background: #fff; box-shadow: 0 .1em .15em rgba(0,0,0,.3); transition: transform .15s; } .flip.on .sw { background: #23994a; } .flip.on .sw u { transform: translateX(1.35em); }
+.chips { display: flex; flex-wrap: wrap; margin: .35em -.2em 0; } .panel .chips button { margin: .2em; padding: .35em .8em .48em; min-height: 2.2em; border-radius: 1.2em; background: rgba(29,26,38,.1); border: .16em solid transparent; } .panel .chips button.on { background: #fff; border-color: var(--c); } .chips button.on::before { content: '✓ '; color: #23994a; }
+.later { padding: .5em .8em .6em; margin-bottom: .6em; border-radius: .7em; background: #ffe28a; }
+.panel .usual { align-self: center; padding: .6em 1.2em .7em; text-decoration: underline; opacity: .75; }

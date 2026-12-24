@@ -1,5 +1,6 @@
 import type { Doodle } from './doodle';
 import { NEAR } from './near';
+import type { GameCard, Rules } from './rules';
 
 /**
  * What the TV and the phones say to each other, on top of the raw wire format.
@@ -95,7 +96,7 @@ export interface Input {
 /** One-shot effect on a phone. */
 export interface Fx { /** full screen flash */ f?: string; /** big word */ m?: string; sub?: string; /** vibration pattern */ v?: number[]; /** sound name */ s?: string; ms?: number }
 
-export interface Me { name: string; c: string; cn: string; /** as seen on the TV tonight, plasters, crown and all */ d: Doodle | null; /** the drawing itself, when the TV has dressed it up */ raw?: Doodle | null; score: number; rank: number; of: number; host: boolean }
+export interface Me { name: string; c: string; cn: string; /** as seen on the TV tonight, plasters, crown and all */ d: Doodle | null; /** the drawing itself, when the TV has dressed it up */ raw?: Doodle | null; score: number; rank: number; of: number; host: boolean; /** kinder rules, asked for by this person or by the host */ help?: boolean }
 
 export type ToPhone =
   | { t: 'me'; me: Me }
@@ -103,7 +104,10 @@ export type ToPhone =
   | { t: 'up'; id: number; up: Record<string, unknown> }
   | { t: 'fx'; fx: Fx }
   | { t: 'ask'; /** the TV has no idea who this is */ who: { slot: number; name: string; c: string; d: Doodle | null }[] }
-  | { t: 'host'; /** controls shown on the host's phone */ can: string[]; note?: string; /** events the host may start on their own */ list?: [id: string, name: string][]; /** who could take over as the host */ heirs?: [slot: number, name: string][]; /** nothing is running, so anybody may redraw their contestant */ free?: boolean; /** on one phone: the big buttons between two shows, and what each of them does */ go?: [does: string, says: string][] }
+  | { t: 'host'; /** controls shown on the host's phone */ can: string[]; note?: string; /** who could take over as the host */ heirs?: [slot: number, name: string][]; /** nothing is running, so anybody may redraw their contestant */ free?: boolean; /** the big buttons between two shows, and what each of them does */ go?: [does: string, says: string][] }
+  /** the games menu, sent when the host opens it and whenever something in it changes. `now` when a game can start at once, otherwise it is the next one */
+  | { t: 'games'; all: GameCard[]; now: boolean; /** already chosen to come next */ next?: string }
+  | { t: 'rules'; rules: Rules; /** everybody here, and who gets a helping hand */ who: [slot: number, name: string, colour: string, helped: boolean][]; /** a game is on, so changes count from the next one */ busy: boolean }
   | { t: 'clk'; a: number; b: number }
   /** the host paused the show at TV time b, or it carries on from b */
   | { t: 'hold'; on: boolean; b: number }
@@ -116,6 +120,7 @@ export type FromPhone =
   | { t: 'in'; id: number; i: Input }
   | { t: 'boop' }
   | { t: 'host'; do: string }
+  | { t: 'help'; on: boolean }
   | { t: 'clk'; a: number };
 
 export const PROTO = 1;

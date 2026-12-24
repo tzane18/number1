@@ -57,7 +57,7 @@ export class Sound {
     const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
     const g = (v: number, to: AudioNode) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
     const limit = c.createDynamicsCompressor(); limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 14; limit.attack.value = 0.003; limit.release.value = 0.16; limit.connect(c.destination);
-    this.master = g(this.volume, limit); this.level = g(1, this.master); this.duck = g(1, this.level); this.musicBus = g(0.58, this.duck); this.bedBus = g(0.4, this.duck); this.aside = g(1, this.master); this.sfxBus = g(0.85, this.aside);
+    this.master = g(this.volume, limit); this.level = g(1, this.master); this.duck = g(1, this.level); this.musicBus = g(0.58 * this.mix.music, this.duck); this.bedBus = g(0.4 * this.mix.fx, this.duck); this.aside = g(1, this.master); this.sfxBus = g(0.85 * this.mix.fx, this.aside);
     // the two announcers have to be heard over thirty relatives: even them out, which also makes them about twice as loud
     const press = c.createDynamicsCompressor(); press.threshold.value = -28; press.knee.value = 12; press.ratio.value = 3; press.attack.value = 0.004; press.release.value = 0.16; press.connect(this.master); this.voiceBus = g(1, press);
     const up = c.resume().catch(() => {});
@@ -69,6 +69,12 @@ export class Sound {
   /** the show is on hold, so silence is right */ private held = false;
   setVolume(v: number) { this.volume = clamp(v, 0.05, 1.4); try { localStorage.setItem('wis.vol', String(this.volume)); } catch { /* private window */ } if (this.ctx) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.05); return this.volume; }
   get vol() { return this.volume; }
+  /** The host may want less band and more bang: 0 off, 1 quiet, 2 as it was made, 3 loud. */
+  setMix(music: number, fx: number) {
+    const k = [0, 0.45, 1, 1.5]; this.mix = { music: k[music] ?? 1, fx: k[fx] ?? 1 }; const c = this.ctx; if (!c) return;
+    this.musicBus.gain.setTargetAtTime(0.58 * this.mix.music, c.currentTime, 0.08); this.bedBus.gain.setTargetAtTime(0.4 * this.mix.fx, c.currentTime, 0.08); this.sfxBus.gain.setTargetAtTime(0.85 * this.mix.fx, c.currentTime, 0.08);
+  }
+  private mix = { music: 1, fx: 1 };
 
   load(url: string): Promise<AudioBuffer | null> {
     let p = this.bufs.get(url); const inPack = !p && url.startsWith('/audio/sfx/') ? this.man.pack?.at[url.slice(11)] : undefined;

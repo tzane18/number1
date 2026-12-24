@@ -2,6 +2,11 @@ import { NEAR } from '../shared/near';
 
 /** Tiny blips made on the spot. The phone is only ever a garnish: everything important is heard from the TV. */
 let ac: AudioContext | null = null;
+/** what this phone's owner does not want. It stays on this phone */
+export const hush = { sound: false, buzz: false };
+const has = (k: string) => { try { return localStorage.getItem('wis.no.' + k) === '1'; } catch { return false; } };
+hush.sound = has('sound'); hush.buzz = has('buzz');
+export function setHush(k: 'sound' | 'buzz', on: boolean) { hush[k] = on; try { if (on) localStorage.setItem('wis.no.' + k, '1'); else localStorage.removeItem('wis.no.' + k); } catch { /* private window */ } }
 export function unlockSound() {
   try {
     ac ??= new AudioContext({ latencyHint: 'interactive' });
@@ -12,7 +17,7 @@ export function unlockSound() {
 export function rewakeSound() { if (ac) void ac.suspend().then(() => ac!.resume()).catch(() => {}); }
 
 function blip(f0: number, f1: number, ms: number, type: OscillatorType, vol: number, at = 0) {
-  if (!ac || ac.state !== 'running') return;
+  if (!ac || ac.state !== 'running' || hush.sound) return;
   if (NEAR) vol *= 0.45; // the whole orchestra sits in the same phone
   const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + ms / 1000);
@@ -31,4 +36,4 @@ export function play(name: string) {
   else if (name === 'thud') blip(160, 50, 160, 'sine', 0.35);
   else if (name === 'no') { blip(220, 180, 120, 'square', 0.08); blip(180, 140, 160, 'square', 0.08, 0.12); }
 }
-export function buzz(p: number | number[]) { try { navigator.vibrate?.(p); } catch { /* iPhone */ } }
+export function buzz(p: number | number[]) { if (hush.buzz) return; try { navigator.vibrate?.(p); } catch { /* iPhone */ } }

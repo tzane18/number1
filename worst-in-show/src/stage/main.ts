@@ -12,7 +12,7 @@ import { duel, trial } from './acts/objection';
 import { ROUNDS } from './programme';
 
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
-const opt: Options = { bots: num('bots', 0), auto: q.has('auto'), only: (q.get('only') ?? '').split(',').filter(Boolean), host: q.get('host') ?? '', code: q.get('code') ?? undefined, seed: q.has('seed') ? num('seed', 1) : undefined, events: num('events', NEAR ? 3 : 4), fill: q.has('fill'), edition: q.get('edition') ?? undefined, venue: q.has('venue') ? num('venue', 0) : undefined, traps: (q.get('traps') ?? '').split(',').filter(Boolean), played: (q.get('played') ?? '').split(',').filter(Boolean), level: q.has('level') ? num('level', 0) : undefined, length: q.has('length') ? num('length', 0) : undefined, help: (q.get('help') ?? '').split(',').filter(Boolean) };
+const opt: Options = { bots: num('bots', 0), auto: q.has('auto'), only: (q.get('only') ?? '').split(',').filter(Boolean), host: q.get('host') ?? '', code: q.get('code') ?? undefined, seed: q.has('seed') ? num('seed', 1) : undefined, events: num('events', NEAR ? 3 : 4), fill: q.has('fill'), edition: q.get('edition') ?? undefined, venue: q.has('venue') ? num('venue', 0) : undefined, traps: (q.get('traps') ?? '').split(',').filter(Boolean), played: (q.get('played') ?? '').split(',').filter(Boolean), rules: { ...Object.fromEntries((q.get('rules') ?? '').split(',').filter(Boolean).map(s => s.split(':')).map(([k, v]) => [k, Number(v)])), ...(q.has('level') ? { lvl: num('level', 0) } : {}), ...(q.has('length') ? { len: num('length', 0) } : {}) }, help: (q.get('help') ?? '').split(',').filter(Boolean) };
 
 document.getElementById('boot')?.remove();
 const clock = new Clock(), hud = new Hud(clock), sound = new Sound(), world = stage();
@@ -34,7 +34,7 @@ function frame() {
   // before drawing, never after: changing the size wipes the picture
   // the start page is an empty stage, so its pace is the pace of the screen itself: a TV with 30 pictures a second is not a slow laptop
   if (show?.phase === 'gate') { if (!document.hidden) pace += (real - pace) * 0.1; }
-  else if (!q.has('auto') && !document.hidden) { if (real > Math.max(0.03, Math.min(pace, 0.036) * 1.2)) { slowFrames++; okFrames = 0; } else if (++okFrames > 90) slowFrames = 0; if (slowFrames > 45 && world.quality > 0.5) { world.setQuality(Math.max(0.5, world.quality - 0.2)); slowFrames = 0; } }
+  else if (!q.has('auto') && !document.hidden) { if (real > Math.max(0.03, Math.min(pace, 0.036) * 1.2)) { slowFrames++; okFrames = 0; } else if (++okFrames > 90) slowFrames = 0; if (slowFrames > 45 && world.quality > 0.5 && !world.pinned) { world.setQuality(Math.max(0.5, world.quality - 0.2)); slowFrames = 0; } }
   if (NEAR) world.blind = NEAR.covered; // nobody can see it, so save the battery
   world.frame(dt === 0 && clock.paused ? 0 : Math.min(dt || real, 0.1)); hud.frame();
 }
@@ -75,12 +75,13 @@ function gate(): Promise<void> {
 // ------------------------------------------------------------ keyboard and mouse for whoever sits by the laptop
 let sleepy = 0;
 addEventListener('mousemove', () => { document.body.classList.remove('idle'); if (show?.phase === 'show') document.body.classList.add('awake'); clearTimeout(sleepy); sleepy = window.setTimeout(() => { document.body.classList.remove('awake'); document.body.classList.add('idle'); }, 2600); });
-const ctl = h('div.card.ctl', null, h('button', { onclick: () => show.pause(!clock.paused) }, 'Pause'), h('button', { onclick: () => show.command('skip') }, 'Skip event'), h('button', { onclick: () => show.command('vol-') }, 'Quieter'), h('button', { onclick: () => show.command('vol+') }, 'Louder'), h('button', { onclick: () => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); } }, 'Full screen'));
+const ctl = h('div.card.ctl', null, h('button', { onclick: () => show.pause(!clock.paused) }, 'Pause'), h('button', { onclick: () => show.command('skip') }, 'Skip event'), h('button', { onclick: () => show.command('vol-') }, 'Quieter'), h('button', { onclick: () => show.command('vol+') }, 'Louder'), h('button', { onclick: () => show.openSettings() }, 'Settings'), h('button', { onclick: () => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); } }, 'Full screen'));
 if (!NEAR) hud.root.append(ctl);
 addEventListener('keydown', e => {
   if (!show || show.phase === 'gate' || e.repeat) return;
+  if (document.querySelector('.setup')) { if (e.key === 'Escape' || e.key === 's') show.openSettings(); return; }
   if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (clock.paused) show.pause(false); else if (show.phase === 'show' || (show.phase === 'end' && e.key === ' ')) show.pause(true); else show.command('start'); }
-  else if (e.key === 'n' || e.key === 'ArrowRight') show.command('skip'); else if (e.key === 'b') show.command('bots'); else if (e.key === 'ArrowUp') show.command('vol+'); else if (e.key === 'ArrowDown') show.command('vol-'); else if (e.key === 'f') document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (e.key === 'n' || e.key === 'ArrowRight') show.command('skip'); else if (e.key === 'b') show.command('bots'); else if (e.key === 's') show.openSettings(); else if (e.key === 'g') show.command('menu'); else if (e.key === 'Escape') show.command('menu-'); else if (e.key === 'ArrowUp') show.command('vol+'); else if (e.key === 'ArrowDown') show.command('vol-'); else if (e.key === 'f') document.documentElement.requestFullscreen?.().catch(() => {});
 });
 // a hidden tab stops animating: pause properly instead of falling behind
 document.addEventListener('visibilitychange', () => { if (document.hidden && show?.phase === 'show' && !opt.auto) show.pause(true); });

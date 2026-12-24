@@ -23,9 +23,13 @@ export class Talk {
   log: { at: number; who: string; text: string }[] = [];
   constructor(private clock: Clock, private hud: Hud, private sound: Sound, private rng: Rng) {}
 
+  /** 0 nobody speaks, 1 only what matters, 2 all of it */ chat = 2;
+  /** the words are on the screen as well */ caps = true;
+
   get busy() { return this.clock.now < this.until; }
   /** Resolves when the line is over. Unknown keys are ignored so that content can lag behind code. */
   async say(key: string, o: SayOpts = {}): Promise<void> {
+    if (this.chat < 2 && !o.now && !o.queue) return;
     if (this.busy && !o.now) { if (!o.queue) return; await this.clock.wait(this.until - this.clock.now + 0.12); if (this.busy) return; }
     // nobody is picked on: a remark about the same person again so soon has to do without the name
     const spare = !!o.p && !o.now && !o.queue && o.p === this.named && this.clock.now - this.namedAt < 14, line = this.choose(key, spare ? { ...o, p: undefined } : o); if (!line) return;
@@ -37,9 +41,11 @@ export class Talk {
     let secs = Math.max(1.1, 0.35 + text.length * 0.058);
     const known = parts.reduce((s, b) => { const d = this.sound.duration(b); return d === null ? NaN : s + d; }, 0);
     if (!Number.isNaN(known)) secs = known;
+    // without a commentator there is still a moment to look at whatever they would have spoken about
+    if (!this.chat) { secs = Math.min(1.5, secs * 0.6); this.until = this.clock.now + secs; await this.clock.wait(secs); return; }
     this.until = this.clock.now + secs + 0.08;
     this.log.push({ at: this.clock.now, who: line.w, text }); if (this.log.length > 600) this.log.shift();
-    this.hud.caption(line.w, text, secs + 0.35);
+    if (this.caps || Number.isNaN(known)) this.hud.caption(line.w, text, secs + 0.35);
     void this.sound.speak(parts);
     await this.clock.wait(secs + 0.08);
   }
