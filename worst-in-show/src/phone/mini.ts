@@ -72,7 +72,7 @@ export function eye(c: CanvasRenderingContext2D, x: number, y: number, r: number
 /** A still picture of a drawing, for buttons and lists. */
 export function still(d: Doodle | null | undefined, res = 160): HTMLCanvasElement {
   if (!d) { const c = document.createElement('canvas'); c.width = c.height = 8; return c; }
-  const k = papercut(d, res), c = k.still, g = c.getContext('2d')!;
+  const k = papercut(d, res, 1), c = k.still, g = c.getContext('2d')!;
   for (const e of k.eyes) eye(g, e.x * c.width, (1 - e.y) * c.height, e.r * c.height, 0.1, 0.4);
   return c;
 }

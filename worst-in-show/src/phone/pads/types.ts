@@ -9,6 +9,8 @@ export interface PadCtx {
   boop(): void;
   play(name: string): void;
   buzz(p: number | number[]): void;
+  /** back to "Who are you tonight?", which is only offered between the games */
+  swap?(): void;
 }
 export interface Widget {
   el: HTMLElement;

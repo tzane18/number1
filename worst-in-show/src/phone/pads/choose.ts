@@ -89,7 +89,7 @@ export const wait: Make<WaitPad> = (pad, ctx) => {
   hop.addEventListener('pointerdown', e => { e.preventDefault(); mini.hop(); ctx.play('squeak'); ctx.buzz(10); if (pad.boop !== false) ctx.boop(); });
   const msg = h('div.big', null, pad.msg ?? ''), sub = h('div.mid', null, pad.sub ?? '');
   // the creature cannot jump in front of the words: it butts them with its head, and they come down again by themselves
-  const words = h('div.words', null, pad.up ? h('div.arrow', { html: SVG.up }) : null, msg), el = h('div.pad.wait', null, words, hop, sub);
+  const words = h('div.words', null, pad.up ? h('div.arrow', { html: SVG.up }) : null, msg), el = h('div.pad.wait', null, words, hop, sub, pad.boop && ctx.swap ? press(h('button.link.swap', null, 'Be somebody else'), () => ctx.swap!()) : null);
   let lift = 0, v = 0, was = 0, tilt = 0;
   if (!NEAR) frames(el, dt => { // on one phone the words stand beside the creature, out of its reach
     if (!dt) return; const push = Math.max(0, mini.over * mini.el.clientWidth - 4), up = (push - was) / dt; was = push; if (!push && !lift) return;

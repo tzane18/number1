@@ -1,6 +1,6 @@
 import { Pen, SAMPLES } from '../../content/sketch';
 import type { Lines } from '../../content/lines';
-import { inkBox, type Doodle, type Stroke } from '../../shared/doodle';
+import { inkBox, summit, type Doodle, type Stroke } from '../../shared/doodle';
 import type { Rng } from '../../shared/rng';
 
 /** Everything that is drawn or said during The Makeover. */
@@ -33,12 +33,12 @@ export function posh(i: number): Doodle {
   return { s, e: d.e };
 }
 /** where the top of the head is, more or less */
-function headX(d: Doodle): number { let y = 1e9, x = 500; for (const s of d.s) if (s.c !== 11) for (let i = 0; i < s.p.length; i += 2) if (s.p[i + 1]! < y) { y = s.p[i + 1]!; x = s.p[i]!; } return x; }
+const headX = (d: Doodle) => summit(d)?.x ?? 500;
 
 /** Somebody who has gone to bed walks in what they were wearing. */
 export function nightcap(d: Doodle | null): Doodle | null {
   const b = d && inkBox(d); if (!d || !b) return d; const x = headX(d), y = b.y + 24, k = Math.max(b.w, b.h) / 620;
-  return { s: [...d.s, ...new Pen(4, 151).line(6, 90 * k, x - 50 * k, y - 30 * k, x + 50 * k, y - 34 * k).line(6, 60 * k, x, y - 70 * k, x + 80 * k, y - 120 * k, x + 170 * k, y - 60 * k).line(0, 46 * k, x - 100 * k, y, x + 100 * k, y - 6 * k).line(12, 30 * k, x - 100 * k, y, x + 100 * k, y - 6 * k).dot(0, 84 * k, x + 185 * k, y - 20 * k).dot(3, 62 * k, x + 185 * k, y - 20 * k).done().s], e: d.e };
+  return { ...d, s: [...d.s, ...new Pen(4, 151).line(6, 90 * k, x - 50 * k, y - 30 * k, x + 50 * k, y - 34 * k).line(6, 60 * k, x, y - 70 * k, x + 80 * k, y - 120 * k, x + 170 * k, y - 60 * k).line(0, 46 * k, x - 100 * k, y, x + 100 * k, y - 6 * k).line(12, 30 * k, x - 100 * k, y, x + 100 * k, y - 6 * k).dot(0, 84 * k, x + 185 * k, y - 20 * k).dot(3, 62 * k, x + 185 * k, y - 20 * k).done().s] };
 }
 
 /** One thing to add, for computer players: put where such a thing belongs on whatever they drew. */

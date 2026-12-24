@@ -5,6 +5,7 @@
 //        [--heir=50] it loses its line and does not come back, so the second phone carries on     [--heir=50:asleep] the same, but it has only been put away     [--heir=50:both] everybody wants to carry on at the same moment
 //        [--home=140] and later it is there again, as a guest
 //        [--first=one:blow] what the host asks for instead of a whole show     [--do=20:set:lvl:1,45:next:tug] and what they ask for later, after so many seconds
+//        [--stars] everybody picks a ready made character instead of drawing
 //        [--lag=60] ms on every way through the relay                  [--engine=webkit|firefox]   [--speed=2]   [--url=https://…]
 // Every phone takes a fingerprint of its show twice a second (src/stage/beat.ts), and at the end they are compared step by step.
 import { createRequire } from 'node:module';
@@ -37,7 +38,12 @@ async function open(i, code) {
 async function enter(p, i) {
   await p.page.locator('#go:not([disabled])').waitFor({ timeout: 40000 }); await p.page.screenshot({ path: join(out, `0-cover-${i}.png`) }); await p.page.locator(i && p.far ? '#far' : '#go').click();
   if (!i) { await p.page.locator('#invite button.pale').waitFor({ timeout: 5000 }); await wait(300); await p.page.screenshot({ path: join(out, '0-invite.png') }); await p.page.locator('#invite button.pale').click(); }
-  await wait(700); await p.pad().waitForSelector('input', { timeout: 12000 }); await p.pad().fill('input', p.name); await p.pad().press('input', 'Enter'); await p.pad().waitForSelector('.sheet canvas', { timeout: 8000 }); await wait(400); await draw(p); await p.pad().locator('.acts .btn.go').click();
+  await wait(700); await p.pad().waitForSelector('input', { timeout: 12000 }); await p.pad().fill('input', p.name); await p.pad().press('input', 'Enter'); if (a.stars) return pick(p, i); await p.pad().locator('.drawme').click(); await p.pad().waitForSelector('.sheet canvas', { timeout: 8000 }); await wait(400); await draw(p); await p.pad().locator('.acts .btn.go').click();
+}
+/** somebody ready made: the first two phones want the same one, and whoever is slower takes another */
+async function pick(p, i) {
+  const f = p.pad(), l = f.locator('.star:not(.gone)'); await f.locator('.pickme').click(); await l.first().waitFor(); await wait(400); await p.page.screenshot({ path: join(out, `0-gallery-${i}.png`) });
+  for (let k = i < 2 ? 0 : i * 3; k < 40; k += 5) { await l.nth(k).scrollIntoViewIfNeeded(); await l.nth(k).click(); await wait(200); await f.getByText('That’s me!').click(); await wait(1200); if (!await f.locator('.stars').count()) return; say(`${p.name} hears: ${(await f.locator('.pickbar').innerText()).split('\n')[0]}`); }
 }
 const swipe = async (p, pts) => { const m = p.page.mouse; await m.move(...pts[0]); await m.down(); for (const q of pts.slice(1)) await m.move(...q); await m.up(); };
 async function draw(p) {

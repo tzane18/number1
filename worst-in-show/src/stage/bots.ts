@@ -17,7 +17,7 @@ export function newBot(r: Rng, npc: boolean): Bot { return { skill: npc ? r.rang
 /** A house drawing, stretched and recoloured a little so no two are the same. */
 export function botDoodle(r: Rng, base = r.int(0, SAMPLES.length - 1)): Doodle {
   const d = SAMPLES[base]!, sx = r.range(0.78, 1.18), sy = r.range(0.78, 1.18), k = r.range(-0.16, 0.16), col = r.int(1, 9), f = (x: number, y: number) => [500 + (x - 500) * sx + (y - 500) * k, 500 + (y - 500) * sy] as const;
-  return { s: d.s.map(s => { const p: number[] = []; for (let i = 0; i < s.p.length; i += 2) p.push(...f(s.p[i]!, s.p[i + 1]!)); return { c: s.c === 0 || r.chance(0.45) ? s.c : col, w: s.w, p: p.map(Math.round) }; }), e: d.e.map(([x, y, q]) => { const [a, b] = f(x, y); return [Math.round(a), Math.round(b), q] as [number, number, number]; }) };
+  return { s: d.s.map(s => { const p: number[] = []; for (let i = 0; i < s.p.length; i += 2) p.push(...f(s.p[i]!, s.p[i + 1]!)); return { ...s, c: s.c === 0 || r.chance(0.45) ? s.c : col, p: p.map(Math.round) }; }), e: d.e.map(([x, y, q]) => { const [a, b] = f(x, y); return [Math.round(a), Math.round(b), q] as [number, number, number]; }) };
 }
 
 export interface Fake { (p: Player, i: Input): void }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Lines } from '../../content/lines';
-import { dressed } from '../../shared/body';
-import { inkBox, type Doodle } from '../../shared/doodle';
+import { crownAt, dressed } from '../../shared/body';
+import { inkBox, summit, type Doodle } from '../../shared/doodle';
 import { inkOn, type Pad } from '../../shared/proto';
 import { NEAR } from '../../shared/near';
 import { clamp, lerp, smooth } from '../../shared/rng';
@@ -196,7 +196,7 @@ export async function ceremony(g: Game, all: Player[] = [...g.all], wreck: Playe
     // everybody else feels it too
     for (const [p, s] of up) if (p !== win) quiet(leap(U(p), { x: s.x, y: s.y, z: 0 }, 0.6, 1.5)); for (const u of [reginald, dot, ...hall.band]) quiet(leap(u, { x: u.x, y: u.y, z: u.z }, 0.5, 0.9, { rest: 'cheer', quiet: true, face: u === reginald || u === dot ? 1 : -1 })); cheerAll(5);
     g.later(0.5, () => { for (const o of [hall.goldRosette]) { o.visible = true; o.position.set(0, 15, -0.95); quiet(drop(o, HIGH[0] + 2.35)); } g.play('whoosh'); });
-    const ib = win.d ? inkBox(win.d) : null; let topX = 0; if (win.d && ib) { let best = 1e9; for (const s of win.d.s) if (s.c !== 11) for (let i = 0; i < s.p.length; i += 2) if (s.p[i + 1]! < best) { best = s.p[i + 1]!; topX = (s.p[i]! - ib.x) / ib.w - 0.5; } }
+    const ib = win.d ? inkBox(win.d) : null; let topX = 0; if (win.d && ib) topX = ((win.d.n ? crownAt(win.d) : summit(win.d)!).x - ib.x) / ib.w - 0.5;
     g.later(1.25, () => { const c = hall.crown; wu.mood = 'idle'; c.visible = true; c.position.set(wu.x + topX * wu.w * wu.scale * 0.85, 13, 0.1); wu.face = 1; quiet(g.loop((_, t) => { c.position.y = 13 - 16 * t * t; c.rotation.y = t * 9; if (c.position.y > wu.y + wu.tall - 0.1) return false; c.visible = false; if (win.d) wu.redraw(makeCutout(dressed(win.d, { plasters: win.wear.plasters, crown: true }))); wu.punch(-0.6); wu.mood = 'cheer'; g.play('ding'); w.bits.burst('spark', c.position.x, c.position.y, 0.5, 22, { colours: [GOLD, '#ffffff'], speed: 6 }); return true; })); });
     { const t1 = g.now; await g.wait(0.35); await g.say('end.win', { p: win, now: true }); await g.wait(Math.max(0.5, 2.9 - (g.now - t1))); }
 

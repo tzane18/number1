@@ -108,6 +108,8 @@ export type ToPhone =
   /** the games menu, sent when the host opens it and whenever something in it changes. `now` when a game can start at once, otherwise it is the next one */
   | { t: 'games'; all: GameCard[]; now: boolean; /** already chosen to come next */ next?: string }
   | { t: 'rules'; rules: Rules; /** everybody here, and who gets a helping hand */ who: [slot: number, name: string, colour: string, helped: boolean][]; /** a game is on, so changes count from the next one */ busy: boolean }
+  /** who has picked which of the ready made characters. `late`: the one you wanted has just gone to this person */
+  | { t: 'taken'; by: [star: string, name: string, slot: number][]; late?: string }
   | { t: 'clk'; a: number; b: number }
   /** the host paused the show at TV time b, or it carries on from b */
   | { t: 'hold'; on: boolean; b: number; /** if nobody has pressed pause */ why?: string }

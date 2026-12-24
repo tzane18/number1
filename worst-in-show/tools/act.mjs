@@ -1,5 +1,5 @@
 // Plays one part of the evening that is not an event, with robots, and takes pictures of it.
-//   node tools/act.mjs --run=choice|trial|duel|opening|previously|record|traps|makeover|ceremony|encore|vote|standings|verdict|team|plain|house|again [--bots=10] [--for=20] [--every=0.8] [--out=DIR] [--yes] [--seed=1] [--draft] [--speed=0.4 to catch more pictures on a busy computer]
+//   node tools/act.mjs --run=choice|trial|duel|opening|previously|record|traps|makeover|ceremony|encore|vote|standings|verdict|team|plain|house|again [--bots=10] [--for=20] [--every=0.8] [--out=DIR] [--yes] [--seed=1] [--stars=0 (ready made characters, beginning with this one)] [--draft] [--speed=0.4 to catch more pictures on a busy computer]
 // It honours WIS_OUT like the other tools, and waits in the same queue for a browser.
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
@@ -17,7 +17,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 try {
   const page = await browser.newPage({ viewport: { width: +(a.w || 960), height: +(a.h || 540) }, deviceScaleFactor: +(a.dpr || 1) });
   page.on('console', m => { const t = m.text(); if (/GPU stall|GL Driver|swiftshader/i.test(t) || /\/audio\//.test(m.location().url)) return; if (m.type() === 'error') { bad++; console.log('[error]', t.slice(0, 600)); } }); page.on('pageerror', e => { bad++; console.log('[crash]', String(e.stack || e).slice(0, 900)); });
-  await page.goto(`http://localhost:${port}/tv?bots=${a.bots ?? 10}&seed=${a.seed ?? 1}&speed=${a.speed ?? 1}${a.draft ? '&draft=1' : ''}`); await page.waitForSelector('.gate .go'); await page.waitForTimeout(300); await page.click('.gate .go'); await page.waitForTimeout(1600);
+  await page.goto(`http://localhost:${port}/tv?bots=${a.bots ?? 10}&seed=${a.seed ?? 1}&speed=${a.speed ?? 1}${a.draft ? '&draft=1' : ''}${a.stars === undefined ? '' : '&stars=' + +a.stars}`); await page.waitForSelector('.gate .go'); await page.waitForTimeout(300); await page.click('.gate .go'); await page.waitForTimeout(1600);
   await page.evaluate(({ run, yes }) => {
     const { show, clock, hud, acts, ROUNDS } = window.wis, g = show.game, P = show.players; g.players = P; window.actDone = false;
     P.forEach((p, i) => { p.score = 900 * ((i * 7) % P.length) + 300; p.gain = 100 * ((i * 5) % 9); if (i % 3 === 0) p.prizes.push({ title: 'Best in Show', why: 'Flew eleven metres. Backwards' }); if (i % 4 === 1) { p.prizes.push({ title: 'Worst in Show', why: 'Arrived first, at the wrong place' }); p.wear.plasters = 1 + i % 3; } });

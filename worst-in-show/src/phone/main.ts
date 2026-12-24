@@ -12,6 +12,8 @@ import { CUSTOM, PADS } from './pads';
 import type { PadCtx, Widget } from './pads/types';
 import { toggle } from '../shared/panel';
 import { gamesSheet, ownToggles, rulesSheet } from './menu';
+import { STARS, starOf, type Star } from '../content/stars';
+import { choice, gallery, type Gallery } from './stars';
 import { buzz, play, rewakeSound, unlockSound } from './sound';
 
 const app = document.getElementById('app')!;
@@ -30,7 +32,7 @@ const tail = keeps ? '' : '#s=' + pid;
 let code = NEAR ? NEAR.code ?? 'SOLO' : cleanCode(/^\/([a-zA-Z]{4})\/?$/.exec(location.pathname)?.[1] || new URLSearchParams(location.search).get('c') || '');
 let name = cleanName(store.get('name'));
 let doodle: Doodle | null = null;
-try { const d = cleanDoodle(JSON.parse(store.get('doodle') || 'null')); if (inkBox(d)) doodle = d; } catch { /* first visit */ }
+try { const d = cleanDoodle(JSON.parse(store.get('doodle') || 'null')); if (inkBox(d)) doodle = starOf(d.n ?? '') ?? d; } catch { /* first visit */ }
 /** the person has just drawn or confirmed `doodle`. Otherwise the TV knows better: it has seen the makeover */
 let fresh = true;
 
@@ -92,7 +94,7 @@ const topBar = h('div.top'), body = h('div', { style: 'flex:1;min-height:0;displ
 const snug = typeof ResizeObserver === 'function' ? new ResizeObserver(all => { for (const { target } of all) { const e = target as HTMLElement; e.style.fontSize = ''; for (let s = 20; e.scrollWidth > e.clientWidth && s > 12; s--) e.style.fontSize = s + 'px'; } }) : null;
 function chrome() {
   if (!me) return;
-  app.style.setProperty('--me', me.c); app.style.setProperty('--on', inkOn(me.c));
+  app.style.setProperty('--me', me.c); app.style.setProperty('--on', inkOn(me.c)); app.dataset.free = free ? '1' : ''; app.dataset.cn = me.cn;
   topBar.replaceChildren(press(h('button.face' + (free ? '.free' : ''), { 'aria-label': 'my contestant' }, still(me.d, 88)), openMe), h('div.id', null, h('div.who', null, me.name), me.score ? h('div.pts', null, me.score.toLocaleString('en') + (NEAR ? `, ${ordinal(me.rank)} of ${me.of}` : '')) : null), h('i.dot'), ...(FOLLOW ? [speaker()] : []), ...(!me.host ? [] : NEAR && !free ? [press(h('button.menu.halt', { 'aria-label': 'pause' }, h('i'), h('i')), () => tell({ t: 'host', do: 'pause' }))] : [press(h('button.menu', { 'aria-label': NEAR ? 'more' : 'host controls' }, '⚙'), openHost)]));
   snug?.disconnect(); snug?.observe(topBar.children[1]!.firstElementChild!);
 }
@@ -121,6 +123,7 @@ const ctx: PadCtx = {
     const m: FromPhone = { t: 'in', id: padId, i }; if (!tell(m)) queue.push(m);
   },
   boop() { const n = performance.now(); hops = Math.min(4, hops + (n - hopped) / 900); hopped = n; if (hops < 1) return; hops--; tell({ t: 'boop' }); }, play, buzz,
+  swap() { if (free && !selfie) { play('pop'); other(); } },
 };
 /** a hop and three flaps in quick succession, then about one a second: thirty bored thumbs must not flood the TV */
 let hops = 4, hopped = 0;
@@ -142,6 +145,7 @@ function mount(id: number, pad: Pad) {
   if (selfie) {
     if (idle || free) return; // nothing is happening yet, so let them finish drawing
     const s = selfie; selfie = null; s.close?.(); // the show is starting: take whatever is on the paper
+    if (!me.d) { if (!doodle) lucky(); else if (NEAR) hello(); }
   }
   widget?.close?.();
   padId = id; shown = { ...pad }; answer = null;
@@ -185,6 +189,8 @@ function openRules() { rules?.close(); rules = rulesSheet(boss); app.append(rule
 /** Somebody else is in charge now, or a show has begun. */
 function shutSheets() { games?.close(); rules?.close(); }
 
+/** "Who are you tonight?" once more */
+const other = () => { doodle = null; draft = null; askDoodle(); };
 /** Somebody else in charge */
 function openList(ask: string, list: [string, string][]) {
   const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host.scroll' + (NEAR ? '.tall' : ''), null, h('div.mid', null, ask), ...list.map(([id, n]) => press(h('button.btn.pale', null, n), () => { tell({ t: 'host', do: id }); close(); })), press(h('button.btn', null, 'Close'), close)));
@@ -193,7 +199,7 @@ function openList(ask: string, list: [string, string][]) {
 /** Between shows anybody may have a change of heart about their face. */
 function openMe() {
   if (!free || selfie) { ctx.boop(); play('squeak'); return; }
-  const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.mid', null, me?.name ?? ''), press(h('button.btn.go', null, 'Draw a new contestant'), () => { close(); doodle = null; draft = null; askDoodle(); }), press(h('button.btn.pale', null, 'Change my name'), () => { close(); askName(); }), NEAR?.many ? press(h('button.btn.pale', null, 'Invite somebody else'), () => { close(); NEAR!.invite!(); }) : null, h('div.panel', null, toggle('Make it easier for me', 'Kinder rules, and nobody is told', !!me?.help, (el, fn) => press(el, fn), on => tell({ t: 'help', on })).el, ...ownToggles()), press(h('button.btn', null, 'Close'), close)));
+  const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.mid', null, me?.name ?? ''), press(h('button.btn.go', null, 'Change my contestant'), () => { close(); other(); }), press(h('button.btn.pale', null, 'Change my name'), () => { close(); askName(); }), NEAR?.many ? press(h('button.btn.pale', null, 'Invite somebody else'), () => { close(); NEAR!.invite!(); }) : null, h('div.panel', null, toggle('Make it easier for me', 'Kinder rules, and nobody is told', !!me?.help, (el, fn) => press(el, fn), on => tell({ t: 'help', on })).el, ...ownToggles()), press(h('button.btn', null, 'Close'), close)));
   app.append(veil);
 }
 
@@ -216,7 +222,7 @@ function askCode(err = '') {
 const SILLY = ['Sir Wobbles', 'Big Mavis', 'Turbo Nan', 'Captain Gravy', 'Biscuit', 'Lord Socks', 'Pickle', 'Disco Ken', 'Aunty Chaos', 'Spud', 'Doctor Noodle', 'Princess Bus'];
 function askName() {
   const box = h<HTMLInputElement>('input.field', { type: 'text', maxLength: 14, value: name, autocomplete: 'off', autocapitalize: 'words', spellcheck: false, placeholder: 'Your name', enterKeyHint: 'go', 'aria-label': 'your name' });
-  const go = () => { const n = cleanName(box.value); if (!n) { play('no'); box.focus(); return; } name = n; store.set('name', n); box.blur(); scrollTo(0, 0); joined = true; selfie = { el: h('div') }; hello(); play('chime'); setTimeout(askDoodle, 180); };
+  const go = () => { const n = cleanName(box.value); if (!n) { play('no'); box.focus(); return; } name = n; store.set('name', n); box.blur(); scrollTo(0, 0); joined = true; const hold = selfie = { el: h('div') }; hello(); play('chime'); setTimeout(() => { if (selfie === hold) askDoodle(); /* or the TV has already said that this character is gone */ }, 180); };
   box.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   show(h('div.join', null, logo(true), h('div.mid', null, 'What should the announcer call you?'), box, press(h('button.btn.go', null, 'That is me'), go), press(h('button.btn.pale', null, 'Give me a silly one'), () => { box.value = SILLY[Math.floor(Math.random() * SILLY.length)]!; play('pop'); }), h('div.small', null, `Tip: use your real first name and the ${NEAR ? 'announcers' : 'TV'} will say it out loud.`)), 'plain');
   if (!name && !NEAR) setTimeout(() => box.focus(), 80); // on one phone the cover is still down, and a keyboard in front of it helps nobody
@@ -227,14 +233,36 @@ let subject = 0;
 /** an unfinished portrait, in case the phone throws the page away while somebody answers a message */
 let draft: Doodle | null = null;
 try { const q = JSON.parse(store.get('draft') || 'null') as { at: number; d: unknown } | null; if (q && Date.now() - q.at < 3.6e6) { const d = cleanDoodle(q.d); if (inkBox(d)) draft = d; } } catch { /* none */ }
-/** Your contestant, drawn on the phone before anything else. No timer: this one is yours to keep. */
+/** Your contestant: picked, drawn, or the one from last time. */
 function askDoodle() {
   if (!me) { me = { name, c: '#e5342b', cn: 'Red', d: doodle, score: 0, rank: 0, of: 0, host: false }; }
   chrome();
+  // whoever was the fox yesterday may find that somebody else is the fox today
+  if (doodle?.n && gone.has(doodle.n)) { const s = STARS.find(q => q.id === doodle!.n), by = gone.get(doodle.n)!; doodle = null; pickOne(s && `${by} is the ${s.name} tonight. Pick somebody else!`); return; }
   if (doodle) {
-    const keep = h('div.pad', { style: 'gap:16px' }, h('div.big', null, 'Is this still you?'), (() => { const c = still(doodle, 420); c.style.cssText = 'max-width:78vw;max-height:42vh;object-fit:contain'; return c; })(), press(h('button.btn.go', null, 'Yes, sadly'), () => { selfie = null; hello(); padId = -1; showWaiting(); }), press(h('button.btn.pale', null, 'Draw a new one'), () => { doodle = null; draft = null; askDoodle(); }));
+    const keep = h('div.pad.still.tall', null, h('div.big', null, 'Is this still you?'), still(doodle, 420), press(h('button.btn.go', null, doodle.n ? 'Yes, that is me' : 'Yes, sadly'), () => { selfie = null; hello(); padId = -1; showWaiting(); }), ...(doodle.n ? [press(h('button.btn.pale', null, 'Somebody else tonight'), other)] // whoever did not like their drawing yesterday should see at once that there is another way
+      : [h('div.two', null, press(h('button.btn.pale', null, 'Pick a character'), () => { doodle = null; pickOne(); }), press(h('button.btn.pale', null, 'Draw again'), () => { doodle = null; drawOne(); }))]));
     selfie = { el: keep }; show(keep, 'mine'); return;
   }
+  if (draft) { drawOne(); return; }
+  const el = choice({ pick: () => pickOne(), draw: drawOne, stay: stay() }); widget = null; padId = -1; selfie = { el }; show(el, 'mine');
+}
+/** Whoever already is somebody can leave it at that. */
+function stay() { return !me?.d ? undefined : () => { doodle = me!.raw ?? me!.d; fresh = false; selfie = null; padId = -1; showWaiting(); }; }
+/** who has picked which of the ready made characters */
+const gone = new Map<string, string>(); let shelf: Gallery | null = null;
+function pickOne(sorry?: string) {
+  const mine = shelf = gallery({ shoe: me!.c, gone, sorry, draw: drawOne, stay: stay(), take(s) { shelf = null; lucky(s); if (selfie !== mine) return; selfie = null; padId = -1; play('chime'); showWaiting(); } });
+  widget = null; padId = -1; selfie = mine; show(mine.el, 'mine');
+}
+/** This one, or whoever is still there when the show begins and nobody has been chosen. */
+function lucky(s?: Star | null) {
+  const left = STARS.filter(q => !gone.has(q.id)), one = s && !gone.has(s.id) ? s : left[Math.floor(Math.random() * left.length)];
+  // nobody left at all: then there are two of somebody, and the stage need not know
+  doodle = one ? starOf(one.id)! : { ...starOf(STARS[0]!.id)!, n: undefined }; fresh = true; draft = null; store.set('draft', ''); store.set('doodle', JSON.stringify(doodle)); hello();
+}
+/** Drawn on the phone with a finger, before anything else. No timer: this one is yours to keep. */
+function drawOne() {
   let leave = 0;
   const local: PadCtx = { ...ctx, me: me!, now: () => performance.now(), send(i) {
     if (i.w === 'again') { clearTimeout(leave); return; } // one more hat
@@ -246,8 +274,8 @@ function askDoodle() {
     clearTimeout(leave); leave = window.setTimeout(() => { if (padId < 0 && selfie === mine) { selfie = null; if (NEAR) hello(); showWaiting(); } }, NEAR ? 1900 : 3000);
   }, boop() {}, play, buzz };
   const w = PADS.draw({ k: 'draw', ask: SUBJECTS[subject]!, end: performance.now() + 3.6e6, done: 'Done!', look: true, start: draft ?? undefined } as never, local);
-  // another question, never another sheet of paper
-  w.el.querySelector('.ask')!.append(press(h('button', { style: 'text-decoration:underline;font-size:17px;padding:4px 10px;opacity:.9' }, 'ask me something else'), () => { subject = (subject + 1) % SUBJECTS.length; w.el.querySelector('.ask b')!.textContent = SUBJECTS[subject]!; }));
+  // another question, never another sheet of paper. And a way out for whoever does not like what they see
+  w.el.querySelector('.ask')!.append(h('div.links', null, press(h('button.link', null, 'Ask me something else'), () => { subject = (subject + 1) % SUBJECTS.length; w.el.querySelector('.ask b')!.textContent = SUBJECTS[subject]!; }), press(h('button.link', null, 'Pick a character'), () => pickOne())));
   w.el.querySelector<HTMLElement>('.bar')!.style.visibility = 'hidden';
   widget = null; padId = -1; selfie = w; show(w.el, 'mine');
 }
@@ -294,6 +322,10 @@ function connect() {
       else if (m.t === 'up') { if (m.id === padId) { Object.assign(shown, m.up); widget?.update?.(m.up); } }
       else if (m.t === 'fx') fx(m.fx);
       else if (m.t === 'host') { hostCan = m.can; hostNote = m.note ?? ''; heirs = m.heirs ?? []; next = m.go ?? []; if (!hostCan.length && !next.length) shutSheets(); if (free !== !!m.free) { free = !!m.free; chrome(); } knobs(); faceless(); }
+      else if (m.t === 'taken') {
+        gone.clear(); for (const [id, n, s] of m.by) if (s !== slot) gone.set(id, n);
+        if (m.late) { const s = STARS.find(q => q.id === doodle?.n); doodle = null; if (padId < 0 || free || idle) pickOne(`${m.late} was quicker${s ? ` and is the ${s.name} now` : ''}. Pick somebody else!`); else /* a game is on */ lucky(); } else shelf?.news();
+      }
       else if (m.t === 'games') games?.take(m);
       else if (m.t === 'rules') rules?.take(m);
       else if (m.t === 'ask') { if (!joined) { if (m.who.length) askWho(m.who); else askName(); } }

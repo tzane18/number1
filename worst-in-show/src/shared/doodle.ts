@@ -2,13 +2,16 @@
  * A doodle is a short list of finger strokes in a 1000 x 1000 square, plus where its eyes go.
  * It stays vector data all the way to the TV, so it can wobble, be cut out of paper and be measured.
  */
-export interface Stroke { /** palette index */ c: number; /** width in units */ w: number; /** x0,y0,x1,y1,... */ p: number[] }
-export interface Doodle { s: Stroke[]; /** eyes: x, y, radius */ e: [number, number, number][] }
+export interface Stroke { /** palette index */ c: number; /** width in units */ w: number; /** x0,y0,x1,y1,... */ p: number[]; /** a closed shape, coloured in with this ink. A point that is there twice makes a corner */ f?: number }
+export interface Doodle { s: Stroke[]; /** eyes: x, y, radius */ e: [number, number, number][]; /** one of the ready made characters, see content/cast */ n?: string }
 
 export const PAPER = 1000;
 
 /** Marker colours. Index 0 is the ink. Chosen to stay distinct on white paper for the common kinds of colour blindness. */
-export const INKS = ['#1d1a26', '#e8372c', '#ff8a1f', '#ffc91f', '#37a93c', '#1fa7c9', '#2f56d8', '#8a3fd1', '#f062a6', '#8b5a34', '#9aa3ad', '#ffffff', /* sticking plaster */ '#f3c79c', /* crown */ '#f5b52e'] as const;
+export const INKS = ['#1d1a26', '#e8372c', '#ff8a1f', '#ffc91f', '#37a93c', '#1fa7c9', '#2f56d8', '#8a3fd1', '#f062a6', '#8b5a34', '#9aa3ad', '#ffffff', /* sticking plaster */ '#f3c79c', /* crown */ '#f5b52e',
+  // coloured paper for the ready made characters: content/cast/paper.ts has their names
+  '#3b3448', '#625a72', '#fbf1dd', '#e8d2ab', '#cf9355', '#a8662f', '#6a3f24', '#ffb780', '#ffd3df', '#cf4a24', '#b21f2d', '#ffe58c', '#23803a', '#93d36b', '#c8efc0', '#c3e8f7', '#6fc6ea', '#233f80', '#5b2b93', '#caa6f2', '#dfe4ea', '#6c7785', '#e56a12', '#d23f86', '#f7c9a3', '#b97a4c', '#7b4b2d', '#12808a', '#7fdccb',
+  /* light and shadow */ 'rgba(255,255,255,.42)', 'rgba(38,16,48,.16)'] as const;
 
 /** somebody will draw fur, hair by hair. The points are what costs, so they are what is limited */
 const MAX_STROKES = 1200;
@@ -26,22 +29,45 @@ export function cleanDoodle(raw: unknown): Doodle {
     if (!k || !Array.isArray(k.p) || k.p.length < 2) continue;
     const p: number[] = [];
     for (let i = 0; i + 1 < k.p.length && total < MAX_POINTS; i += 2, total++) p.push(Math.round(num(k.p[i], -40, 1040, 500)), Math.round(num(k.p[i + 1], -40, 1040, 500)));
-    if (p.length >= 2) out.s.push({ c: Math.round(num(k.c, 0, INKS.length - 1, 0)), w: Math.round(num(k.w, 4, 140, 22)), p });
+    if (p.length >= 2) out.s.push({ c: Math.round(num(k.c, 0, INKS.length - 1, 0)), w: Math.round(num(k.w, 4, 140, 22)), p, ...(typeof k.f === 'number' && p.length >= 6 ? { f: Math.round(num(k.f, 0, INKS.length - 1, 0)) } : {}) });
   }
+  if (typeof r.n === 'string' && /^[a-z]{2,14}$/.test(r.n)) out.n = r.n;
   if (Array.isArray(r.e)) for (const e of r.e.slice(0, 6)) if (Array.isArray(e)) out.e.push([Math.round(num(e[0], 0, 1000, 500)), Math.round(num(e[1], 0, 1000, 400)), Math.round(num(e[2], 24, 160, 64))]);
   return out;
 }
 
 export interface Box { x: number; y: number; w: number; h: number }
 
+const loops = new WeakMap<number[], number[]>();
+/** Where a stroke really goes: for a closed shape that is a smooth line around it, back to where it began. */
+export function track(s: Stroke): number[] {
+  if (s.f === undefined) return s.p;
+  const hit = loops.get(s.p); if (hit) return hit;
+  const p = s.p, n = p.length >> 1, out: number[] = []; let x = (p[n * 2 - 2]! + p[0]!) / 2, y = (p[n * 2 - 1]! + p[1]!) / 2; out.push(x, y);
+  for (let i = 0; i < n; i++) {
+    const cx = p[i * 2]!, cy = p[i * 2 + 1]!, j = (i + 1) % n, ex = (cx + p[j * 2]!) / 2, ey = (cy + p[j * 2 + 1]!) / 2;
+    for (let q = 1; q <= 4; q++) { const t = q / 4, u = 1 - t; out.push(u * u * x + 2 * u * t * cx + t * t * ex, u * u * y + 2 * u * t * cy + t * t * ey); }
+    x = ex; y = ey;
+  }
+  loops.set(p, out); return out;
+}
+
+/** The line really goes there and can be seen. White is a rubber, except where it is the colour of a cut out shape. */
+export const inked = (s: Stroke) => s.c !== 11 || s.f !== undefined;
+/** The highest point of a drawing: where a hat belongs. */
+export function summit(d: Doodle): { x: number; y: number } | null {
+  let y = Infinity, x = 500; for (const s of d.s) if (inked(s)) for (let i = 0, p = track(s); i < p.length; i += 2) if (p[i + 1]! < y) { y = p[i + 1]!; x = p[i]!; }
+  return y < Infinity ? { x, y } : null;
+}
+
 export function inkBox(d: Doodle): Box | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const s of d.s) {
-    if (s.c === 11) continue; // white is a rubber
-    const h = s.w / 2;
-    for (let i = 0; i < s.p.length; i += 2) {
-      x0 = Math.min(x0, s.p[i]! - h); x1 = Math.max(x1, s.p[i]! + h);
-      y0 = Math.min(y0, s.p[i + 1]! - h); y1 = Math.max(y1, s.p[i + 1]! + h);
+    if (!inked(s)) continue;
+    const h = s.w / 2, p = track(s);
+    for (let i = 0; i < p.length; i += 2) {
+      x0 = Math.min(x0, p[i]! - h); x1 = Math.max(x1, p[i]! + h);
+      y0 = Math.min(y0, p[i + 1]! - h); y1 = Math.max(y1, p[i + 1]! + h);
     }
   }
   return x1 > x0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
@@ -67,13 +93,24 @@ export function strokePath(ctx: Ctx, p: number[], jit = 0, seed = 0) {
   ctx.lineTo(X(n - 1), Y(n - 1));
 }
 
+/** Trace a closed shape. Its points move together with the paper rather than each for itself: scissors do not tremble. */
+export function loopPath(ctx: Ctx, p: number[], jit = 0, seed = 0) {
+  const n = p.length >> 1, dx = jit ? wob(1, seed) * jit * 0.5 : 0, dy = jit ? wob(2, seed) * jit * 0.5 : 0, a = jit ? wob(3, seed) * jit * 0.0016 : 0;
+  const X = (i: number) => p[i * 2]! + dx - (p[i * 2 + 1]! - 500) * a, Y = (i: number) => p[i * 2 + 1]! + dy + (p[i * 2]! - 500) * a;
+  ctx.beginPath(); ctx.moveTo((X(n - 1) + X(0)) / 2, (Y(n - 1) + Y(0)) / 2);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; ctx.quadraticCurveTo(X(i), Y(i), (X(i) + X(j)) / 2, (Y(i) + Y(j)) / 2); }
+  ctx.closePath();
+}
+
 export function paintInk(ctx: Ctx, d: Doodle, jit = 0, seed = 0) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   d.s.forEach((s, k) => {
+    // everything on a ready made character moves as one, or its nose would crawl about its face
+    if (s.f !== undefined) { loopPath(ctx, s.p, jit, seed); ctx.fillStyle = INKS[s.f]!; ctx.fill(); if (s.c === s.f) return; }
+    else strokePath(ctx, s.p, d.n ? jit * 0.3 : jit, seed + k * 17);
     ctx.strokeStyle = INKS[s.c]!;
     ctx.lineWidth = s.w;
-    strokePath(ctx, s.p, jit, seed + k * 17);
     ctx.stroke();
   });
 }
@@ -86,7 +123,7 @@ export function autoEyes(d: Doodle): [number, number, number][] {
   // find the ink nearest the top quarter so the eyes sit on the body, not beside it
   const ty = b.y + b.h * 0.3;
   let sx = 0, n = 0;
-  for (const s of d.s) for (let i = 0; i < s.p.length; i += 2) if (s.c !== 11 && Math.abs(s.p[i + 1]! - ty) < b.h * 0.2) { sx += s.p[i]!; n++; }
+  for (const s of d.s) if (inked(s)) for (let i = 0, p = track(s); i < p.length; i += 2) if (Math.abs(p[i + 1]! - ty) < b.h * 0.2) { sx += p[i]!; n++; }
   const cx = n ? sx / n : b.x + b.w / 2;
   return [[cx - r * 1.05, ty, r], [cx + r * 1.05, ty, r]];
 }

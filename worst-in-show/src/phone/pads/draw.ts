@@ -62,7 +62,7 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
     paintInk(b, d);
   }
 
-  let cur: Stroke | null = null, grab: (typeof eyes)[number] | null = null, moved = 0, lx = 0, ly = 0;
+  let cur: Stroke | null = null, grab: (typeof eyes)[number] | null = null, moved = 0, lx = 500, ly = 900;
   /** the finger that travels is the pen: the thumb that holds the phone may rest on the paper */
   let pen = -1, far = 0; const downs = new Map<number, readonly [number, number]>();
   const at = (e: { clientX: number; clientY: number }) => { const r = top.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 1000, ((e.clientY - r.top) / r.height) * 1000] as const; };
@@ -119,7 +119,7 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
     sent = true; dirty = false;
     ctx.send({ d: out(), done: 1 });
     ctx.play(byHand ? 'chime' : 'thud'); ctx.buzz(30);
-    const mini = new Mini(inkBox(d) || pad.under ? { s: [...(pad.under?.s ?? []), ...d.s], e: out().e } : null, ctx.me.c, 420);
+    const mini = new Mini(inkBox(d) || pad.under ? { s: [...(pad.under?.s ?? []), ...d.s], e: [...(pad.under?.e ?? []), ...out().e], n: pad.under?.n } : null, ctx.me.c, 420);
     const again = pad.end - ctx.now() > 4000 ? press(h('button.btn.pale', null, 'Fiddle with it'), () => { sent = false; sentView?.remove(); sentView = null; for (const c of [ask, barBox, sheet, tools]) c.style.display = ''; ctx.send({ n: d.s.length, w: 'again' }); }) : null;
     sentView = h('div.sent', null, h('div.big', null, byHand ? PRAISE[Math.floor(Math.random() * PRAISE.length)]! : 'Pens down!'), h('div.hop', null, mini.el), again);
     for (const c of [ask, sheet, tools]) c.style.display = 'none';
@@ -139,6 +139,8 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
     if (loose) eyes.forEach((e, i) => { const a = aim[i]; if (!a) return; const k = Math.min(1, dt * 7), dx = (a[0] - e.x) * k, dy = (a[1] - e.y) * k; e.x += dx; e.y += dy; e.r += (a[2] - e.r) * k; e.vx -= dx * 0.3; e.vy -= dy * 0.3; });
     t.setTransform(1, 0, 0, 1, 0, 0); t.clearRect(0, 0, top.width, top.height); scale(t);
     if (cur) { t.lineCap = t.lineJoin = 'round'; t.strokeStyle = INKS[cur.c]!; t.lineWidth = cur.w; strokePath(t, cur.p); t.stroke(); }
+    // whoever is on the paper already watches the pen
+    for (const [x, y, r] of pad.under?.e ?? []) { const dx = lx - x, dy = ly - y, m = Math.max(60, Math.hypot(dx, dy)); eye(t, x, y, r, (dx / m) * 0.8, (dy / m) * 0.8); }
     for (const e of eyes) {
       e.vy += 30 * dt; e.vx *= 1 - 3 * dt; e.vy *= 1 - 3 * dt; e.px += e.vx * dt * 4; e.py += e.vy * dt * 4;
       const m = Math.hypot(e.px, e.py); if (m > 1) { e.px /= m; e.py /= m; e.vx *= -0.4; e.vy *= -0.4; }

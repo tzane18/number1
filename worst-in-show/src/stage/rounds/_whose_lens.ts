@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { autoEyes, inkBox, paintInk, type Doodle } from '../../shared/doodle';
+import { autoEyes, inkBox, inked, paintInk, track, type Doodle } from '../../shared/doodle';
 import { papercut } from '../../shared/papercut';
 import { clamp, lerp, smooth, type Rng } from '../../shared/rng';
 import { FONT } from '../world/kit';
@@ -43,14 +43,14 @@ export class Lens {
     this.cheeseAt = [[0, 0, 74], [205, -120, 60], [-230, 90, 66], [60, 215, 52], [-120, -205, 58], [330, 120, 48], [-390, -110, 54], [210, 300, 40], [-300, 300, 46], [420, -170, 44]];
   }
   private measure(d: Doodle, r: Rng): Art {
-    let still = papercut(d, 720).still; const eyes = d.e.length ? d.e : autoEyes(d);
+    let still = papercut(d, 720, 1).still; const eyes = d.e.length ? d.e : autoEyes(d);
     if (this.shadow) { const c = document.createElement('canvas'), q = c.getContext('2d')!; c.width = still.width; c.height = still.height; q.drawImage(still, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = '#241522'; q.fillRect(0, 0, c.width, c.height); still = c; }
     // the same frame the scissors use
     const ink = inkBox(d) ?? { x: 300, y: 300, w: 400, h: 400 }; let x0 = ink.x, y0 = ink.y, x1 = ink.x + ink.w, y1 = ink.y + ink.h;
     for (const [x, y, q] of eyes) { x0 = Math.min(x0, x - q); x1 = Math.max(x1, x + q); y0 = Math.min(y0, y - q); y1 = Math.max(y1, y + q); }
     const rim = Math.max(x1 - x0, y1 - y0, 120) * 0.055 + 14, bw = x1 - x0 + rim * 2, bh = y1 - y0 + rim * 2;
     // start nose first in some ink, wander, end in the middle
-    const pts: [number, number][] = []; for (const s of d.s) if (s.c !== 11) for (let i = 0; i + 1 < s.p.length; i += 2) pts.push([s.p[i]!, s.p[i + 1]!]);
+    const pts: [number, number][] = []; for (const s of d.s) if (inked(s)) for (let i = 0, p = track(s); i + 1 < p.length; i += 2) pts.push([p[i]!, p[i + 1]!]);
     const far = pts.filter(([x, y]) => eyes.every(([a, b, q]) => Math.hypot(a - x, b - y) > q * 2.4)), pool = far.length > 3 ? far : pts.length ? pts : [[500, 500] as [number, number]];
     return { d, still, eyes, x0: x0 - rim, y0: y0 - rim, bw, bh, fit: Math.min((W * 0.84) / bw, (H * 0.9) / bh), spots: [r.pick(pool), r.pick(pool), r.pick(pool)] };
   }

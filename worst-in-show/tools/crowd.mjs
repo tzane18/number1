@@ -2,6 +2,7 @@
 //   node tools/crowd.mjs --phones=30 --for=100 --speed=3 [--only=sumo] [--events=4] [--lag=80] [--url=https://...]
 //   --chaos       phones vanish and come back, one goes home for good, one never presses anything, one is new half way through
 //   --reload=40   the TV page is reloaded after so many seconds, as if the laptop had been restarted; --reload=climb waits for that event
+//   --stars       everybody comes as a ready made character
 //   --bed=5       so many people go to bed for good when the second event begins
 // Prints how the show went, every error, and how many messages the relay had to carry.
 import { createRequire } from 'node:module';
@@ -17,8 +18,8 @@ const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), dist = process.env.WIS_OUT || join(root, 'dist'), N = +(a.phones || 30), speed = +(a.speed || 1), secs = +(a.for || 100), port = await freePort();
 // the phones borrow the brain of the robots
 mkdirSync(join(dist, 'tmp'), { recursive: true }); const brainFile = join(dist, 'tmp', `brain-${process.pid}.mjs`);
-await build({ stdin: { contents: `export { botThink, newBot, botDoodle, testerName } from './src/stage/bots.ts'; export { Rng } from './src/shared/rng.ts'; export { CALM, gather } from './src/shared/proto.ts';`, resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', outfile: brainFile, logLevel: 'error' });
-const { botThink, newBot, botDoodle, testerName, Rng, CALM, gather } = await import(pathToFileURL(brainFile).href);
+await build({ stdin: { contents: `export { botThink, newBot, botDoodle, testerName } from './src/stage/bots.ts'; export { Rng } from './src/shared/rng.ts'; export { CALM, gather } from './src/shared/proto.ts'; export { STARS, starOf } from './src/content/stars';`, resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', outfile: brainFile, logLevel: 'error' });
+const { botThink, newBot, botDoodle, testerName, Rng, CALM, gather, STARS, starOf } = await import(pathToFileURL(brainFile).href);
 
 const free = await slot({ light: true }), log = [], say = s => { log.push(s); console.log(s); }; let bad = 0;
 const srv = a.url ? null : spawn(process.execPath, [join(dist, 'server.mjs'), String(port)], { stdio: 'ignore', env: { ...process.env, WIS_LAG: String(a.lag || 0) } });
@@ -26,7 +27,7 @@ const base = a.url || `http://localhost:${port}`, ws = base.replace(/^http/, 'ws
 const count = { phones: 0, bytes: 0, joins: 0, lost: 0, kinds: {} };
 
 class Phone {
-  constructor(i) { this.i = i; this.pid = 'crowd' + String(i).padStart(4, '0') + Math.random().toString(36).slice(2, 8); this.r = new Rng(i * 77 + 5); this.p = { slot: i, name: testerName(i), pad: null, padId: -1, bot: newBot(this.r, false) }; this.doodle = botDoodle(this.r); this.off = 0; this.tv = 0; this.at = 0; this.back = 250; this.fresh = 0; this.want = true; this.host = false; this.sleepy = false; this.pads = 0; this.sent = 0; }
+  constructor(i) { this.i = i; this.pid = 'crowd' + String(i).padStart(4, '0') + Math.random().toString(36).slice(2, 8); this.r = new Rng(i * 77 + 5); this.p = { slot: i, name: testerName(i), pad: null, padId: -1, bot: newBot(this.r, false) }; this.doodle = a.stars ? starOf(STARS[i % STARS.length].id) : botDoodle(this.r); this.off = 0; this.tv = 0; this.at = 0; this.back = 250; this.fresh = 0; this.want = true; this.host = false; this.sleepy = false; this.pads = 0; this.sent = 0; }
   now() { return this.tv + (performance.now() - this.at) * speed; }
   connect() {
     if (!this.want) return; count.joins++;

@@ -48,7 +48,7 @@ async function backstage(g: Game, ps: Player[], dress: (p: Player) => void, duri
   await g.wait(Math.max(0.2, 2.2 - (g.now - t0))); w.look(B.shot, 1.6); await g.hud.open(); g.hud.prompt('Add one thing!', 'A hat. Wings. A bigger bottom.');
 
   // some drawings are so rich that there would be no room for a hat
-  for (const p of ps) if (p.d) p.d = { s: p.d.s.slice(0, 120), e: p.d.e };
+  for (const p of ps) if (p.d) p.d = { ...p.d, s: p.d.s.slice(0, 120) };
   g.robotArt = p => addOne(p.d, r);
   const who = ps.filter(p => p.extra !== 'walk'), pool = who.filter(p => !isHouse(p)), from = g.now, end = from + 25;
   let count = 0, last: Player | null = null, final: Booth | null = null, roll = 0, slim = '', wrote = 0, hurry = false, bird = from + r.range(3, 4.5);
@@ -98,7 +98,7 @@ async function backstage(g: Game, ps: Player[], dress: (p: Player) => void, duri
 
   const out = !who.length ? new Map<Player, Doodle>() : await g.draw({ who, ask: 'Add one thing!', sub: 'It changes how they perform', secs: 25, under: p => p.d ?? undefined, eyes: false, keep: false, done: 'Lovely!' });
   g.hud.prompt(null); g.sound.dip(1, 0.2);
-  for (const [p, d] of out) { p.d = cleanDoodle({ s: d.s, e: p.d?.e ?? d.e }); dress(p); }
+  for (const [p, d] of out) { p.d = cleanDoodle({ s: d.s, e: p.d?.e ?? d.e, n: p.d?.n }); dress(p); }
   for (const b of B.booths) if (!b.done && b.p.extra !== 'walk') ready(b);
   g.rest('Straighten your hat!', ps, 'The runway is waiting'); g.play('whistle', { vol: 0.5 }); await g.wait(0.45);
   return last;

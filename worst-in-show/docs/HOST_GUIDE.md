@@ -4,11 +4,12 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 
 1. Connect a laptop to the TV with a cable. In Chrome or Edge open **worstinshow.pages.dev/tv**, press **Open the doors** and turn the sound up.
 2. Everybody points a phone camera at the code on the TV. Nothing to install, and Wi-Fi or mobile data are both fine.
-3. Everybody draws themselves, badly. The first person in is the host: their phone has the **Start** button.
+3. Everybody picks one of fifty characters, or draws their own, badly. The first person in is the host: their phone has the **Start** button.
 
 ## Good to know
 
 * **Explain nothing.** The TV does it, in one sentence, before every event.
+* **Pick or draw.** The phone asks "Who are you tonight?". A picked character belongs to one person at a time, so nobody has to share the fox. They play exactly as well as a drawing does, and both can sit in the same show. Changed your mind? As long as no game is on, the phone says "Be somebody else" next to your contestant, and the little face at the top left does the same.
 * **The next show starts by itself** half a minute after the prizes, in a bigger place. Pause holds it while you fill the glasses (the wheel on the host's phone, or the space bar). If everybody has left, it waits. To stop, press "Back to the start". Without a TV nothing starts by itself: the host presses the button.
 * **"Pick a game" on the host's phone** plays any of the sixteen games on its own, whenever you like. The list says which ones you have not had yet and who won the others, every game but the final comes in four versions, and "Surprise us!" chooses for you. Everybody else can point at the one they want. A show always starts with the games you have not seen.
 * **The little wheel on the host's phone** opens a menu: pause, skip an event, never play it again, choose what comes next, let somebody else be the host, and the settings. Without a TV it is a pause sign while a game is on, and the wheel is there between the games.
@@ -20,7 +21,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 * **No phone?** Share one. A child and a grandparent on one phone are the team to beat.
 * **Late arrivals** point at the small code in the corner between two events, and join at the next one. Whoever goes to bed leaves a sleepwalker behind.
 * **Somebody far away, and you have a TV?** Share the laptop's screen in a video call. They join with their own phone and the same code, wherever they are. They see everything a moment late, so the events about timing are harder for them. When everybody plays on phones, as described above, distance hardly matters.
-* **Drawings, plasters and records** are still there tomorrow if you use the same laptop and browser. After two weeks they are gone.
+* **Contestants, plasters and records** are still there tomorrow if you use the same laptop and browser. After two weeks they are gone.
 * **Flashing lights:** there are camera flashes, and now and then a thunderstorm. We kept them to three a second at most, but if somebody in the room is sensitive to flashes, sit further from the screen and skip what bothers them: the wheel can also make sure an event never comes back. "Calm picture" in the settings switches the flashes and the shaking off.
 
 ## If something is wrong

@@ -1,5 +1,5 @@
 // Watch the show without a TV: runs the built game in a headless browser, takes pictures, reports errors.
-//   node tools/see.mjs --only=sumo --bots=10 --for=60 --every=2 --draft --out=/some/dir [--edition=<id>] [--venue=0..4] [--traps=goose,jelly,piano] [--played=derby,cake] [--phones=2] [--w=960] [--h=540] [--speed=1] [--seed=1] [--q='extra=1']
+//   node tools/see.mjs --only=sumo --bots=10 --for=60 --every=2 --draft --out=/some/dir [--edition=<id>] [--venue=0..4] [--traps=goose,jelly,piano] [--played=derby,cake] [--phones=2] [--stars=0 (the robots come as ready made characters, beginning with this one)] [--w=960] [--h=540] [--speed=1] [--seed=1] [--q='extra=1']
 // --draft leaves out shadows and smoothing and is almost three times as fast. Use it for everything except judging the beauty.
 // Writes 001.png..., sheet-N.png (contact sheets), log.txt and prints a summary: errors, results, how long each part took.
 import { createRequire } from 'node:module';
@@ -27,7 +27,7 @@ const watch = (page, who) => {
 };
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: +(a.dpr || 1) }); watch(page, 'tv');
-  const q = new URLSearchParams({ bots: String(a.bots ?? 6), speed: String(speed), ...(a.lobby ? {} : { auto: '1' }), ...(a.nopics ? { blind: '1' } : {}), ...(a.draft ? { draft: '1' } : {}), ...(a.only ? { only: String(a.only) } : {}), ...(a.seed ? { seed: String(a.seed) } : {}), ...Object.fromEntries(['edition', 'venue', 'traps', 'played', 'level', 'length', 'help'].filter(k => a[k] !== undefined).map(k => [k, String(a[k])])), ...(a.events ? { events: String(a.events) } : {}) });
+  const q = new URLSearchParams({ bots: String(a.bots ?? 6), speed: String(speed), ...(a.lobby ? {} : { auto: '1' }), ...(a.nopics ? { blind: '1' } : {}), ...(a.draft ? { draft: '1' } : {}), ...(a.only ? { only: String(a.only) } : {}), ...(a.seed ? { seed: String(a.seed) } : {}), ...(a.stars === undefined ? {} : { stars: String(+a.stars) }), ...Object.fromEntries(['edition', 'venue', 'traps', 'played', 'level', 'length', 'help'].filter(k => a[k] !== undefined).map(k => [k, String(a[k])])), ...(a.events ? { events: String(a.events) } : {}) });
   await page.goto(`http://localhost:${port}/tv?${q}${a.q ? '&' + a.q : ''}`);
   if (a.lobby) { await page.waitForSelector('.gate .go'); await page.waitForTimeout(400); await page.screenshot({ path: join(out, 'gate.png') }); await page.click('.gate .go'); }
   await page.waitForFunction(() => window.wis?.show?.joinInfo?.code, null, { timeout: 45000 });

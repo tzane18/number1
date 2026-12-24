@@ -1,5 +1,5 @@
 // Everything on one phone: opens /solo the way a person would, types a name, draws, presses the big button and plays with one thumb.
-//   node tools/solo.mjs --phone="iPhone 13" [--side] [--only=sumo] [--edition=…] [--speed=1.5] [--for=60] [--every=3] [--out=DIR] [--url=https://…] [--engine=webkit|firefox]
+//   node tools/solo.mjs --phone="iPhone 13" [--side] [--only=sumo] [--edition=…] [--speed=1.5] [--for=60] [--every=3] [--out=DIR] [--url=https://…] [--engine=webkit|firefox] [--star=Lion]
 // Writes sheet-*.png (six pictures on each, in order), diary.txt (everything the stage said and showed, and when there was nothing to press) and log.txt.
 // Without --for the run ends with the show. --reload throws the page away in the middle, like a phone that needs its memory for a call.
 import { createRequire } from 'node:module';
@@ -58,8 +58,9 @@ try {
   const t9 = Date.now(), keys = ['only', 'edition', 'seed', 'speed', 'events', 'venue', 'traps', 'played', 'level', 'length', 'help', 'draft', 'blind'].filter(k => a[k] !== undefined);
   await page.goto(`${base}/solo${keys.length ? '?' + new URLSearchParams(Object.fromEntries(keys.map(k => [k, a[k] === true ? '1' : String(a[k])]))) : ''}`); await wait(350); await snap('cover');
   await page.locator('#go:not([disabled])').waitFor({ timeout: 40000 }); say(`ready after ${((Date.now() - t9) / 1000).toFixed(1)} s, ${(bytes / 1e6).toFixed(1)} MB`); await page.locator('#go').click();
-  await pad().waitForSelector('input', { timeout: 8000 }); await wait(700); await snap('name'); await pad().fill('input', a.name || 'Theo'); await pad().press('input', 'Enter');
-  await pad().waitForSelector('.sheet canvas', { timeout: 8000 }); await wait(600); await snap('paper'); await draw(); await snap('drawn'); await pad().locator('.acts .btn.go').click(); await wait(1000); await snap('done');
+  await pad().waitForSelector('input', { timeout: 8000 }); await wait(700); await snap('name'); await pad().fill('input', a.name || 'Theo'); await pad().press('input', 'Enter'); await pad().locator('.duo').waitFor(); await wait(500); await snap('choice');
+  if (a.star) { await pad().locator('.pickme').click(); await pad().locator('.star').first().waitFor(); await wait(900); await snap('gallery'); await pad().locator('.star', { hasText: a.star === true ? 'Lion' : a.star }).first().click(); await wait(400); await snap('marked'); await pad().locator('.stars .btn.go').click(); }
+  else { await pad().locator('.drawme').click(); await pad().waitForSelector('.sheet canvas', { timeout: 8000 }); await wait(600); await snap('paper'); await draw(); await snap('drawn'); await pad().locator('.acts .btn.go').click(); await wait(1000); await snap('done'); }
   await pad().waitForSelector('.doors .btn.go', { timeout: 9000 }); await wait(2600); await snap('green'); await listen(); await wait(1500); await pad().locator('.hop').click({ timeout: 900 }).catch(() => {}); await wait(300); await snap('green2');
   if (a.lobby) { await pad().locator('.top .menu').click(); await wait(400); await snap('more'); await pad().locator('.host .btn', { hasText: 'Close' }).click(); await pad().locator('.doors .btn.pale').click(); await wait(400); await snap('list'); await pad().locator('.host .btn', { hasText: 'Close' }).click(); await pad().locator('.top .face').click(); await wait(400); await snap('face'); await pad().locator('.host .btn', { hasText: 'Close' }).click(); await wait(300); }
   await pad().locator('.doors .btn.go').click();

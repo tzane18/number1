@@ -1,4 +1,4 @@
-import { autoEyes, inkBox, paintInk, strokePath, type Doodle } from './doodle';
+import { autoEyes, inkBox, loopPath, paintInk, strokePath, track, type Doodle } from './doodle';
 import { STEADY } from './steady';
 
 /**
@@ -33,7 +33,8 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
 
 const FALLBACK: Doodle = { s: [{ c: 0, w: 30, p: [300, 300, 700, 300, 720, 700, 280, 700, 300, 300] }], e: [] };
 
-export function papercut(src: Doodle, res = 256): Papercut {
+/** `frames`: 1 is enough for a picture that never moves */
+export function papercut(src: Doodle, res = 256, frames = FRAMES): Papercut {
   const d = inkBox(src) ? src : FALLBACK;
   const eyes = d.e.length ? d.e : autoEyes(d);
   const ink = inkBox(d)!;
@@ -53,7 +54,7 @@ export function papercut(src: Doodle, res = 256): Papercut {
   const [card, cc] = canvas(w, h);
   setup(cc);
   cc.strokeStyle = cc.fillStyle = '#fffdf6';
-  for (const s of d.s) { if (s.c === 11) continue; cc.lineWidth = s.w + rim * 2; strokePath(cc, s.p); cc.stroke(); }
+  for (const s of d.s) { if (s.c === 11 && s.f === undefined) continue; cc.lineWidth = s.w + rim * 2; if (s.f !== undefined) { loopPath(cc, s.p); cc.fill(); } else strokePath(cc, s.p); cc.stroke(); }
   for (const [x, y, r] of eyes) { cc.beginPath(); cc.arc(x, y, r + rim * 0.55, 0, 7); cc.fill(); }
 
   // 2. fill anything the outside cannot reach, so an outline drawing becomes a solid shape
@@ -78,9 +79,9 @@ export function papercut(src: Doodle, res = 256): Papercut {
   // 3. three tracings side by side
   const pad = 2;
   const fw = w + pad * 2;
-  const [sheet, sc] = canvas(fw * FRAMES, h + pad * 2);
+  const [sheet, sc] = canvas(fw * frames, h + pad * 2);
   const [layer, lc] = canvas(w, h);
-  for (let f = 0; f < FRAMES; f++) {
+  for (let f = 0; f < frames; f++) {
     sc.setTransform(1, 0, 0, 1, 0, 0);
     // a thin darker rim so white card still reads on a pale floor
     sc.filter = 'none';
@@ -159,7 +160,8 @@ function trace(d: Doodle, eyes: [number, number, number][], rim: number, x0: num
     }
   };
   for (const s of d.s) {
-    if (s.c === 11 || s.p.length < 2) continue; const p = s.p, n = p.length >> 1, r = s.w / 2 + rim; let x = p[0]!, y = p[1]!; if (n === 1) { dab(x, y, x, y, r); continue; }
+    if ((s.c === 11 && s.f === undefined) || s.p.length < 2) continue; const p = s.p, n = p.length >> 1, r = s.w / 2 + rim; let x = p[0]!, y = p[1]!; if (n === 1) { dab(x, y, x, y, r); continue; }
+    if (s.f !== undefined) { const q = track(s); for (let i = 0; i + 3 < q.length; i += 2) dab(q[i]!, q[i + 1]!, q[i + 2]!, q[i + 3]!, r); continue; } // what is inside gets filled afterwards, together with every other hole
     // the same curve as strokePath draws, in four short pieces for every bend
     for (let i = 1; i < n - 1; i++) {
       const cx = p[i * 2]!, cy = p[i * 2 + 1]!, ex = (cx + p[i * 2 + 2]!) / 2, ey = (cy + p[i * 2 + 3]!) / 2, ax = x, ay = y;

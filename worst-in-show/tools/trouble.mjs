@@ -26,7 +26,7 @@ try {
   const ph = {}, cx = {}, KIND = ['iPhone 13', 'Pixel 7', 'iPhone SE', 'Galaxy S9+', 'iPad Mini', 'Pixel 5', 'iPhone 12'];
   const phone = async (n, i) => { cx[n] = await browser.newContext({ ...devices[KIND[i]], deviceScaleFactor: 1 }); ph[n] = await cx[n].newPage(); watch(ph[n], n); await ph[n].goto(`${base}/${code}`); return ph[n]; };
   const line = async (p, y = .4) => { const b = await p.locator('.sheet').boundingBox(); await p.mouse.move(b.x + b.width * .3, b.y + b.height * y); await p.mouse.down(); for (let k = 0; k <= 10; k++) await p.mouse.move(b.x + b.width * (.3 + k * .04), b.y + b.height * (y + Math.sin(k) * .05)); await p.mouse.up(); };
-  const name = async n => { await ph[n].waitForSelector('input'); await ph[n].fill('input', n); await ph[n].keyboard.press('Enter'); await ph[n].waitForSelector('.sheet canvas'); await sleep(300); };
+  const name = async n => { await ph[n].waitForSelector('input'); await ph[n].fill('input', n); await ph[n].keyboard.press('Enter'); await ph[n].locator('.drawme').click(); await ph[n].waitForSelector('.sheet canvas'); await sleep(300); };
   const has = (n, t) => ph[n].evaluate(x => document.body.innerText.includes(x), t);
 
   // ---- drawing yourself
@@ -61,7 +61,7 @@ try {
   await tv.goto('about:blank'); await phone('Eve', 4); await sleep(1200); ok('a cousin waits politely', await has('Eve', 'Finding the room'));
   await openTv(); ok('and is let in when the TV returns', await until(() => ph.Eve.locator('input').isVisible())); await tv.click('.gate .go');
   await tv.goto('about:blank'); await ph.Eve.fill('input', 'Eve'); await ph.Eve.keyboard.press('Enter'); await sleep(900); await openTv(); ok('a name typed while the TV was away arrives', await until(async () => !!(await one('Eve')))); await tv.click('.gate .go');
-  await ph.Eve.waitForSelector('.sheet canvas'); await sleep(400); await line(ph.Eve); await ph.Eve.locator('.btn.go').click(); await until(async () => (await one('Eve'))?.strokes === 1); await sleep(3300);
+  await ph.Eve.locator('.drawme').click(); await ph.Eve.waitForSelector('.sheet canvas'); await sleep(400); await line(ph.Eve); await ph.Eve.locator('.btn.go').click(); await until(async () => (await one('Eve'))?.strokes === 1); await sleep(3300);
 
   // ---- a locked button that opens while the phone is away
   await tv.evaluate(() => { const g = window.wis.show.game; g.pads({ k: 'btn', mode: 'tap', label: 'RUN!', lock: true }, window.wis.show.players); }); await sleep(500);

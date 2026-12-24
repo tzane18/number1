@@ -1,4 +1,5 @@
-import { inkBox, wob, type Doodle, type Stroke } from './doodle';
+import { STARS } from '../content/stars';
+import { inkBox, inked, track, wob, type Doodle, type Stroke } from './doodle';
 
 /**
  * What a drawing is like to compete as. The shape somebody drew nudges how their contestant behaves in
@@ -21,9 +22,9 @@ export function silhouette(d: Doodle): { g: Uint8Array; n: number; w: number; h:
   const g = new Uint8Array(N * N), b = inkBox(d); if (!b) return { g, n: N, w: 1, h: 1 };
   const k = (N - 4) / Math.max(b.w, b.h);
   const mark = (x: number, y: number, r: number) => { const cx = (x - b.x) * k + 2, cy = (y - b.y) * k + 2, q = Math.max(0.6, r * k); for (let j = Math.max(0, Math.floor(cy - q)); j <= Math.min(N - 1, Math.ceil(cy + q)); j++) for (let i = Math.max(0, Math.floor(cx - q)); i <= Math.min(N - 1, Math.ceil(cx + q)); i++) if ((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2 <= (q + 0.4) ** 2) g[j * N + i] = 1; };
-  for (const s of d.s) if (s.c !== 11) for (let i = 0; i < s.p.length; i += 2) {
-    const x = s.p[i]!, y = s.p[i + 1]!; mark(x, y, s.w / 2);
-    if (i + 3 < s.p.length) { const dx = s.p[i + 2]! - x, dy = s.p[i + 3]! - y, m = Math.ceil(Math.hypot(dx, dy) * k * 1.5); for (let q = 1; q < m; q++) mark(x + (dx * q) / m, y + (dy * q) / m, s.w / 2); }
+  for (const s of d.s) if (inked(s)) for (let i = 0, p = track(s); i < p.length; i += 2) {
+    const x = p[i]!, y = p[i + 1]!; mark(x, y, s.w / 2);
+    if (i + 3 < p.length) { const dx = p[i + 2]! - x, dy = p[i + 3]! - y, m = Math.ceil(Math.hypot(dx, dy) * k * 1.5); for (let q = 1; q < m; q++) mark(x + (dx * q) / m, y + (dy * q) / m, s.w / 2); }
   }
   // flood from the outside: whatever the flood cannot reach is inside the outline
   const out = new Uint8Array(N * N), st = [0]; out[0] = 1;
@@ -54,12 +55,18 @@ export function bodyOf(d: Doodle | null | undefined): Body {
   ];
   const i = Math.abs(Math.round(wob(area, strokes) * 97)), fit = T.filter(t => t[0]).map(t => t[1]);
   const pool = fit.length ? fit[i % Math.min(2, fit.length)]! : ['Suspiciously normal', 'Has its mother\'s knees', 'Promising', 'Smells faintly of soup', 'Never been outdoors', 'Told to come', 'In it for the biscuits', 'Undefeated, untested'];
-  const b: Body = { heft: near(fill, 0.62, 0.32), stride: near(-Math.log(a), 0, 0.9), grip: near(base, 0.72, 0.42), drag: near(top, 0.78, 0.42), round, title: pool[i % pool.length]! };
+  const b: Body = { heft: near(fill, 0.62, 0.32), stride: near(-Math.log(a), 0, 0.9), grip: near(base, 0.72, 0.42), drag: near(top, 0.78, 0.42), round, title: STARS.find(q => q.id === d.n)?.says ?? pool[i % pool.length]! };
   memo.set(d, b); return b;
 }
 
 // ------------------------------------------------------------ what the evening does to them
 const PLASTER = 12, GOLD = 13;
+/** Where a crown sits on a ready made character: on top of the head above the nose, between the ears, whatever stands up beside it. */
+export function crownAt(d: Doodle): { x: number; y: number } {
+  const b = inkBox(d) ?? { x: 0, y: 0, w: 1000, h: 1000 }, { g, w, h } = silhouette(d), k = Math.max(b.w, b.h) / Math.max(w, h), x = d.e.length ? d.e.reduce((a, e) => a + e[0], 0) / d.e.length : b.x + b.w / 2;
+  const i = Math.max(0, Math.min(N - 1, Math.round((x - b.x) / k + 1.5))); let j = 0; while (j < N - 1 && !g[j * N + i]) j++;
+  return { x, y: b.y + (j - 2) * k };
+}
 /** A sticking plaster for every disaster and a crown for whoever is in front. */
 export function dressed(d: Doodle, wear: { plasters: number; crown: boolean }): Doodle {
   if (!wear.plasters && !wear.crown) return d;
@@ -68,7 +75,7 @@ export function dressed(d: Doodle, wear: { plasters: number; crown: boolean }): 
   for (let i = 0; i < Math.min(7, wear.plasters); i++) {
     // somewhere on the body, but never over the eyes
     let x = b.x + b.w / 2, y = b.y + b.h * 0.7;
-    for (let t = 0; t < 40; t++) { const cx = Math.floor((wob(i * 41 + t, 5.1) * 0.5 + 0.5) * N), cy = Math.floor((wob(i * 41 + t, 8.7) * 0.5 + 0.5) * N); if (!g[cy * N + cx]) continue; const X = b.x + (cx - 2) * k, Y = b.y + (cy - 2) * k; if (d.e.some(e => Math.hypot(e[0] - X, e[1] - Y) < e[2] + size * 0.09)) continue; x = X; y = Y; break; }
+    for (let t = 0; t < 40; t++) { const cx = Math.floor((wob(i * 41 + t, 5.1) * 0.5 + 0.5) * N), cy = Math.floor((wob(i * 41 + t, 8.7) * 0.5 + 0.5) * N); if (!g[cy * N + cx]) continue; const X = b.x + (cx - 2) * k, Y = b.y + (cy - 2) * k; if (d.n && t < 36 && Y < b.y + b.h * 0.62) continue; /* the face stays as it is */ if (d.e.some(e => Math.hypot(e[0] - X, e[1] - Y) < e[2] + size * 0.09)) continue; x = X; y = Y; break; }
     const an = wob(i, 3.7) * 1.2 + 0.5, L = size * 0.1, W = size * 0.075;
     for (const q of [0, Math.PI / 2]) { const cx = Math.cos(an + q) * L, cy = Math.sin(an + q) * L; s.push({ c: 0, w: Math.min(140, W + 12), p: [x - cx, y - cy, x + cx, y + cy].map(Math.round) }, { c: PLASTER, w: Math.min(140, W), p: [x - cx, y - cy, x + cx, y + cy].map(Math.round) }); }
     s.push({ c: 0, w: 7, p: [x - 6, y - 5, x - 5, y - 4].map(Math.round) }, { c: 0, w: 7, p: [x + 7, y + 6, x + 8, y + 7].map(Math.round) });
@@ -77,10 +84,10 @@ export function dressed(d: Doodle, wear: { plasters: number; crown: boolean }): 
     // find the highest ink and sit the crown on it
     let ty = 0; while (ty < N && !g.subarray(ty * N, ty * N + N).some(v => v)) ty++;
     let l = N, r = 0; for (let j = ty; j < Math.min(N, ty + 3); j++) for (let i = 0; i < N; i++) if (g[j * N + i]) { l = Math.min(l, i); r = Math.max(r, i); }
-    const cx = b.x + ((l + r) / 2 - 2) * k, cy = b.y + (ty - 2) * k + size * 0.03, q = size * 0.13;
+    const at = d.n ? crownAt(d) : null, cx = at ? at.x : b.x + ((l + r) / 2 - 2) * k, cy = (at ? at.y : b.y + (ty - 2) * k) + size * 0.03, q = size * 0.13;
     const p = [-q, 0, -q * 1.15, -q * 1.15, -q * 0.45, -q * 0.55, 0, -q * 1.4, q * 0.45, -q * 0.55, q * 1.15, -q * 1.15, q, 0, -q, 0].map((v, i) => Math.round(v + (i % 2 ? cy : cx)));
     const f = [-q * 0.8, -q * 0.18, q * 0.8, -q * 0.18, q * 0.75, -q * 0.4, -q * 0.75, -q * 0.4].map((v, i) => Math.round(v + (i % 2 ? cy : cx)));
     s.push({ c: GOLD, w: Math.round(q * 0.62), p: f }, { c: GOLD, w: Math.round(q * 0.42), p }, { c: 0, w: Math.max(9, Math.round(size * 0.014)), p });
   }
-  return { s, e: d.e };
+  return { ...d, s };
 }

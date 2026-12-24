@@ -1,3 +1,4 @@
+import { STARS } from '../../content/stars';
 import { inkBox, measure } from '../../shared/doodle';
 import { ordinal, type Rng } from '../../shared/rng';
 import type { Player } from '../players';
@@ -13,7 +14,9 @@ const times = (n: number) => (['no', 'one', 'two', 'three', 'four', 'five', 'six
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const worsts = (p: Player) => p.prizes.filter(q => q.title === 'Worst in Show').length;
 const bests = (p: Player) => p.prizes.filter(q => q.title === 'Best in Show').length;
-const seen = (p: Player) => (p.d && inkBox(p.d) ? measure(p.d) : null);
+const seen = (p: Player) => (p.d && !p.d.n && inkBox(p.d) ? measure(p.d) : null);
+/** what somebody came as, if they picked a character: "fox", but "T-Rex" */
+const came = (p: Player) => { const n = STARS.find(s => s.id === p.d?.n)?.name ?? ''; return /[^A-Za-z ]|[a-z][A-Z]/.test(n) ? n : n.toLowerCase(); };
 
 const IDEAS: Idea[] = [
   // ---- things that happened tonight
@@ -32,6 +35,8 @@ const IDEAS: Idea[] = [
   { t: 'Most Air Resistance', why: () => 'Falls more slowly than physics recommends', fit: p => (p.body.drag > 1.1 ? 3.1 : 0) }, { t: 'Lightest on Its Feet', why: () => 'One good sneeze and it was away', fit: p => (p.body.heft < 0.9 ? 3 : 0) },
   { t: 'Best Lookout', why: p => `Kept all ${times(p.d!.e.length)} eyes on everything`, fit: p => ((p.d?.e.length ?? 0) > 2 ? 3.6 : 0) }, { t: 'Most Colours at Once', why: p => `${cap(times(seen(p)!.colours))} colours and no regrets`, fit: p => ((seen(p)?.colours ?? 0) > 3 ? 3.4 : 0) },
   { t: 'Attention to Detail', why: p => `Made of ${seen(p)!.strokes} separate lines. Somebody cared`, fit: p => ((seen(p)?.strokes ?? 0) > 16 ? 3.2 : 0) }, { t: 'Elegant Economy', why: p => `Made of just ${times(seen(p)!.strokes)} lines. None were wasted`, fit: p => { const n = seen(p)?.strokes ?? 0; return n > 1 && n < 6 ? 3 : 0; } },
+  { t: 'Most Convincing Costume', why: p => `Nobody noticed that this was not a real ${came(p)}`, fit: p => (came(p) ? 3.5 : 0) }, { t: 'Professional Good Looks', why: () => 'Arrived like that. Left like that. Respect', fit: p => (came(p) ? 3.3 : 0) },
+  { t: 'Deepest Into the Role', why: p => `Will probably still be a ${came(p)} tomorrow`.replace(/ a (?=[aeio])/i, ' an '), fit: p => (came(p) ? 3.3 : 0) },
   { t: 'Exactly in the Middle', why: () => 'As many above as below. Perfect balance', fit: (_, i, n) => (n > 4 && n % 2 === 1 && i === (n - 1) / 2 ? 5 : 0) }, { t: 'Holding Everybody Else Up', why: () => 'Every great tower needs foundations', fit: (_, i, n) => (i === n - 1 ? 4.4 : 0) },
   // ---- anybody could win these, which is what makes them special
   { t: 'Smartest Shoes', why: p => `The ${p.cn.toLowerCase()} ones. Very well chosen` }, { t: 'Best Supporting Vegetable', why: 'Stood near greatness and improved it' }, { t: 'Most Convincing Nod', why: 'Looked exactly as if they knew the rules' }, { t: 'Bravest Trousers', why: 'They held. Only just, but they held' },

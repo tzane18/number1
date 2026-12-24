@@ -26,7 +26,7 @@ export function pic(d: Doodle | null | undefined, res = 200): HTMLCanvasElement 
   if (!d) { out.width = out.height = 4; return out; }
   let src = pics.get(d);
   if (!src || Math.max(src.width, src.height) < res * 0.9) {
-    const k = papercut(d, res); src = k.still; const g = src.getContext('2d')!;
+    const k = papercut(d, res, 1); src = k.still; const g = src.getContext('2d')!;
     for (const e of k.eyes) { const x = e.x * src.width, y = (1 - e.y) * src.height, r = e.r * src.height; if (r < 2) continue; g.fillStyle = '#fff'; g.strokeStyle = '#1d1a26'; g.lineWidth = Math.max(1.5, r * 0.13); g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#0d0b12'; g.beginPath(); g.arc(x + r * 0.08, y + r * 0.2, r * 0.5, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x - r * 0.08, y + r * 0.02, r * 0.13, 0, 7); g.fill(); }
     pics.set(d, src);
   }

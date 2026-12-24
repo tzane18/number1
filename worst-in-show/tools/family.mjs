@@ -29,6 +29,7 @@ try {
   const shots = async name => { for (let i = 0; i < N; i++) await ph[i].screenshot({ path: join(out, `${name}-p${i}.png`) }); };
   await ph[0].waitForSelector('input', { timeout: 8000 }); await shots('1-name');
   for (let i = 0; i < N; i++) { await ph[i].fill('input', NAMES[i]); await ph[i].keyboard.press('Enter'); }
+  await ph[0].locator('.duo').waitFor(); await ph[0].waitForTimeout(500); await shots('1-choice'); for (const p of ph) await p.locator('.drawme').click();
   await ph[0].waitForSelector('.sheet canvas', { timeout: 8000 }); await ph[0].waitForTimeout(700); await shots('2-draw-empty');
   for (let i = 0; i < N; i++) { const b = await ph[i].locator('.sheet').boundingBox(), m = ph[i].mouse, X = x => b.x + b.width * x, Y = y => b.y + b.height * y; await m.move(X(.3), Y(.3)); await m.down(); for (let k = 0; k <= 24; k++) { const t = k / 24 * 6.4 - 2.4; await m.move(X(.5 + Math.cos(t) * (.22 + .04 * i)), Y(.52 + Math.sin(t) * .27)); } await m.up(); await ph[i].locator('.ink').nth(1 + i).click(); await m.move(X(.42), Y(.62)); await m.down(); for (let k = 0; k <= 8; k++) await m.move(X(.42 + k * .02), Y(.62 + Math.sin(k / 8 * 3.1) * .06)); await m.up(); }
   await shots('3-drawn'); for (const p of ph) await p.locator('.btn.go').click(); await ph[0].waitForTimeout(1200); await shots('4-ready'); await tv.screenshot({ path: join(out, 'tv-lobby.png') });
