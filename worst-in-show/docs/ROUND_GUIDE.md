@@ -100,3 +100,25 @@ Checklist before you report:
 * `g.sound.hasMusic('name')` tells you whether there is a recording. The tracks are in public/audio/bank.json, with their tempo.
 * The puff pad can change its small line too: `g.up(p, { sub: 'The judges are looking' })`.
 * Test runs: `--draft` for everything but the last beauty check, `--edition=<id>` for a return visit, `--venue=0..4`, and for the final `--traps=goose,jelly,piano --played=derby,cake`.
+
+## Difficulty, length and a helping hand
+
+The host can choose how hard and how long the events are, and anybody can switch on a helping hand on their own phone.
+
+* `g.tough(gentle, normal, brutal)` picks one of three values. Use it in two to five places where difficulty really lives. Gentle: a five year old succeeds more often than not. Brutal: an adult who has played it ten times sweats, but luck never decides.
+* `g.span(quick, normal, long)` does the same for the length: about 60 and 160 percent of the normal playing time. Everything that counts along ("2 of 3", "Last one!") has to follow, and nothing from a pool may repeat within one long game.
+* `g.kind(p, usual, helped)` is about 30 percent kinder to people with a helping hand. Nobody is told.
+* What an event remembers from one time to the next belongs in `g.memo('<id>.<what>', () => ({ ... }))`, as plain data. Then it survives a restart and travels to the other phones.
+
+## In step
+
+Without a TV every phone runs the stage by itself (`src/stage/tape.ts`): the same seed, the same steps of exactly 1/60 second, the same presses at the same step. So whatever can change what happens has to come out the same on every phone.
+
+* Never let these decide a position, a time, a score, a choice, the number of calls to `g.rng`, or how often something waits: `Date`, `performance.now`, `setTimeout`, `requestAnimationFrame`, anything of the sound, the size or shape of the window or the camera, the pixels of a canvas, the width of a text.
+* `cut.hull`, `cut.legs`, `cut.arms` and `cut.eyes` are measured from pixels and are for drawing only. `u.w`, `u.h`, `u.tall` and `p.body` are the same everywhere.
+* Only await what runs on the show's clock: `g.wait`, `g.loop`, `g.gather`, `g.say`, the functions of the hud, and functions made of those. Never a picture, a font or a file.
+* No dice inside a sort (`() => rng.next() - 0.5`): every browser compares in another order. Use `g.rng.shuffle` first.
+* Pictures that are painted once and kept use `dice.aside(...)` if they need dice, or the phone that paints them first is one throw ahead.
+* A press arrives late. `i.t` says when it happened, up to half a second ago.
+
+`node tools/twins.mjs --only=<id>` plays an event twice and compares every step, also in another browser. `node tools/phones.mjs` does the same with real phones pages.

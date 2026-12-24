@@ -38,7 +38,7 @@ else if (beat) {
 /** Why nothing moves on this phone, or everything at once. */
 let word: HTMLElement | null = null, said = '';
 function explain(f: Follow) {
-  const says = clock.paused ? '' : performance.now() - f.last > 4500 ? `Waiting for ${show.host?.name ?? 'the show'}.` : f.behind > 260 || (f.rushing && said) ? 'Catching up with the others.' : ''; if (says === said) return; said = says;
+  const says = clock.paused ? '' : performance.now() - f.last > (show.phase === 'show' ? 4500 : 12000) ? `Waiting for ${show.host?.name ?? 'the show'}.` : f.behind > 260 || (f.rushing && said) ? 'Catching up with the others.' : ''; if (says === said) return; said = says;
   word?.remove(); word = says ? h('div.pause', null, h('b.show', null, 'One moment!'), says) : null; if (word) hud.root.append(word);
 }
 /** the leader tells the others what they have missed */

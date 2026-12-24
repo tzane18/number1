@@ -52,7 +52,7 @@ const near: Near = {
   mirror(m) { mirror = m; if (wire && wire.readyState === 1) m.back(); },
   ask(k, i) { if (wire && wire.readyState === 1) wire.send(JSON.stringify({ t: 'look', k, i })); },
   time: () => (mirror ? mirror.time() : null),
-  noise(on) { near.loud = on; keep('wis.loud', on ? '1' : '0'); show?.noise(on); },
+  noise(on) { near.loud = on; note(on); show?.noise(on); },
 };
 (window as unknown as { wisNear: Near }).wisNear = near;
 const screen = halves(phone, top, bottom, (wide, full) => { near.covered = full; buttons?.contentDocument?.documentElement?.classList.toggle('beside', wide); /* the element is missing for a moment while the page is still arriving */ });
@@ -63,6 +63,7 @@ const bring = () => { buttons = frame(bottom, 'Your buttons', '/?phones' + locat
 frame(top, 'The show', '/tv?phones' + (rest ? '&' + rest : '')); if (!lead) bring(); screen.size();
 
 // ---------------------------------------------------------------- the cover
+/** a guest who comes back is not asked again where they are */ const note = (loud: boolean) => { if (!lead) keep('wis.where', asked + (loud ? 1 : 0)); }, were = lead ? '' : recall('wis.where') ?? '';
 /** the room has only just been opened, so nobody knows about it yet */ let fresh = false;
 const slow = window.setTimeout(() => { if (!pressed) hint.textContent = 'Still unpacking the stage. If nothing happens, this phone may be too old: iPhones need iOS 15.4, others a Chrome from 2022.'; }, 15000);
 const doors = go.textContent!;
@@ -82,10 +83,11 @@ else {
   // Guests need not wait for the stage: they have a name to type and a portrait to draw. Two phones with sound next to each other are one too many
   who.textContent = 'You are invited to a very serious competition. Where are you?'; hint.textContent = 'No TV and no app needed: the show is on your phone, and so are your buttons.'; more.hidden = true; far.hidden = false;
   const say = (b: HTMLElement, t: string, s: string) => { b.classList.add('where'); b.textContent = t; const l = document.createElement('small'); l.textContent = s; b.append(l); };
-  say(go, 'In the same room', 'their phone makes the noise'); say(far, 'Somewhere else', 'my phone makes the noise');
+  if (were.slice(0, 4) === asked) { who.textContent = 'Your seat is still warm.'; go.classList.add('where'); go.textContent = 'Back to the show!'; far.hidden = true; }
+  else { say(go, 'In the same room', 'their phone makes the noise'); say(far, 'Somewhere else', 'my phone makes the noise'); }
 }
 function enter(loud: boolean) {
-  if (pressed) return; pressed = true; near.loud = loud;
+  if (pressed) return; pressed = true; near.loud = loud; note(loud);
   // inside this very press, or the phone stays silent
   show?.unlock(); show?.begin();
   cover.classList.add('up'); setTimeout(() => cover.remove(), 600);
@@ -93,7 +95,7 @@ function enter(loud: boolean) {
   // a stray back swipe should not throw anyone out of the game
   const here = { in: 1, lead: lead ? near.code : undefined }; history.pushState(here, ''); addEventListener('popstate', () => { history.pushState(here, ''); });
 }
-go.addEventListener('click', () => enter(lead)); far.addEventListener('click', () => enter(true));
+go.addEventListener('click', () => enter(lead || were === asked + '1')); far.addEventListener('click', () => enter(true));
 
 // ---------------------------------------------------------------- bringing the others in
 let sheet: HTMLElement | null = null;
@@ -101,11 +103,11 @@ function invite() {
   if (sheet || !near.code) return; const el = document.createElement('div'), url = `${location.origin}/phones?${near.code}`, first = fresh; el.id = 'invite'; fresh = false;
   const add = <T extends HTMLElement>(tag: string, text: string, cls = '') => { const e = document.createElement(tag) as T; e.textContent = text; e.className = cls; paper.append(e); return e; }, paper = document.createElement('div'); paper.className = 'paper'; el.append(paper);
   add('h2', 'Bring the others in!'); const code = add('div', '', 'qr'); code.innerHTML = qrSvg(url);
-  const words = add('p', 'Next to you: point their camera at this. Far away: send them the link.'), send = typeof navigator.share === 'function', copy = async (b: HTMLElement) => { b.textContent = (await copied(url)) ? 'Copied! Now paste it into a message' : url; };
+  add('p', 'Next to you: point their camera at this. Far away: send them the link.'); const send = typeof navigator.share === 'function', copy = async (b: HTMLElement) => { b.textContent = (await copied(url)) ? 'Copied! Now paste it into a message' : url; };
   if (send) { const b = add<HTMLButtonElement>('button', 'Send the link'); b.onclick = () => { navigator.share({ title: 'Worst in Show', text: 'Play Worst in Show with me! Draw something terrible, and it will compete.', url }).catch((e: Error) => { if (e.name !== 'AbortError') void copy(b); }); }; }
   else { const b = add<HTMLButtonElement>('button', 'Copy the link'); b.onclick = () => void copy(b); }
   const type = add('p', 'Or they go to '); const site = document.createElement('b'); site.textContent = location.host; const room = document.createElement('b'); room.className = 'room'; room.textContent = near.code; type.append(site, ' and type', room);
-  const done = add<HTMLButtonElement>('button', first ? 'Now I draw mine' : 'Done', 'pale'); void words;
+  const done = add<HTMLButtonElement>('button', first ? 'Now I draw mine' : 'Done', 'pale');
   const close = () => { el.remove(); sheet = null; }; done.onclick = close; el.onclick = e => { if (e.target === el) close(); };
   phone.append(el); sheet = el;
 }
