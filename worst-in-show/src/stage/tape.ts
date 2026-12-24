@@ -130,7 +130,7 @@ export class Follow extends Beat {
     }
     // a little faster or slower, and nobody sees it. When a packet has come too late, more steps are kept in hand from now on
     this.low = Math.min(this.low, b); if (now - this.since > 2500) { this.since = now; this.spare = Math.max(3, Math.min(14, this.spare + (this.low <= 0 ? 2 : this.low > 4 ? -1 : 0))); this.low = 99; }
-    this.owed = Math.min(this.owed + real * this.time.speed * (1 + Math.max(-0.1, Math.min(0.5, (b - this.spare) / 30))), 0.25 * this.time.speed); this.ring();
+    this.owed = Math.min(this.owed + real * this.time.speed * (1 + Math.max(-0.35, Math.min(0.5, (b - this.spare) / 30))), 0.25 * this.time.speed); this.ring();
   }
   protected override turn(): boolean {
     if (this.leaving) { this.show.leave(); if (++this.leaving < 300) return true; this.leaving = 1; setTimeout(() => this.ring(), 60); return false; }

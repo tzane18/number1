@@ -25,7 +25,7 @@ const more = ['only', 'edition', 'events', 'seed', 'speed', 'level', 'length', '
 async function open(i, code) {
   const p = { i, name: NAMES[i], far: i % 2 === 0, prints: new Map(), busy: false, rest: false };
   p.cx = await browser.newContext({ ...pw.devices[KINDS[i % KINDS.length]], ...(a.engine === 'firefox' ? { isMobile: undefined } : {}), deviceScaleFactor: 1 }); p.page = await p.cx.newPage();
-  p.page.on('console', m => { const t = m.text(); if (/GPU stall|GL Driver|swiftshader/i.test(t) || /\/audio\//.test(m.location().url) || (/WebSocket|ERR_INTERNET/.test(t) && p.cut)) return; if (m.type() === 'error') { bad++; say(`[${p.name} error] ${t.slice(0, 500)}`); } });
+  p.page.on('console', m => { const t = m.text(); if (/GPU stall|GL Driver|swiftshader|navigator\.vibrate/i.test(t) || /\/audio\//.test(m.location().url) || (/WebSocket|ERR_INTERNET/.test(t) && p.cut)) return; if (m.type() === 'error') { bad++; say(`[${p.name} error] ${t.slice(0, 500)}`); } });
   p.page.on('pageerror', e => { bad++; say(`[${p.name} CRASH] ${String(e.stack || e).slice(0, 900)}`); });
   p.pad = () => p.page.frames().find(f => f.url().includes('/?phones')); p.tv = () => p.page.frames().find(f => f.url().includes('/tv?phones'));
   await p.page.goto(`${base}/phones?${code ? code + '&' : ''}${more}`); ph.push(p); return p;
@@ -70,7 +70,7 @@ async function compare() {
     if (wrong.length || !both.length) bad++; say(`${wrong.length ? 'DIFFERENT' : both.length ? 'the same' : 'NOTHING TO COMPARE'}  ${p.name}: ${both.length} of ${boss.prints.size} prints, put right ${s?.odd} times${wrong.length ? `, first at step ${odd} (${p.prints.get(odd)[1].on}) in ${diff}; wrong ${wrong.length} of them` : ''}`);
   }
 }
-const state = p => p.tv()?.evaluate(() => { const { show, clock, follow, lead } = window.wis ?? {}; return show ? { now: show.now, scene: show.scene, phase: show.phase, n: clock.n, fps: window.fps, behind: follow?.behind, spare: follow?.spare, odd: follow?.odd, errors: show.errors.splice(0), hist: show.history.slice(), kb: Math.round((show.net.sent ?? 0)), seats: lead ? [...lead.seats].length : undefined } : null; }).catch(() => null);
+const state = p => p.tv()?.evaluate(() => { const { show, clock, follow, lead } = window.wis ?? {}; return show ? { now: show.now, scene: show.scene, phase: show.phase, n: clock.n, fps: window.fps, behind: follow?.behind, spare: follow?.spare, odd: follow?.odd, errors: show.errors.splice(0), hist: show.history.slice(), kb: lead ? Math.round(lead.text.length / 1000) : undefined } : null; }).catch(() => null);
 try {
   const boss = await open(0); await boss.page.locator('#go:not([disabled])').waitFor({ timeout: 60000 }); const code = new URL(boss.page.url()).search.slice(1, 5); say('room ' + code);
   const others = await Promise.all(Array.from({ length: N - 1 }, (_, i) => open(i + 1, code))); ph.sort((x, y) => x.i - y.i);
@@ -80,7 +80,7 @@ try {
   for (const p of ph) p.play = (async () => { while (!over) { if (!p.rest) { p.busy = true; await thumb(p).catch(() => {}); p.busy = false; } await wait(120); } })();
   for (;;) {
     for (const p of ph) await gather(p); const all = await Promise.all(ph.map(state)), s = all[0];
-    if (s && s.now !== last) { say(`${passed().toFixed(0)}s > ${s.now}   ${all.slice(1).map((q, i) => (q ? `${ph[i + 1].name} ${q.behind} behind (${q.spare}), odd ${q.odd}` : 'away')).join(' | ')}`); last = s.now; }
+    if (s && s.now !== last) { say(`${passed().toFixed(0)}s > ${s.now} (${s.kb} kB)   ${all.slice(1).map((q, i) => (q ? `${ph[i + 1].name} ${q.behind} behind (${q.spare}), odd ${q.odd}` : 'away')).join(' | ')}`); last = s.now; }
     all.forEach((q, i) => { if (q?.errors.length) { bad += q.errors.length; say(`[${ph[i].name} SHOW] ` + q.errors.join('\n')); } });
     if (!a.blind) { k++; const nm = String(k).padStart(3, '0'), tiles = await Promise.all(ph.map(async p => { const f = join(out, `${nm}-${p.i}.png`); await p.page.screenshot({ path: f }).catch(() => {}); return f; })); try { execFileSync('convert', [...tiles, '-resize', 'x760', '-background', '#222', '-splice', '6x0', '+append', join(out, nm + '.png')]); } catch { /* a page was on its way */ } }
     await when('late', async () => { say(`${passed().toFixed(0)}s: one more comes in`); const p = await open(ph.length, code); await enter(p, p.i); p.play = (async () => { while (!over) { await thumb(p).catch(() => {}); await wait(120); } })(); });
