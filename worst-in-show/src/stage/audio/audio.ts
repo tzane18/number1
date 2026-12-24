@@ -1,5 +1,6 @@
 import { NEAR } from '../../shared/near';
 import { clamp, Rng } from '../../shared/rng';
+import { chance } from '../../shared/steady';
 
 /** Every effect the show can ask for. Files live in public/audio/sfx/<name>-<n>.mp3; missing ones are synthesised. */
 export type Sfx =
@@ -197,7 +198,7 @@ export class Sound {
 /** Quick cartoon noises made from nothing, used when a recording is missing. */
 function synth(c: AudioContext, to: AudioNode, name: Sfx, rate: number, t: number) {
   const tone = (f0: number, f1: number, d: number, type: OscillatorType = 'triangle', v = 0.3, at = 0) => { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0 * rate, t + at); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1 * rate), t + at + d); g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(v, t + at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + at + d); o.connect(g).connect(to); o.start(t + at); o.stop(t + at + d + 0.03); };
-  const hiss = (d: number, f: number, v = 0.25, at = 0, q = 0.8) => { const n = Math.floor(c.sampleRate * d), b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2; const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); fl.type = 'bandpass'; fl.frequency.value = f * rate; fl.Q.value = q; g.gain.value = v; s.buffer = b; s.connect(fl).connect(g).connect(to); s.start(t + at); };
+  const hiss = (d: number, f: number, v = 0.25, at = 0, q = 0.8) => { const n = Math.floor(c.sampleRate * d), b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = (chance() * 2 - 1) * (1 - i / n) ** 2; const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); fl.type = 'bandpass'; fl.frequency.value = f * rate; fl.Q.value = q; g.gain.value = v; s.buffer = b; s.connect(fl).connect(g).connect(to); s.start(t + at); };
   switch (name) {
     case 'pop': case 'join': case 'bubble': tone(260, 900, 0.08, 'sine', 0.4); break;
     case 'boing': case 'jump': tone(170, 460, 0.2, 'triangle', 0.35); tone(460, 240, 0.22, 'triangle', 0.2, 0.18); break;
@@ -213,7 +214,7 @@ function synth(c: AudioContext, to: AudioNode, name: Sfx, rate: number, t: numbe
     case 'win': case 'fanfare': case 'sting': [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.32, 'triangle', 0.3, i * 0.1)); break;
     case 'buzz': case 'boo': tone(150, 130, 0.45, 'square', 0.16); break;
     case 'roll': for (let i = 0; i < 16; i++) hiss(0.05, 350, 0.3, i * 0.06); break;
-    case 'cheer': case 'clap': case 'ooh': case 'gasp': case 'laugh': for (let i = 0; i < 14; i++) hiss(0.07, 1500, 0.16, Math.random() * 0.8); break;
+    case 'cheer': case 'clap': case 'ooh': case 'gasp': case 'laugh': for (let i = 0; i < 14; i++) hiss(0.07, 1500, 0.16, chance() * 0.8); break;
     default: tone(400, 300, 0.1, 'triangle', 0.2);
   }
 }

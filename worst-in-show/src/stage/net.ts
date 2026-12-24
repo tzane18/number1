@@ -1,6 +1,7 @@
 import { Link, wsBase } from '../net/link';
 import { NEAR, stageWords } from '../shared/near';
 import type { FromPhone, ToPhone } from '../shared/proto';
+import { chance } from '../shared/steady';
 import { CLOSE, cleanCode, randomCode, randomId, type JoinInfo, type StageWelcome } from '../shared/wire';
 
 export interface NetEvents {
@@ -31,7 +32,7 @@ export class Net {
     try { old = JSON.parse(localStorage.getItem('wis.room') || 'null'); } catch { /* private window */ }
     const forced = cleanCode(want ?? '');
     if (old && Date.now() - old.at < KEEP_MS && (!forced || forced === old.code)) { this.code = old.code; this.key = old.key; }
-    else { this.code = forced.length === 4 ? forced : randomCode(); this.key = randomId(); }
+    else { this.code = forced.length === 4 ? forced : randomCode(chance); this.key = randomId(); }
     this.remember(); this.open();
   }
   private remember() { try { localStorage.setItem('wis.room', JSON.stringify({ code: this.code, key: this.key, at: Date.now() })); } catch { /* private window */ } }
@@ -46,7 +47,7 @@ export class Net {
       refused: c => {
         if (c === CLOSE.REPLACED) { this.ev.replaced(); return; }
         // somebody else is using this code: take another
-        this.code = randomCode(); this.key = randomId(); this.remember(); setTimeout(() => this.open(), 50);
+        this.code = randomCode(chance); this.key = randomId(); this.remember(); setTimeout(() => this.open(), 50);
       },
       busy: true,
       text: raw => {

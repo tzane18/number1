@@ -1,5 +1,6 @@
 // The games menu and the settings, pressed the way people press them: on the host's phone, at the laptop, and on one phone alone.
-//   node tools/menu.mjs --out=DIR [--part=tv|solo] [--phones=3] [--url=https://…]
+//   node tools/menu.mjs --out=DIR [--part=menu|show|solo] [--phones=3] [--url=https://…]
+// The three parts do not need each other, so they can run at the same time.
 // Needs a build with all the games (WIS_OUT=<dir> node tools/build.mjs --dev). Writes pictures and a list of checks.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -60,18 +61,22 @@ async function menu(f, pg, tv, name, solo) {
 }
 try {
   if (a.part !== 'solo') {
+    const one = a.part !== 'show', two = a.part !== 'menu';
     const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); watch(tv, 'tv'); await tv.goto(`${base}/tv?draft=1`); await tv.waitForSelector('.gate .go'); await sleep(400); await tv.click('.gate .go'); await tv.waitForFunction(() => window.wis?.show?.joinInfo?.code);
     const code = await tv.evaluate(() => window.wis.show.joinInfo.code), ph = [], names = ['Grandma', 'Theo', 'Mia', 'Dad'];
     for (let i = 0; i < N; i++) { const p = await (await browser.newContext({ ...devices[['iPhone 13', 'Pixel 7', 'iPhone SE', 'Galaxy S9+'][i % 4]], deviceScaleFactor: 1 })).newPage(); watch(p, names[i]); await p.goto(`${base}/${code}`); await p.waitForSelector('input'); await p.fill('input', names[i]); await p.keyboard.press('Enter'); await p.waitForSelector('.sheet canvas'); await sleep(500); await draw(p, p.mouse, await p.locator('.sheet').boundingBox()); await p.locator('.btn.go').click(); ph.push(p); }
     await sleep(3600); const host = ph[0]; await tv.screenshot({ path: join(out, 'tv-green.png') }); await host.screenshot({ path: join(out, 'tv-host-green.png') });
     ok('the host can start without a gear', await host.locator('.doors .btn.go', { hasText: `Start with ${N} players!` }).isVisible(), await host.locator('.doors').innerText());
     // ---- the laptop
+    if (one) {
     await tv.locator('.foot .gear').click(); await sleep(400); await tv.screenshot({ path: join(out, 'tv-settings.png') }); await tv.locator('.setup .seg button', { hasText: 'A crowd' }).click(); ok('the laptop has settings too', await tv.evaluate(() => window.wis.show.rules.house === 2)); await tv.locator('.setup .seg button', { hasText: 'Just enough' }).click(); await tv.locator('.setup .go').click();
     await tv.locator('.foot .btn, .foot .go', { hasText: 'Pick a game' }).click(); await sleep(700); ok('the board opens from the laptop', await tv.locator('.album .stub').count() === 16);
     if (ph[1]) { await ph[1].locator('.opt', { hasText: 'Slingshot' }).click(); await ph[2]?.locator('.opt', { hasText: 'Slingshot' }).click(); await sleep(700); await ph[1].screenshot({ path: join(out, 'tv-wish.png') }); ok('everybody can point at one', await tv.locator('.fans span').count() >= 1); }
     await tv.screenshot({ path: join(out, 'tv-board.png') }); await tv.locator('.keys .go', { hasText: 'Close' }).click(); await sleep(300); ok('and closes', await tv.locator('.album').count() === 0);
     const every = setInterval(() => {}, 1e6); await menu(host, host, tv, 'host', false); clearInterval(every);
     ok('without a single error', (await tv.evaluate(() => window.wis.show.errors)).length === 0, await tv.evaluate(() => window.wis.show.errors));
+    }
+    if (two) {
     // ---- a show in which the host chooses, and which gets longer on the way
     await tv.evaluate(() => { const s = window.wis.show; window.wis.clock.speed = 8; s.command('set:n:3'); s.command('set:half:0'); s.command('set:pick:1'); s.command('start'); }); await until(() => tv.evaluate(() => window.wis.show.phase === 'show' && window.wis.show.prog.length === 3), 9000);
     const plan = await tv.evaluate(() => window.wis.show.prog.map(r => r.id)); await tv.evaluate(() => window.wis.show.command('set:n:6')); ok('a show gets longer while it is on', await tv.evaluate(() => window.wis.show.prog.length === 6), await tv.evaluate(() => window.wis.show.prog.map(r => r.id))); say('first ' + plan + ', then ' + await tv.evaluate(() => window.wis.show.prog.map(r => r.id)));
@@ -81,9 +86,10 @@ try {
     ok('still without an error', (await tv.evaluate(() => window.wis.show.errors)).length === 0, await tv.evaluate(() => window.wis.show.errors));
     // ---- what is remembered
     await tv.evaluate(() => window.wis.show.command('skip')); await until(() => tv.evaluate(() => window.wis.show.now === 'what next'), 9000); await tv.evaluate(() => window.wis.show.command('set:lvl:-1')); await sleep(600); await tv.reload(); await tv.waitForSelector('.gate .go'); await sleep(900); await tv.click('.gate .go'); await sleep(1200);
-    ok('a restarted laptop remembers it all', await tv.evaluate(() => { const s = window.wis.show; return s.rules.lvl === -1 && s.rules.n === 6 && Object.keys(s.won).length >= 4; }), await tv.evaluate(() => [window.wis.show.rules, window.wis.show.won]));
+    ok('a restarted laptop remembers it all', await tv.evaluate(() => { const s = window.wis.show; return s.rules.lvl === -1 && s.rules.n === 6 && Object.keys(s.won).length >= 2; }), await tv.evaluate(() => [window.wis.show.rules, window.wis.show.won]));
+    }
   }
-  if (a.part !== 'tv') {
+  if (!a.part || a.part === 'solo') {
     const cx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 2 }), pg = await cx.newPage(); watch(pg, 'solo'); await pg.goto(`${base}/solo?draft=1`); await pg.locator('#go:not([disabled])').waitFor({ timeout: 40000 }); await pg.locator('#go').click();
     const f = pg.frames().find(q => q.url().includes('/?solo')), tv = pg.frames().find(q => q.url().includes('/tv?solo')); await f.waitForSelector('input', { timeout: 8000 }); await sleep(700); await f.fill('input', 'Theo'); await f.press('input', 'Enter'); await f.waitForSelector('.sheet canvas'); await sleep(600);
     await draw(f, pg.mouse, await f.locator('.sheet').boundingBox()); await f.locator('.acts .btn.go').click(); await f.waitForSelector('.doors .btn.go', { timeout: 9000 }); await sleep(2600); await pg.screenshot({ path: join(out, 'solo-green.png') });

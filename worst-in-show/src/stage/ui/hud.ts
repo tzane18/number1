@@ -1,4 +1,5 @@
 import { NEAR } from '../../shared/near';
+import { chance } from '../../shared/steady';
 import './style.css';
 import qrcode from 'qrcode-generator';
 import type { Clock } from '../clock';
@@ -111,9 +112,9 @@ export class Hud {
   /** A rose or a tomato from the sofa, onto one of the cards in this box. `x` from -1 to 1 aims at the left or the right. Tomatoes land beside the face, never on it, and nothing covers the name or the reason underneath. */
   toss(box: HTMLElement, what: 'rose' | 'tomato', x: number, hit: () => void) {
     const l = [...box.children].filter((c): c is HTMLElement => c instanceof HTMLElement && !c.classList.contains('fired')); if (!l.length || box.querySelectorAll('.toss').length > 14) return;
-    const c = l[l.length > 1 ? (Math.abs(x) < 0.2 ? Math.floor(Math.random() * l.length) : x < 0 ? 0 : l.length - 1) : 0]!, red = what === 'tomato', turn = (Math.random() - 0.5) * 70;
-    const el = h('div.toss', { html: red ? TOMATO : ROSE, style: `left:${(Math.random() < 0.5 ? 5 : 81) + Math.random() * 14}%;top:${(red ? 8 : 14) + Math.random() * 30}%;--x:${((Math.random() - 0.5) * 46).toFixed(0)}vw;--r:${turn.toFixed(0)}deg` }); c.append(el);
-    setTimeout(() => { if (!el.isConnected) return; hit(); el.classList.add('hit'); if (red) el.innerHTML = SPLAT; c.animate([{ transform: 'none' }, { transform: `rotate(${(Math.random() - 0.5) * 3}deg) translateY(1%)` }, { transform: 'none' }], { duration: 160 }); setTimeout(() => el.remove(), 2600); }, 430);
+    const c = l[l.length > 1 ? (Math.abs(x) < 0.2 ? Math.floor(chance() * l.length) : x < 0 ? 0 : l.length - 1) : 0]!, red = what === 'tomato', turn = (chance() - 0.5) * 70;
+    const el = h('div.toss', { html: red ? TOMATO : ROSE, style: `left:${(chance() < 0.5 ? 5 : 81) + chance() * 14}%;top:${(red ? 8 : 14) + chance() * 30}%;--x:${((chance() - 0.5) * 46).toFixed(0)}vw;--r:${turn.toFixed(0)}deg` }); c.append(el);
+    setTimeout(() => { if (!el.isConnected) return; hit(); el.classList.add('hit'); if (red) el.innerHTML = SPLAT; c.animate([{ transform: 'none' }, { transform: `rotate(${(chance() - 0.5) * 3}deg) translateY(1%)` }, { transform: 'none' }], { duration: 160 }); setTimeout(() => el.remove(), 2600); }, 430);
   }
   untitle() { this.curtain.querySelector('.titlecard')?.remove(); }
 

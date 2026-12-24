@@ -253,7 +253,7 @@ export class Game {
     return out;
   }
   /** Split into teams of roughly equal size, mixing strong and weak so far. */
-  teams(n: number, who: Player[] = this.players): Player[][] { const s = [...who].sort((a, b) => b.score - a.score || this.rng.next() - 0.5), t: Player[][] = Array.from({ length: n }, () => []); s.forEach((p, i) => { const r = Math.floor(i / n), k = i % n; t[r % 2 ? n - 1 - k : k]!.push(p); }); return t; }
+  teams(n: number, who: Player[] = this.players): Player[][] { const s = this.rng.shuffle(who).sort((a, b) => b.score - a.score), t: Player[][] = Array.from({ length: n }, () => []); s.forEach((p, i) => { const r = Math.floor(i / n), k = i % n; t[r % 2 ? n - 1 - k : k]!.push(p); }); return t; }
 }
 /** When a phone dies in the middle of drawing: a very disappointing blob. */
 export const BLOB: Doodle = { s: [{ c: 0, w: 40, p: [420, 520, 460, 440, 560, 430, 600, 520, 540, 590, 450, 580, 420, 520] }], e: [[480, 490, 1], [545, 500, 1]] };

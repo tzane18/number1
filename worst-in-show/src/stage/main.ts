@@ -1,5 +1,7 @@
 import '../shared/old';
 import { NEAR } from '../shared/near';
+import { STEADY } from '../shared/steady';
+import { Beat } from './beat';
 import { clamp } from '../shared/rng';
 import { Clock } from './clock';
 import { Sound } from './audio/audio';
@@ -18,6 +20,10 @@ document.getElementById('boot')?.remove();
 const clock = new Clock(), hud = new Hud(clock), sound = new Sound(), world = stage();
 clock.speed = num('speed', 1); world.blind = q.has('blind');
 let show: Show;
+/** in a show on several phones the time comes in equal steps */
+const beat = STEADY ? new Beat(clock, world, { step() { const dt = clock.step(); show.frame(dt); world.step(dt); hud.frame(); }, hear: h => show.hear(h), print: parts => show.print(parts) }) : null;
+if (beat) opt.hear = h => beat.hear(h);
+if (beat && q.has('trail')) { beat.trail = []; beat.every = num('trail', 30) || 30; }
 /** No graphics, no show: say so instead of leaving an empty red screen. */
 function stage(): World {
   try { return new World(document.getElementById('world') as HTMLCanvasElement, q.has('draft')); }
@@ -29,20 +35,22 @@ let last = performance.now(), slowFrames = 0, okFrames = 0, pace = 1 / 60;
 function frame() {
   requestAnimationFrame(frame);
   const n = performance.now(), real = Math.min(0.1, (n - last) / 1000); last = n;
-  const dt = clock.tick();
-  show?.frame(dt);
+  const dt = beat ? 0 : clock.tick();
+  if (!beat) show?.frame(dt);
   // before drawing, never after: changing the size wipes the picture
   // the start page is an empty stage, so its pace is the pace of the screen itself: a TV with 30 pictures a second is not a slow laptop
   if (show?.phase === 'gate') { if (!document.hidden) pace += (real - pace) * 0.1; }
   else if (!q.has('auto') && !document.hidden) { if (real > Math.max(0.03, Math.min(pace, 0.036) * 1.2)) { slowFrames++; okFrames = 0; } else if (++okFrames > 90) slowFrames = 0; if (slowFrames > 45 && world.quality > 0.5 && !world.pinned) { world.setQuality(Math.max(0.5, world.quality - 0.2)); slowFrames = 0; } }
   if (NEAR) world.blind = NEAR.covered; // nobody can see it, so save the battery
+  // the picture shows where the last step has led to, and the next steps come right after it
+  if (beat) { if (show) beat.frame(real); world.draw(); return; }
   world.frame(dt === 0 && clock.paused ? 0 : Math.min(dt || real, 0.1)); hud.frame();
 }
 
 async function begin() {
   await Promise.all([document.fonts.load('400 40px Abril'), document.fonts.load('800 40px Shantell')]).catch(() => {});
   show = new Show(clock, world, hud, sound, opt); clock.onSlip = ms => show.slipped(ms);
-  Object.assign(window, { wis: { show, clock, world, sound, hud, acts: { choose, trial, duel }, ROUNDS } });
+  Object.assign(window, { wis: { show, beat, clock, world, sound, hud, acts: { choose, trial, duel }, ROUNDS } });
   hud.shut = true; const curtain = document.querySelector('.curtain')!; curtain.classList.add('shut', 'moving');
   requestAnimationFrame(frame);
   if (NEAR) await cue(NEAR); else if (!opt.auto) await gate();

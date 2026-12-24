@@ -1,6 +1,6 @@
 /** Small fast seeded random numbers, so a round can be replayed exactly in a test. */
 export class Rng {
-  private s: number;
+  s: number;
   constructor(seed = (Math.random() * 2 ** 32) >>> 0) { this.s = seed >>> 0 || 1; }
   /** 0 up to 1 */
   next = (): number => { let t = (this.s += 0x6d2b79f5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };

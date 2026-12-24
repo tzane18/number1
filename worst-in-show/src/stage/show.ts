@@ -10,13 +10,15 @@ import { anyObjections, duel, trial } from './acts/objection';
 import { addLines } from '../content/lines';
 import { bodyOf } from '../shared/body';
 import { cleanDoodle, inkBox, type Doodle } from '../shared/doodle';
-import { NEAR } from '../shared/near';
+import { ALONE, NEAR } from '../shared/near';
+import { dice, STEADY } from '../shared/steady';
 import { cleanName, colourOf, COLOURS, PROTO, type FromPhone, type Me, type ToPhone } from '../shared/proto';
 import { clamp, ordinal, plural, Rng } from '../shared/rng';
 import { settings, type PanelInfo } from '../shared/panel';
 import { mendRules, minutes, USUAL, type GameCard, type Rules } from '../shared/rules';
 import type { Sound } from './audio/audio';
 import { botDoodle, CAST, newBot, testerName } from './bots';
+import { Print, type Heard } from './beat';
 import { Skip, type Clock } from './clock';
 import { Game, type Edition, type Finish, type Round, type Trap } from './game';
 import { Net } from './net';
@@ -35,6 +37,7 @@ export interface Options {
   code?: string; seed?: number; events: number;
   /** for tests: which edition is on, how far the evening has come, what the grand final has been given */ edition?: string; venue?: number; traps?: string[]; played?: string[];
   /** let house contestants fill the stage even in automated tests of single events */ fill?: boolean;
+  /** where everything goes that comes from outside, in a show that runs on several phones */ hear?: (h: Heard) => void;
   /** for tests: what the host has chosen, and names of people who get a helping hand */ rules?: Partial<Rules>; help?: string[];
 }
 /** Honours for the people in between. All of them are true. */
@@ -93,10 +96,31 @@ export class Show {
     // the rule is also spoken, for those who cannot read yet and those whose glasses are on the other table
     for (const r of [...ROUNDS, FINALE]) { if (r.lines) addLines(r.lines); addLines({ [r.id + '.how']: [{ w: 'D', t: r.how }] }); for (const e of r.editions ?? []) addLines({ [`${r.id}.ed.${e.id}`]: [{ w: 'D', t: e.note }] }); }
     for (const l of [ceremonyLines, lobbyLines, openingLines]) addLines(l);
+    const hear = (h: Heard) => this.outside(h);
     this.net = new Net({
-      ready: (code, here, save) => this.onReady(code, here, save), join: j => { const p = this.bySlot(j.slot); if (p) this.back(p); }, leave: s => this.onLeave(s),
-      msg: (s, m) => this.onMsg(s, m), status: up => this.line(up), replaced: () => { this.clock.paused = true; sound.pause(true); hud.root.append(h('div.pause', null, h('b.show', null, 'Moved!'), 'The show is running on another screen now.')); },
+      ready: (code, here, save) => hear(['ready', code, here, save]), join: j => hear(['join', j]), leave: s => hear(['leave', s]),
+      // what time it is needs an answer at once, and changes nothing
+      msg: (s, m) => { if (m.t === 'clk') { if (typeof m.a === 'number') this.net.send(s, { t: 'clk', a: m.a, b: this.clock.live }); } else hear(['msg', s, m]); }, status: up => this.line(up), replaced: () => { this.clock.paused = true; sound.pause(true); hud.root.append(h('div.pause', null, h('b.show', null, 'Moved!'), 'The show is running on another screen now.')); },
     }, opt.code);
+  }
+
+  /** Whatever comes from outside goes through one door. In a show on several phones it is written down on the way, and happens everywhere at the same step. */
+  private outside(h: Heard) { if (this.opt.hear) this.opt.hear(h); else this.hear(h); }
+  hear(h: Heard) {
+    if (h[0] === 'ready') this.onReady(h[1], h[2], h[3]); else if (h[0] === 'join') { const p = this.bySlot(h[1].slot); if (p) this.back(p); } else if (h[0] === 'leave') this.onLeave(h[1]); else if (h[0] === 'msg') this.onMsg(h[1], h[2]);
+    else if (h[0] === 'do') this.command(h[1]); else if (h[0] === 'hold') this.hold(h[1], h[2], h[3]); else this.idle += h[1];
+    if (STEADY && this.clock.paused) this.frame(0);
+  }
+  /** seconds spent waiting in a pause, which the clock does not count */ private idle = 0;
+  /** real time in ms, as far as a show on several phones can know it */
+  private get real() { return STEADY ? (this.clock.now + this.idle) * 1000 : performance.now(); }
+  /** Where everybody is, in one number. Two phones with the same number show the same thing. `parts` learns which part of it is what. */
+  print(parts: Record<string, unknown> = {}): number {
+    const all = new Print(), add = (name: string, f: Print) => { parts[name] = f.h; all.num(f.h); }, c = this.world.shot;
+    add('time', new Print().num(this.clock.n).num(this.clock.now).text(this.now)); add('dice', new Print().num(dice.at)); add('rng', new Print().num(this.rng.s)); add('game', new Print().num(this.game.rng.s));
+    const ps = new Print(); for (const p of this.players) ps.num(p.slot).num(p.score).num(p.gain).num(p.padId).num(p.choice).num(p.heldAt).num(p.spot).num(p.held ? 1 : 0).num(p.bot?.t ?? 0); add('players', ps);
+    const us = new Print(); for (const u of this.world.crew.puppets) us.num(u.x).num(u.y).num(u.z).num(u.spin).num(u.scale).num(u.vx).num(u.vy).num(u.w).num(u.visible ? 1 : 0); add('puppets', us);
+    add('camera', new Print().num(c.x).num(c.y).num(c.z).num(c.fov)); return all.h;
   }
 
   // ================================================================ people
@@ -167,11 +191,10 @@ export class Show {
   private back(p: Player) { this.wake(p); p.on = true; p.asleep = false; p.missed = 0; }
   /** when the host's phone went off, in real time: the evening may be on hold */ private hostGone = 0;
   /** seconds until somebody else gets the job. Longer during a pause: people put their phone away when they make tea */ patience = { show: 25, pause: 90 };
-  private onLeave(slot: number) { const p = this.bySlot(slot); if (!p) return; if (slot === this.hostSlot) this.hostGone = performance.now(); p.on = false; p.offAt = this.clock.now; p.held = false; }
+  private onLeave(slot: number) { const p = this.bySlot(slot); if (!p) return; if (slot === this.hostSlot) this.hostGone = this.real; p.on = false; p.offAt = this.clock.now; p.held = false; }
 
   private onMsg(slot: number, m: FromPhone) {
     const p = this.bySlot(slot);
-    if (m.t === 'clk') { if (typeof m.a === 'number') this.net.send(slot, { t: 'clk', a: m.a, b: this.clock.ms }); return; }
     if (m.t === 'hi') { this.onHi(slot, p, m); return; }
     if (!p) return;
     if (m.t === 'in') { if (m.i && typeof m.i === 'object') this.game.receive(p, m.id, m.i); }
@@ -226,7 +249,7 @@ export class Show {
   dropBots() { for (const p of this.players.filter(q => q.bot && q.extra !== 'walk')) { this.players.splice(this.players.indexOf(p), 1); this.onGone?.(p); } this.drawLobby(); }
 
   private electHost() {
-    const h0 = this.host; if (h0 && (h0.on || performance.now() - this.hostGone < 1000 * (this.clock.paused ? this.patience.pause : this.patience.show))) return;
+    const h0 = this.host; if (h0 && (h0.on || this.real - this.hostGone < 1000 * (this.clock.paused ? this.patience.pause : this.patience.show))) return;
     const n = this.humans.filter(p => p.on).sort((a, b) => a.slot - b.slot)[0]; if (!n || n === h0) return;
     this.hostSlot = n.slot; if (h0) { this.sendMe(h0); this.sendHost(h0); } this.crowned(n);
   }
@@ -261,8 +284,8 @@ export class Show {
     else if (what === 'usual') { this.rules = this.usual(); this.tune(); this.keep(); this.sendRules(); }
     else if (verb === 'help') { const p = this.bySlot(Number(id)); if (p) { p.help = !p.help; this.sendMe(p); this.keep(); } this.sendRules(); }
     else if (verb === 'bin') { const r = ROUNDS.find(q => q.id === id); if (r) { this.banned = this.banned.includes(id) ? this.banned.filter(q => q !== id) : [...this.banned, id]; this.keep(); } this.sendGames(); }
-    else if (what === 'pause' && (this.phase === 'show' || this.phase === 'end')) this.pause(true);
-    else if (what === 'resume') this.pause(false);
+    else if (what === 'pause' && (this.phase === 'show' || this.phase === 'end')) this.hold(true);
+    else if (what === 'resume') this.hold(false);
     else if (what === 'skip' && this.phase === 'show') { this.clock.abort(); this.hud.toast(NEAR ? 'We shall never speak of it again.' : 'The host moves us along.', '#24305e', 2); }
     else if (what === 'ban' && this.phase === 'show') { const r = this.lastOn; if (!r || r === FINALE) return; if (!this.banned.includes(r.id)) this.banned.push(r.id); if (this.current) this.clock.abort(); this.hud.toast(`${r.name} has been put in the bin.`, '#24305e', 2.4); this.keep(); }
     else if (what === 'end' && this.phase === 'show') { this.quitting = true; this.wish = null; this.clock.abort(); }
@@ -359,7 +382,9 @@ export class Show {
     if (this.phase === 'lobby') { this.hud.showJoin(false); for (const p of this.humans) if (p.pad?.k === 'pick') this.welcome(p); }
   }
   private veil: HTMLElement | null = null;
-  pause(on: boolean, big = 'Paused', small = NEAR ? 'Everybody is holding their breath.' : 'Put the kettle on. The host or the space bar carries on.') {
+  /** Somebody outside wants everything to wait, or to go on. */
+  pause(on: boolean, big?: string, small?: string) { if (this.opt.hear) this.opt.hear(['hold', on, big, small]); else this.hold(on, big, small); }
+  private hold(on: boolean, big = 'Paused', small = NEAR ? 'Everybody is holding their breath.' : 'Put the kettle on. The host or the space bar carries on.') {
     if (on === this.clock.paused) return; if (!on) this.marooned = false;
     this.clock.paused = on; this.sound.pause(on); this.net.send('*', { t: 'hold', on, b: this.clock.ms });
     this.veil?.remove(); this.veil = null; if (on) { this.veil = h('div.pause', null, h('b.show', null, big), small); this.hud.root.append(this.veil); }
@@ -375,7 +400,7 @@ export class Show {
   private write() { const s: Save = { v: 3, shows: this.shows, champ: this.champ, visits: this.visits, seen: this.seen, slot: this.slot, records: this.records, fave: this.fave, banned: this.banned, rules: this.rules, forms: this.forms, won: this.won, memory: this.game.memory, host: this.hostSlot, at: this.aside ? this.aside.at : this.at + (this.paid ? 1 : 0), prog: (this.aside ? this.aside.prog : this.prog).map(r => r.id), players: this.players.map(p => ({ pid: p.pid, slot: p.slot, name: p.name, c: p.c, cn: p.cn, d: p.d, bot: !!p.bot && p.extra !== 'walk', fill: p.extra === 'fill' || undefined, help: p.help || undefined, score: p.score, wear: p.wear, prizes: p.prizes, medals: p.medals, marks: p.marks })) }; this.net.save(JSON.stringify(s)); }
   private restore(s: Save) {
     if (s.v !== 3) return;
-    this.shows = s.shows; this.champ = s.champ ?? -1; this.visits = s.visits; this.seen = s.seen; this.slot = s.slot; this.records = s.records; this.fave = s.fave ?? ''; this.banned = s.banned ?? []; this.rules = mendRules(this.opt.rules, mendRules(s.rules, this.rules)); this.won = s.won ?? {}; Object.assign(this.game.memory, s.memory ?? {}); this.forms = s.forms ?? this.guess(s.visits); this.tune(); this.hostSlot = s.host ?? -1; this.hostGone = performance.now(); this.at = s.at; this.prog = s.prog.map(id => ROUNDS.find(r => r.id === id)).filter((r): r is Round => !!r); if (this.prog.length !== s.prog.length) { this.at = 0; this.prog = []; }
+    this.shows = s.shows; this.champ = s.champ ?? -1; this.visits = s.visits; this.seen = s.seen; this.slot = s.slot; this.records = s.records; this.fave = s.fave ?? ''; this.banned = s.banned ?? []; this.rules = mendRules(this.opt.rules, mendRules(s.rules, this.rules)); this.won = s.won ?? {}; Object.assign(this.game.memory, s.memory ?? {}); this.forms = s.forms ?? this.guess(s.visits); this.tune(); this.hostSlot = s.host ?? -1; this.hostGone = this.real; this.at = s.at; this.prog = s.prog.map(id => ROUNDS.find(r => r.id === id)).filter((r): r is Round => !!r); if (this.prog.length !== s.prog.length) { this.at = 0; this.prog = []; }
     for (const q of s.players) { const p = blankPlayer(q.slot, q.pid); Object.assign(p, { name: q.name, c: q.c, cn: q.cn, d: q.d, score: q.score, wear: q.wear, prizes: q.prizes, medals: q.medals ?? { best: 0, worst: 0 }, marks: q.marks ?? {}, help: q.help, on: q.bot }); if (q.bot) p.bot = newBot(this.rng, true); if (q.fill) p.extra = 'fill'; redress(p); this.players.push(p); }
   }
 
@@ -520,7 +545,7 @@ export class Show {
   private async event(r: Round, no: string, final: boolean) {
     this.fillStage(); this.train(); const g = this.game, all = this.players;
     // the only person here has put the phone down, so the house does not play on by itself
-    if (NEAR && !this.opt.auto && this.people[0]?.asleep) { const p = this.people[0]; p.asleep = false; p.missed = 0; this.pause(true, 'Hello?', 'The judges have noticed that nobody is here.'); }
+    if (NEAR && !this.opt.auto && this.people[0]?.asleep) { const p = this.people[0]; p.asleep = false; p.missed = 0; this.hold(true, 'Hello?', 'The judges have noticed that nobody is here.'); }
     for (const p of all) { p.gain = 0; p.late = false; }
     g.players = all.filter(p => this.here(p)); if (g.players.length < 2) g.players = [...all]; this.sound.room = this.people.length;
     g.result = null; g.onInput = null; g.botPlay = null; g.robotArt = null; g.rng = new Rng((this.opt.seed ?? Math.floor(Math.random() * 1e9)) + this.at * 77 + this.shows * 1009);

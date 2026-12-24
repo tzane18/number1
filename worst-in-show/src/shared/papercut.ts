@@ -1,4 +1,5 @@
 import { autoEyes, inkBox, paintInk, strokePath, type Doodle } from './doodle';
+import { STEADY } from './steady';
 
 /**
  * Turns finger strokes into something that looks cut out of white card with scissors:
@@ -61,20 +62,9 @@ export function papercut(src: Doodle, res = 256): Papercut {
   const [, mc] = canvas(mw, mh);
   mc.drawImage(card, 0, 0, mw, mh);
   const img = mc.getImageData(0, 0, mw, mh);
-  const solid = new Uint8Array(mw * mh);
+  let solid: Uint8Array = new Uint8Array(mw * mh);
   for (let i = 0; i < solid.length; i++) solid[i] = img.data[i * 4 + 3]! > 110 ? 1 : 0;
-  const out = new Uint8Array(mw * mh);
-  const stack: number[] = [];
-  const visit = (i: number) => { if (!solid[i] && !out[i]) { out[i] = 1; stack.push(i); } };
-  for (let x = 0; x < mw; x++) { visit(x); visit((mh - 1) * mw + x); }
-  for (let y = 0; y < mh; y++) { visit(y * mw); visit(y * mw + mw - 1); }
-  while (stack.length) {
-    const i = stack.pop()!, x = i % mw;
-    if (x > 0) visit(i - 1);
-    if (x < mw - 1) visit(i + 1);
-    if (i >= mw) visit(i - mw);
-    if (i < mw * (mh - 1)) visit(i + mw);
-  }
+  const out = outside(solid, mw, mh);
   const [hole, hc] = canvas(mw, mh);
   const hi = hc.createImageData(mw, mh);
   for (let i = 0; i < solid.length; i++) if (!solid[i] && !out[i]) { solid[i] = 1; hi.data[i * 4] = 255; hi.data[i * 4 + 1] = 253; hi.data[i * 4 + 2] = 246; hi.data[i * 4 + 3] = 255; }
@@ -113,6 +103,7 @@ export function papercut(src: Doodle, res = 256): Papercut {
   st.drawImage(sheet, pad, pad, w, h, 0, 0, w, h);
 
   // 4. where limbs go: scan the silhouette
+  if (STEADY) { solid = trace(d, eyes, rim, x0, y0, w / mw / k, h / mh / k, mw, mh); const free = outside(solid, mw, mh); for (let i = 0; i < solid.length; i++) if (!free[i]) solid[i] = 1; }
   const at = (x: number, y: number) => x >= 0 && y >= 0 && x < mw && y < mh && solid[y * mw + x] === 1;
   const colBottom = (fx: number) => { const x = Math.round(fx * (mw - 1)); for (let y = mh - 1; y >= 0; y--) if (at(x, y)) return 1 - y / mh; return -1; };
   const rowEdge = (fy: number, dir: 1 | -1) => { const y = Math.round((1 - fy) * (mh - 1)); for (let i = 0; i < mw; i++) { const x = dir > 0 ? i : mw - 1 - i; if (at(x, y)) return x / mw; } return -1; };
@@ -134,6 +125,50 @@ export function papercut(src: Doodle, res = 256): Papercut {
     eyes: eyes.map(([x, y, r]) => ({ x: (x - x0) / W, y: 1 - (y - y0) / H, r: r / H })),
     legs, arms, hull: convex(pts),
   };
+}
+
+/** Everything that can be reached from the edge of the picture without crossing the card. */
+function outside(solid: Uint8Array, mw: number, mh: number): Uint8Array {
+  const out = new Uint8Array(mw * mh);
+  const stack: number[] = [];
+  const visit = (i: number) => { if (!solid[i] && !out[i]) { out[i] = 1; stack.push(i); } };
+  for (let x = 0; x < mw; x++) { visit(x); visit((mh - 1) * mw + x); }
+  for (let y = 0; y < mh; y++) { visit(y * mw); visit(y * mw + mw - 1); }
+  while (stack.length) {
+    const i = stack.pop()!, x = i % mw;
+    if (x > 0) visit(i - 1);
+    if (x < mw - 1) visit(i + 1);
+    if (i >= mw) visit(i - mw);
+    if (i < mw * (mh - 1)) visit(i + mw);
+  }
+  return out;
+}
+
+/**
+ * The card once more, worked out by hand. Every browser draws a line a little differently, which nobody can see. But where several
+ * phones work out the same show, a creature must not be a pixel wider on one of them.
+ */
+function trace(d: Doodle, eyes: [number, number, number][], rim: number, x0: number, y0: number, sx: number, sy: number, mw: number, mh: number): Uint8Array {
+  const m = new Uint8Array(mw * mh);
+  const dab = (ax: number, ay: number, bx: number, by: number, r: number) => {
+    const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, r2 = r * r;
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r - x0) / sx)), i1 = Math.min(mw - 1, Math.ceil((Math.max(ax, bx) + r - x0) / sx)), j0 = Math.max(0, Math.floor((Math.min(ay, by) - r - y0) / sy)), j1 = Math.min(mh - 1, Math.ceil((Math.max(ay, by) + r - y0) / sy));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      if (m[j * mw + i]) continue; const px = x0 + (i + 0.5) * sx - ax, py = y0 + (j + 0.5) * sy - ay; let t = l ? (px * dx + py * dy) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = px - dx * t, ey = py - dy * t; if (ex * ex + ey * ey <= r2) m[j * mw + i] = 1;
+    }
+  };
+  for (const s of d.s) {
+    if (s.c === 11 || s.p.length < 2) continue; const p = s.p, n = p.length >> 1, r = s.w / 2 + rim; let x = p[0]!, y = p[1]!; if (n === 1) { dab(x, y, x, y, r); continue; }
+    // the same curve as strokePath draws, in four short pieces for every bend
+    for (let i = 1; i < n - 1; i++) {
+      const cx = p[i * 2]!, cy = p[i * 2 + 1]!, ex = (cx + p[i * 2 + 2]!) / 2, ey = (cy + p[i * 2 + 3]!) / 2, ax = x, ay = y;
+      for (let q = 1; q <= 4; q++) { const t = q / 4, u = 1 - t, nx = u * u * ax + 2 * u * t * cx + t * t * ex, ny = u * u * ay + 2 * u * t * cy + t * t * ey; dab(x, y, nx, ny, r); x = nx; y = ny; }
+    }
+    dab(x, y, p[n * 2 - 2]!, p[n * 2 - 1]!, r);
+  }
+  for (const [x, y, r] of eyes) dab(x, y, x, y, r + rim * 0.55);
+  return m;
 }
 
 function convex(p: { x: number; y: number }[]): { x: number; y: number }[] {

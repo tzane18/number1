@@ -1,4 +1,5 @@
-import { NEAR } from '../../shared/near';
+import { ALONE, NEAR } from '../../shared/near';
+import { dice } from '../../shared/steady';
 import * as THREE from 'three';
 import { clamp, damp, lerp, smooth } from '../../shared/rng';
 import type { Doodle } from '../../shared/doodle';
@@ -229,7 +230,9 @@ export class World {
   /** Screen position in pixels of a point in the world, for DOM overlays. */
   screen(x: number, y: number, z: number): { x: number; y: number; on: boolean } { const v = V.set(x, y, z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 }; }
 
-  frame(dt: number) {
+  frame(dt: number) { this.step(dt); this.draw(); }
+  /** Everybody and everything moves on by this much. */
+  step(dt: number) {
     const act = dt * this.slow;
     this.t += act;
     this.stop -= dt;
@@ -252,10 +255,13 @@ export class World {
     for (const f of this.ticks) f(act, this.t);
     this.sun.target.position.set(s.lx, s.ly * 0.4, s.lz); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 50);
     for (const [u, t] of [...this.tags]) if (!t.update(dt, u, this.cam)) { t.dispose(); this.tags.delete(u); const n = this.names.get(u); if (n) { this.tag(u, n.text, n); this.tags.get(u)?.update(0, u, this.cam); } }
+  }
+  /** And this is what it looks like. */
+  draw() {
     if (this.blind) return;
     // a tired laptop draws the shadows only for every second picture, which is hard to see and saves a lot
     const map = this.renderer.shadowMap; map.autoUpdate = this.quality > 0.65; if (!map.autoUpdate && (this.odd = !this.odd)) map.needsUpdate = true;
-    this.renderer.render(this.scene, this.cam);
+    dice.aside(() => this.renderer.render(this.scene, this.cam));
   }
   private asp = 0;
 }
@@ -273,8 +279,8 @@ class Tag {
   private s: THREE.Sprite; private life = 0;
   /** `small` is a second word in grey, for contestants who are not really here */
   constructor(scene: THREE.Scene, readonly text: string, colour: string, public left: number, private size: number, small = '') {
-    // on one phone there is only one person, so everybody else is from the house anyway
-    const plain = !!small; if (NEAR) { this.size *= small ? 1.6 : 1.5; if (small === 'house') small = ''; }
+    // where one person plays alone, everybody else is from the house anyway
+    const plain = !!small; if (NEAR) { this.size *= small ? 1.6 : 1.5; if (ALONE && small === 'house') small = ''; }
     const c = document.createElement('canvas'), g = c.getContext('2d')!, F = '800 54px Shantell, sans-serif', S = '700 38px Shantell, sans-serif';
     g.font = S; const extra = small ? Math.ceil(g.measureText(small).width) + 18 : 0; g.font = F; const tw = Math.ceil(g.measureText(text).width), w = tw + 56 + extra, h = 84; c.width = w; c.height = h;
     g.font = F; g.fillStyle = plain ? '#fffdf6' : colour; g.strokeStyle = plain ? colour : '#fffdf6'; g.lineWidth = 7; g.beginPath(); g.roundRect(5, 5, w - 10, h - 10, 26); g.fill(); g.stroke();

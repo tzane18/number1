@@ -48,7 +48,7 @@ if (want('web')) {
     bundle: true, format: 'esm', splitting: true, minify: !dev, sourcemap: dev ? 'inline' : false, target,
     outdir: join(web, 'a'), entryNames: '[name]-[hash]', chunkNames: 'c-[hash]', assetNames: '[name]-[hash]', metafile: true,
     loader: { '.woff2': 'file', '.svg': 'text', '.png': 'file', '.jpg': 'file' }, define: { __DEV__: String(dev), __BUILD__: JSON.stringify(stamp) }, logLevel: 'warning', legalComments: 'none',
-    supported: { destructuring: true }, // it works everywhere we go; the tool frets about one rare corner of it
+    supported: { destructuring: true, /* it works everywhere we go; the tool frets about one rare corner of it */ 'exponent-operator': false /* the same powers on every phone */ },
     plugins: [scan, css2], external: ['/fonts/*', '/audio/*'], // served from public/ as they are
   });
   const old = ['es2019', 'safari12', 'chrome70', 'firefox68'], stamp = await audioStamp(), all = await Promise.all([page('phone', old), page('stage', ['es2022', 'safari15.4', 'chrome100']), page('solo', old)]);
@@ -56,6 +56,8 @@ if (want('web')) {
   const files = Object.entries(res.metafile.outputs);
   const find = (name, ext) => { const f = files.find(([p, o]) => o.entryPoint?.endsWith(name) || (p.endsWith(ext) && p.includes('/' + name.split('/').at(-2) + '-') && ext === '.css')); return f && '/a/' + f[0].split('/').at(-1); };
   const js = { phone: find('src/phone/main.ts', '.js'), stage: find('src/stage/main.ts', '.js'), solo: find('src/solo/main.ts', '.js') };
+  // on the TV page the shared dice have to be on the table before anything else reaches for them, so this goes straight into the page
+  const first = (await build({ entryPoints: [join(root, 'src/stage/first.ts')], bundle: true, format: 'iife', minify: true, write: false, target: ['es2022', 'safari15.4', 'chrome100'], logLevel: 'warning' })).outputFiles[0].text.trim();
   const css = {};
   for (const [p, o] of files) if (o.entryPoint && o.cssBundle) css[/src\/(\w+)\//.exec(o.entryPoint)[1]] = '/a/' + o.cssBundle.split('/').at(-1);
   if (existsSync(join(root, 'public'))) await cp(join(root, 'public'), web, { recursive: true, filter: f => !f.endsWith('/audio/sfx') });
@@ -68,7 +70,7 @@ if (want('web')) {
   }
   for (const [page, file] of [['phone', 'index.html'], ['stage', 'tv.html'], ['solo', 'solo.html']]) {
     let html = await readFile(join(root, 'src', page, 'index.html'), 'utf8');
-    html = html.replace('<!--css-->', css[page] ? `<link rel="stylesheet" href="${css[page]}">` : '').replace('<!--js-->', `<script type="module" src="${js[page]}" onerror="boot()"></script>`);
+    html = html.replace('<!--css-->', css[page] ? `<link rel="stylesheet" href="${css[page]}">` : '').replace('<!--js-->', () => (page === 'stage' ? `<script>${first}</script>\n` : '') + `<script type="module" src="${js[page]}" onerror="boot()"></script>`);
     await writeFile(join(web, file), html);
   }
   await writeFile(join(web, '_headers'), '/a/*\n  Cache-Control: public, max-age=31536000, immutable\n/audio/*\n  Cache-Control: public, max-age=604800\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n');

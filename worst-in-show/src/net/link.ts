@@ -1,4 +1,5 @@
 import { NEAR } from '../shared/near';
+import { chance } from '../shared/steady';
 import { CLOSE } from '../shared/wire';
 
 /**
@@ -119,7 +120,7 @@ export class Link {
 
   private retry() {
     if (this.stopped) return;
-    const wait = [80, 300, 700, 1300, 2200][Math.min(this.tries++, 4)]! + Math.random() * 300;
+    const wait = [80, 300, 700, 1300, 2200][Math.min(this.tries++, 4)]! + chance() * 300;
     this.timer = window.setTimeout(() => this.connect(), wait);
   }
 
