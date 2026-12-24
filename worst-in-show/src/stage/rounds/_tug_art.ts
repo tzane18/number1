@@ -19,11 +19,17 @@ export const COW = new Pen(8, 62)
   .eyes([410, 480, 58], [590, 475, 64]).done();
 export const PARROT = new Pen(7, 67).scrub(4, 100, 390, 350, 590, 690, 6).oval(0, 22, 490, 520, 165, 235).scrub(1, 60, 530, 450, 630, 620, 4).oval(0, 18, 580, 545, 80, 130)
   .line(3, 60, 335, 405, 255, 435, 335, 470).line(0, 18, 345, 380, 215, 425, 340, 495).line(6, 54, 530, 740, 600, 900).line(0, 18, 480, 745, 560, 940, 650, 890, 580, 720).line(1, 44, 440, 300, 410, 180).line(3, 44, 490, 290, 500, 160).line(1, 44, 540, 305, 590, 200).eyes([405, 400, 56]).done();
+/** all wool and one opinion */
+export const SHEEP = [0, 1, 2, 3, 4, 5, 6, 7, 8].reduce((q, i) => q.oval(0, 20, 500 + Math.cos(i * 0.7) * 215, 560 + Math.sin(i * 0.7) * 150, 84, 76), new Pen(6, 72))
+  .scrub(11, 120, 340, 450, 660, 680, 5).line(0, 50, 410, 500, 305, 545).line(0, 50, 590, 500, 695, 545).scrub(0, 90, 440, 490, 560, 660, 4).scrub(11, 70, 430, 415, 570, 435, 1).eyes([452, 535, 50], [552, 532, 55]).done();
 /** the very small things that decide very large contests */
 const FEATHER = new Pen(6, 68).scrub(11, 70, 400, 260, 600, 680, 7).line(0, 18, 500, 880, 480, 560, 540, 180).line(0, 18, 490, 740, 340, 520, 420, 260, 545, 170, 640, 330, 610, 560, 495, 740).line(0, 12, 485, 600, 390, 500).line(0, 12, 490, 500, 600, 420).done();
 const BUTTERFLY = new Pen(6, 69).scrub(8, 80, 260, 300, 440, 470, 4).scrub(3, 80, 560, 300, 740, 470, 4).scrub(2, 60, 330, 580, 450, 700, 3).scrub(2, 60, 550, 580, 670, 700, 3).oval(0, 20, 350, 390, 140, 130).oval(0, 20, 650, 390, 140, 130).oval(0, 20, 390, 640, 100, 90).oval(0, 20, 610, 640, 100, 90).line(0, 40, 500, 330, 500, 740).line(0, 14, 495, 320, 440, 200).line(0, 14, 505, 320, 560, 200).eyes([475, 350, 34], [530, 350, 38]).done();
 const LADYBIRD = new Pen(6, 70).scrub(1, 100, 340, 420, 660, 660, 5).oval(0, 24, 500, 560, 220, 180).line(0, 22, 500, 390, 505, 740).dot(0, 62, 400, 520).dot(0, 62, 420, 650).dot(0, 62, 600, 520).dot(0, 62, 590, 650).scrub(0, 60, 420, 320, 580, 370, 2).eyes([450, 330, 48], [555, 330, 52]).done();
-const PIG = new Pen(8, 63)
+// two more for a long afternoon
+const BEE = new Pen(6, 73).scrub(3, 90, 350, 490, 650, 640, 4).oval(0, 22, 500, 565, 205, 135).line(0, 44, 455, 460, 455, 670).line(0, 44, 560, 455, 560, 675).scrub(11, 60, 390, 330, 460, 380, 2).scrub(11, 60, 550, 320, 630, 370, 2).oval(0, 18, 425, 355, 95, 75).oval(0, 18, 590, 345, 100, 78).line(0, 16, 330, 490, 260, 420).eyes([360, 535, 42]).done();
+const PEA = new Pen(6, 74).scrub(4, 110, 400, 450, 600, 650, 5).oval(0, 24, 500, 550, 175, 170).line(0, 16, 440, 640, 500, 665, 565, 635).eyes([445, 530, 46], [560, 525, 50]).done();
+export const PIG = new Pen(8, 63)
   .scrub(8, 100, 280, 440, 720, 740, 6).oval(0, 22, 500, 590, 270, 200).oval(8, 60, 420, 620, 50, 36).oval(0, 20, 420, 620, 92, 66).dot(0, 30, 392, 620).dot(0, 30, 448, 620)
   .line(8, 44, 330, 420, 300, 320, 420, 390).line(0, 18, 320, 440, 285, 310, 430, 392).line(8, 44, 580, 400, 660, 320, 670, 440).line(0, 18, 570, 395, 670, 305, 690, 445)
   .line(8, 26, 760, 560, 820, 520, 800, 590, 860, 560).eyes([360, 510, 44], [500, 505, 50]).done();
@@ -60,7 +66,7 @@ export interface Yard { line: Line; /** how far down the mud is */ floor: number
 /** how much higher each row stands than the one in front */
 export const LIFT = 0.5;
 /** The farm at golden hour: a barn, haystacks, a windmill, and a very deep puddle. */
-export function yard(g: Game, o: { X: number; W: number; teams: { name: string; c: string; veg: keyof typeof VEG }[]; boxX: number[]; boxY: number; hand: number; house: boolean; sc: number; rows: number[]; ed: Twist }): Yard {
+export function yard(g: Game, o: { X: number; W: number; teams: { name: string; c: string; veg: keyof typeof VEG }[]; boxX: number[]; boxY: number; hand: number; house: boolean; sc: number; rows: number[]; ed: Twist; /** how many pulls win it */ need: number }): Yard {
   const w = g.world, { X, W } = o, B = -7.5, cliff = o.ed === 'cliff', night = o.ed === 'whisper', floor = cliff ? -12 : 0, G = W + 0.5, bx = cliff ? -(G + 5.6) : -X * 0.46, both = [-1, 1];
   if (!cliff) { const f = ground(X * 5, 70, '#e0ba74'); f.position.z = 10; w.set.add(f); }
   else {
@@ -116,12 +122,12 @@ export function yard(g: Game, o: { X: number; W: number; teams: { name: string; 
     for (const s of [-1, 1]) w.add(slab(0.18, y + 0.6, 0.18, '#b98d57', { raw: true }), x + s * 2, 0, z - 0.1);
     w.add(poster(sw, 1.5, (c, a, b) => { c.fillStyle = t.c; c.fillRect(0, 0, a, b); c.strokeStyle = '#fffaf0'; c.lineWidth = 9; c.strokeRect(12, 12, a - 24, b - 24); letter(c, t.name, a / 2, b * 0.54, a * 0.6, b * 0.6, { font: FONT.show, colour: '#ffffff', weight: 400 }); }), x, y, z);
     w.prop(VEG[t.veg], 1.5, x - 2.05, y + 0.02, z + 0.12); w.prop(VEG[t.veg], 1.5, x + 2.05, y + 0.02, z + 0.12);
-    pips.push([0, 1].map(k => { const m = disc(0.42, 0.14, '#b98d57', 28); m.rotation.x = Math.PI / 2; w.add(m, x + (k - 0.5) * 1.15, y - 0.55, z + 0.12); return m; }));
+    pips.push(Array.from({ length: o.need }, (_, k) => { const m = disc(0.42, 0.14, '#b98d57', 28); m.rotation.x = Math.PI / 2; w.add(m, x + (k - (o.need - 1) / 2) * 1.15, y - 0.55, z + 0.12); return m; }));
   });
   let reg: Puppet | null = null, dot: Puppet | null = null;
   if (!o.house) { judges(w, 0, -5.4); reg = w.extra(REGINALD, '#24305e'); dot = w.extra(DOT, '#f56fae'); reg.place(-1.05, 0.35, -5.9); dot.place(1.05, 0.35, -5.9); if (night) { reg.mood = dot.mood = 'sad'; reg.spin = 0.3; dot.spin = -0.25; const l = [reg, dot]; let z = 0; w.every(dt => { z -= dt; if (z < 0) { z = 0.9; const u = l[Math.random() < 0.5 ? 0 : 1]!; w.bits.burst('zed', u.x, 3, -5, 1, { speed: 0.4, up: 1.3, gravity: -0.7, size: 0.6, life: 2, colours: ['#ffffff'] }); } }); } }
-  const len = (X + 8) * 2, line = o.ed === 'trousers' ? trousers(w, len, o.hand) : hemp(w, len, o.hand);
-  const straws = [FEATHER, BUTTERFLY, LADYBIRD].map(d => { const q = w.prop(d, 0.95, 0, -50, 0); q.mesh.visible = false; return q; });
+  const len = (X + 8) * 2, line = o.ed === 'trousers' ? trousers(w, len, o.hand, g.span(3, 3, 5)) : hemp(w, len, o.hand);
+  const straws = [FEATHER, BUTTERFLY, LADYBIRD, ...g.span([], [], [BEE, PEA])].map(d => { const q = w.prop(d, 0.95, 0, -50, 0); q.mesh.visible = false; return q; });
   return { line, floor, straws, pips, crates, reg, dot, pigs, board(side, wins) { pips[side]!.forEach((m, k) => { if (k < wins) m.material = [corrugated(), paint('#ffd34d'), paint('#ffd34d')]; }); } };
 }
 function hayEnd(r: number) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; g.fillStyle = '#edc558'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#b98422'; g.lineWidth = 3; g.beginPath(); for (let a = 0; a < 44; a += 0.2) g.lineTo(64 + Math.cos(a) * a * 1.4, 64 + Math.sin(a) * a * 1.4); g.stroke(); void r; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map: t, roughness: 1 }); }

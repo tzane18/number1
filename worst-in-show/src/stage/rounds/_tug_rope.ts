@@ -28,9 +28,9 @@ export function hemp(w: World, len: number, hand: number): Line {
 }
 function ropeTex(len: number) { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d')!; g.fillStyle = '#e7c993'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#8f6233'; g.lineWidth = 9; for (let i = -1; i < 3; i++) { g.beginPath(); g.moveTo(0, i * 32); g.lineTo(64, i * 32 + 32); g.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, len * 1.5); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
-/** Sir Reginald's trousers, doing the splits. A fresh pair for every pull, because of what happens to them. */
-export function trousers(w: World, len: number, hand: number): Line {
-  const g = new THREE.Group(), L = len / 2, S = hand / 1.1, maps = [cloth(0), cloth(1), cloth(2)];
+/** Sir Reginald's trousers, doing the splits. A fresh pair for every pull, because of what happens to them. He has packed `pairs`. */
+export function trousers(w: World, len: number, hand: number, pairs = 3): Line {
+  const g = new THREE.Group(), L = len / 2, S = hand / 1.1, maps = Array.from({ length: pairs }, (_, i) => cloth(i));
   // the seam in the middle is a zigzag, so that when they rip they look ripped
   const seam = [0, 1.3, 0.16, 0.95, -0.14, 0.6, 0.15, 0.25, -0.13, -0.1, 0.12, -0.45, 0, -0.8];
   const half = (d: 1 | -1) => {
@@ -45,7 +45,7 @@ export function trousers(w: World, len: number, hand: number): Line {
   let k = 0, off = -1, gone = 0, t0 = { x: 0, y: 0 }, floor = 0;
   return {
     g, perch: 1.6 * S,
-    fresh(n) { k = 0; off = -1; gone = 0; for (const q of two) { if (q.h.parent !== g) g.add(q.h); q.h.position.set(0, 0, 0); q.h.rotation.set(0, 0, 0); q.h.scale.setScalar(1); q.mat.map = maps[n % 3]!; q.mat.needsUpdate = true; } if (tag.parent !== g) g.add(tag); tag.position.set(0, 0.86, 0.17); tag.rotation.z = -0.05; },
+    fresh(n) { k = 0; off = -1; gone = 0; for (const q of two) { if (q.h.parent !== g) g.add(q.h); q.h.position.set(0, 0, 0); q.h.rotation.set(0, 0, 0); q.h.scale.setScalar(1); q.mat.map = maps[n % pairs]!; q.mat.needsUpdate = true; } if (tag.parent !== g) g.add(tag); tag.position.set(0, 0.86, 0.17); tag.rotation.z = -0.05; },
     taut(q) { k = q; },
     snap(dir, fl) { off = dir > 0 ? 0 : 1; gone = 0; floor = fl; const h = two[off]!.h; t0 = { x: g.position.x, y: g.position.y }; w.set.add(h); h.scale.setScalar(S); h.position.set(t0.x, t0.y, 0.4); h.add(tag); tag.position.x = off ? 0.6 : -0.6; tag.rotation.z = 0.5; },
     update(dt, v, t) {
@@ -58,10 +58,12 @@ export function trousers(w: World, len: number, hand: number): Line {
   };
 }
 function cloth(kind: number) {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!, [a, b, d] = [['#d8392f', '#7d1f1a', '#ffd34d'], ['#2f7fd1', '#ffffff', '#ffffff'], ['#8a3fd1', '#ffc61a', '#ffc61a']][kind]!;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!, [a, b, d] = [['#d8392f', '#7d1f1a', '#ffd34d'], ['#2f7fd1', '#ffffff', '#ffffff'], ['#8a3fd1', '#ffc61a', '#ffc61a'], ['#23994a', '#ffe58a', '#ffe58a'], ['#f0508e', '#fff0d0', '#1d1a26']][kind]!;
   g.fillStyle = a!; g.fillRect(0, 0, 128, 128);
   if (kind === 0) { g.globalAlpha = 0.6; g.fillStyle = b!; g.fillRect(0, 34, 128, 30); g.fillRect(34, 0, 30, 128); g.globalAlpha = 1; g.fillStyle = d!; g.fillRect(0, 96, 128, 7); g.fillRect(96, 0, 7, 128); }
   else if (kind === 1) { g.fillStyle = b!; for (const [x, y] of [[32, 32], [96, 96]] as const) { g.beginPath(); g.arc(x, y, 21, 0, 7); g.fill(); } }
-  else { g.fillStyle = b!; g.fillRect(0, 0, 26, 128); g.fillRect(64, 0, 26, 128); }
+  else if (kind === 2) { g.fillStyle = b!; g.fillRect(0, 0, 26, 128); g.fillRect(64, 0, 26, 128); }
+  else if (kind === 3) { g.strokeStyle = b!; g.lineWidth = 15; for (const y of [-32, 32, 96, 160]) { g.beginPath(); for (let x = -32; x <= 160; x += 32) g.lineTo(x, y + ((x / 32) % 2 ? 20 : -20)); g.stroke(); } }
+  else for (const [x, y] of [[32, 32], [96, 96]] as const) { g.fillStyle = b!; g.beginPath(); g.moveTo(x, y - 30); g.lineTo(x + 24, y); g.lineTo(x, y + 30); g.lineTo(x - 24, y); g.fill(); g.fillStyle = d!; g.fillRect(x - 5, y - 5, 10, 10); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.85, 0.85); t.colorSpace = THREE.SRGBColorSpace; return t;
 }

@@ -107,13 +107,13 @@ const within = (p: number[], x: number, y: number) => { let q = false; for (let 
 const room = (p: number[], x: number, y: number) => { if (!within(p, x, y)) return -1; let m = Infinity; for (let i = 0; i < p.length; i += 2) m = Math.min(m, Math.hypot(p[i]! - x, p[i + 1]! - y)); return m; };
 /** Put candles or a couple on a cake so that a perfect cut still exists, but not the lazy one. */
 export function dress(kind: 'candles' | 'couple', p: number[], want: number, rng: Rng, n = 4): Top[] {
-  const angles = Array.from({ length: 18 }, (_, i) => (i / 18) * Math.PI), ideal = angles.flatMap(a => (want === 0.5 ? [want] : [want, 1 - want]).map(w => perfect(p, a, w)));
+  const angles = Array.from({ length: 18 }, (_, i) => (i / 18) * Math.PI), ideal = angles.flatMap(a => (want === 0.5 ? [want] : [want, 1 - want]).map(w => perfect(p, a, w))), easy = [0, 9].map(i => perfect(p, angles[i]!, want));
   let best: Top[] = [], top = -Infinity;
   for (let go = 0; go < 60; go++) {
     const l: Top[] = [], gap = kind === 'candles' ? 185 : 240, need = Math.max(38, (kind === 'candles' ? 92 : 105) - go * 0.8), m = kind === 'candles' ? n : 2;
     for (let i = 0; i < 260 && l.length < m; i++) { const x = rng.range(90, 910), y = rng.range(120, 880); if (room(p, x, y) < need || l.some(t => Math.hypot(t.x - x, t.y - y) < gap)) continue; const r = kind === 'candles' ? Math.round(rng.range(-0.9, 0.9) * 100) / 100 : 0, up = kind === 'candles' ? 190 : 150, dn = kind === 'candles' ? 90 : 120; if (go < 34 && (!within(p, x + Math.sin(r) * up, y - Math.cos(r) * up) || !within(p, x - Math.sin(r) * dn, y + Math.cos(r) * dn))) continue; l.push({ k: kind === 'candles' ? 'candle' : l.length ? 'bride' : 'groom', x: Math.round(x), y: Math.round(y), r }); }
     if (l.length < Math.min(m, 2)) continue;
-    const clean = ideal.filter(c => !fine(l, c)).length / ideal.length, lazy = [0, 9].filter(i => fine(l, perfect(p, angles[i]!, want))).length, v = (clean >= 0.16 ? 3 : clean * 6) + lazy + l.length * 0.3 - (clean > 0.6 ? 1 : 0); if (v > top) { top = v; best = l; }
+    const clean = ideal.filter(c => !fine(l, c)).length / ideal.length, lazy = easy.filter(c => fine(l, c)).length, v = (clean >= 0.16 ? 3 : clean * 6) + lazy + l.length * 0.3 - (clean > 0.6 ? 1 : 0); if (v > top) { top = v; best = l; }
     if (top >= 5 + m * 0.3) break;
   }
   return best;
@@ -135,11 +135,13 @@ export function drawTop(g: CanvasRenderingContext2D, t: Top) {
 }
 
 // ------------------------------------------------------------ cakes that will not hold still
-/** How much of each kind of misbehaviour. All of them keep the pieces in proportion, so nobody is cheated. */
-export interface Jig { hop?: number; swing?: number; puff?: number; wob?: number }
+/** How much of each kind of misbehaviour, and how fast it all goes. All of them keep the pieces in proportion, so nobody is cheated. */
+export interface Jig { hop?: number; swing?: number; puff?: number; wob?: number; fast?: number }
+/** The same misbehaviour, only more or less of it. */
+export const calmer = (j: Jig, k: number): Jig => { const o = { ...j }; for (const q of ['hop', 'swing', 'puff', 'wob'] as const) if (o[q]) o[q]! *= k; return o; };
 /** Where the cake is at this moment, as a canvas matrix in cake units. The phone and the TV both ask here. */
 export function pose(j: Jig, t: number, k = 1): [number, number, number, number, number, number] {
-  let x = 0, y = 0, turn = 0, sx = 1, sy = 1, lean = 0;
+  let x = 0, y = 0, turn = 0, sx = 1, sy = 1, lean = 0; t *= j.fast ?? 1;
   if (j.hop) { x += Math.sin(t / 520) * 105 * j.hop * k; y -= Math.abs(Math.sin(t / 260)) * 46 * j.hop * k; turn += Math.sin(t / 520 + 0.8) * -0.1 * j.hop * k; }
   if (j.swing) turn += Math.sin(t / 950) * 1.05 * j.swing * k;
   if (j.puff) { const s = 1 - (0.5 - 0.5 * Math.cos(t / 430)) * 0.42 * j.puff * k; sx *= s; sy *= s; }

@@ -2,7 +2,7 @@ import { h } from '../../dom';
 import type { CustomPad } from '../../../shared/proto';
 import { frames, type Make } from '../types';
 
-interface TugPad extends CustomPad { /** when to shout, TV ms */ beats: number[]; tone: string; team: string; /** tonight the captain may only mouth it */ quiet?: boolean }
+interface TugPad extends CustomPad { /** when to shout, TV ms */ beats: number[]; tone: string; team: string; /** tonight the captain may only mouth it */ quiet?: boolean; /** how many ms off is still good */ near?: number }
 
 /** Only the captain sees this: a drum that swells and then goes BANG. The captain shouts, the family pulls. */
 const tug: Make<TugPad> = (pad, ctx) => {
@@ -11,12 +11,13 @@ const tug: Make<TugPad> = (pad, ctx) => {
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%';
   const el = h('div.pad', { style: `touch-action:none;justify-content:space-between;background:${pad.tone};color:#fff` }, cv, top, foot);
   const c = cv.getContext('2d')!;
+  const near = pad.near ?? 260;
   let beats = pad.beats, hit = 0, bang = 0, done = -1, word = '';
   el.addEventListener('pointerdown', e => {
     e.preventDefault(); const t = ctx.now(); hit = 1; ctx.play('down'); ctx.buzz(14);
     ctx.send({ n: 1, t });
     const d = beats.reduce((m, b) => (Math.abs(t - b) < Math.abs(m) ? t - b : m), 9999);
-    word = Math.abs(d) < 130 ? 'PERFECT!' : Math.abs(d) < 260 ? 'Good!' : '';
+    word = Math.abs(d) < near / 2 ? 'PERFECT!' : Math.abs(d) < near ? 'Good!' : '';
   });
   frames(el, dt => {
     const q = Math.min(2, devicePixelRatio || 1), w = el.clientWidth, H = el.clientHeight;

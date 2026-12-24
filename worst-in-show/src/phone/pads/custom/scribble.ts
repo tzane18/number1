@@ -41,7 +41,7 @@ const wall: Make<Wall> = (pad, ctx) => {
 };
 
 /** The return visits: the same pen and the same scribble, with one thing gone wrong. */
-interface Sketch extends CustomPad { rule: 'shut' | 'one' | 'turn'; ask: string; sub: string; end: number; under: Doodle }
+interface Sketch extends CustomPad { rule: 'shut' | 'one' | 'turn'; ask: string; sub: string; end: number; under: Doodle; /** faint lines to draw along */ guide?: Doodle; /** only these inks */ inks?: number[]; /** how fast the paper turns, 1 as usual */ pace?: number; /** the usual number of seconds, when this time there are more or fewer: the paper then speeds up in step with them */ full?: number }
 const PENS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const AGAIN = { shut: 'Shut them again', one: 'Another line', turn: 'Fiddle with it' }, DONE = { shut: 'So that is what you did.', one: 'That was your line!', turn: 'Is it still moving?' };
 
@@ -52,7 +52,7 @@ const sketch: Make<Sketch> = (pad, ctx) => {
   const canvas = document.createElement('canvas'), c = canvas.getContext('2d')!, tip = h('i', { style: 'position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:5px solid #1d1a26;background:#ffd34d;display:none;pointer-events:none' });
   const sheet = h('div.sheet', rule === 'turn' ? { style: 'border-radius:50%;overflow:hidden' } : null, canvas, tip), bar = h('i'), barBox = h('div.bar', null, bar), ask = h('div.ask', null, h('b', null, pad.ask), h('div.small', null, pad.sub));
   if (rule === 'turn') canvas.style.borderRadius = '50%';
-  const inks = PENS.map(i => press(h('button.ink' + (i ? '' : '.on'), { style: `background:${INKS[i]}`, 'aria-label': 'ink ' + i }), () => { ink = i; inks.forEach((b, k) => b.classList.toggle('on', k === i)); ctx.play('tick'); }));
+  const inks = (pad.inks ?? PENS).map(i => press(h('button.ink' + (i ? '' : '.on'), { style: `background:${INKS[i]}`, 'aria-label': 'ink ' + i }), () => { ink = i; inks.forEach((b, k) => b.classList.toggle('on', k === i)); ctx.play('tick'); }));
   const undo = rule === 'turn' ? press(h('button.act', { html: SVG.undo, 'aria-label': 'undo' }), () => { if (d.s.pop()) { dirty = paint = true; ctx.play('tick'); } }) : null;
   const done = press(h('button.btn.go', null, 'Done!'), () => finish(true)), tools = h('div.tools', null, h('div.inks', null, ...inks), h('div.acts', null, undo, done));
   const el = h('div.pad.draw', null, ask, barBox, sheet, tools);
@@ -64,7 +64,7 @@ const sketch: Make<Sketch> = (pad, ctx) => {
     const k = canvas.width / 1000; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#fffdf6'; c.fillRect(0, 0, canvas.width, canvas.width); c.setTransform(k, 0, 0, k, 0, 0);
     // notches round the rim, so that everybody can see it is the paper that moves and not their head
     if (rule === 'turn') { c.strokeStyle = '#e0a52e'; c.lineWidth = 16; c.lineCap = 'round'; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; c.beginPath(); c.moveTo(500 + Math.cos(a) * 455, 500 + Math.sin(a) * 455); c.lineTo(500 + Math.cos(a) * 484, 500 + Math.sin(a) * 484); c.stroke(); } }
-    paintInk(c, pad.under); if (rule !== 'shut') paintInk(c, cur ? { s: [...d.s, cur], e: [] } : d);
+    paintInk(c, pad.under); if (pad.guide) { c.save(); c.globalAlpha = 0.16; c.setLineDash([26, 26]); paintInk(c, pad.guide); c.restore(); } if (rule !== 'shut') paintInk(c, cur ? { s: [...d.s, cur], e: [] } : d);
   };
   const at = (): [number, number] => { const r = sheet.getBoundingClientRect(), x = ((px - r.left) / r.width) * 1000 - 500, y = ((py - r.top) / r.height) * 1000 - 500, a = -angle; return [500 + x * Math.cos(a) - y * Math.sin(a), 500 + x * Math.sin(a) + y * Math.cos(a)]; };
   const push = () => { if (!cur) return; const [x, y] = at(), p = cur.p, m = p.length, nx = p[m - 2]! + (x - p[m - 2]!) * 0.62, ny = p[m - 1]! + (y - p[m - 1]!) * 0.62, q = Math.hypot(nx - p[m - 2]!, ny - p[m - 1]!); if (q > 3) { p.push(Math.max(-20, Math.min(1020, nx)), Math.max(-20, Math.min(1020, ny))); far += q; paint = true; if (rule === 'one' && far > (n + 1) * 420) ctx.send({ n: ++n }); } };
@@ -90,11 +90,11 @@ const sketch: Make<Sketch> = (pad, ctx) => {
     const again = pad.end - ctx.now() > 4500 ? press(h('button.btn.pale', null, AGAIN[rule]), () => { sent = false; sentView?.remove(); sentView = null; if (rule !== 'turn') d.s = []; n = d.s.length; paint = true; for (const q of [ask, barBox, sheet, tools]) q.style.display = ''; ctx.send({ n, w: 'again' }); }) : null;
     sentView = h('div.sent', null, h('div.big', null, inkBox(d) ? DONE[rule] : 'Pens down!'), pic, again); for (const q of [ask, sheet, tools]) q.style.display = 'none'; el.append(sentView);
   }
-  const span = Math.max(1000, pad.end - ctx.now());
+  const span = Math.max(1000, pad.end - ctx.now()), q = pad.full ? pad.full / (span / 1000) : 1;
   frames(el, () => {
     layout(); const left = pad.end - ctx.now(), gone = (span - left) / 1000; bar.style.transform = `scaleX(${Math.max(0, Math.min(1, left / span))})`; barBox.classList.toggle('hot', left < 6000);
     if (left <= 0 && !over) { if (!sent) finish(false); over = true; sentView?.querySelector('button')?.remove(); } if (sent) return;
-    if (rule === 'turn') { angle = turned(gone, span / 1000); canvas.style.transform = `rotate(${angle}rad)`; push(); }
+    if (rule === 'turn') { angle = (turned(gone * q, (span / 1000) * q) / q) * (pad.pace ?? 1); canvas.style.transform = `rotate(${angle}rad)`; push(); }
     const t = performance.now(); if (dirty && !cur && t - lastSend > (left < 6000 ? 900 : 3000)) { lastSend = t; dirty = false; ctx.send({ d }); }
     if (paint) { paint = false; repaint(); }
   });

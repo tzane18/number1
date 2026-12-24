@@ -31,8 +31,8 @@ interface Veg { by: Fighter; o: THREE.Object3D; x: number; z: number; y: number;
 const LEG = 0.62, STUMP = 0.1;
 const TOP = 2.4, LEVEL = 0.62, CUSTARD = ['#ffdf6b', '#ffe99a', '#f7c93e'];
 /** what this evening has already seen, so that the next visit gets the rest */
-const seen = new Set<string>();
-const drawer = <T extends string>(g: Game, all: readonly T[], tag: string): T => { let l = all.filter(x => !seen.has(tag + x)); if (!l.length) { for (const x of all) seen.delete(tag + x); l = [...all]; } const x = g.rng.pick(l); seen.add(tag + x); return x; };
+const seen = (g: Game) => g.memo('sumo.seen', () => ({ l: [] as string[] }));
+const drawer = <T extends string>(g: Game, all: readonly T[], tag: string): T => { const m = seen(g); let l = all.filter(x => !m.l.includes(tag + x)); if (!l.length) { m.l = m.l.filter(y => !all.some(x => y === tag + x)); l = [...all]; } const x = g.rng.pick(l); m.l.push(tag + x); return x; };
 const GAGS = ['feast', 'kiss', 'rug', 'pelt'] as const;
 const isF = (b: Fighter | Veg): b is Fighter => 'p' in b;
 
@@ -45,7 +45,7 @@ let S: Stage;
 const frame = (k: number) => { const d = (3.4 + S.D * 2.03) * k * (0.99 + S.sc * 0.06); return { x: 0, y: 2 + d * 0.54, z: d * 0.92, lx: 0, ly: 1.75 + Math.max(0, S.sc - 1.28) * 2.2, lz: lerp(1.2, 0.5, k), fov: 31 }; };
 /** a new cheese for this edition, with its holes or its mould somewhere else every time */
 const wheel = (g: Game, R: number, sc: number, no: number, mid: number): Cheese => {
-  const e = g.edition, spots: Spot[] = [], want = e === 'swiss' ? clamp(Math.round(R * 0.95 - 1.6), 3, 6) : e === 'blue' ? clamp(Math.round(R * 0.8), 4, 7) : 0, r = () => (e === 'swiss' ? g.rng.range(0.86, 1.08) * sc : g.rng.range(1.1, 1.5) * Math.sqrt(sc) * (R / 6.2));
+  const e = g.edition, spots: Spot[] = [], want = e === 'swiss' ? clamp(Math.round(R * 0.95 - 1.6), 3, 6) + g.tough(-1, 0, 0) : e === 'blue' ? clamp(Math.round(R * 0.8), 4, 7) : 0, r = () => (e === 'swiss' ? g.rng.range(0.86, 1.08) * sc * g.tough(0.85, 1, 1.12) : g.rng.range(1.1, 1.5) * Math.sqrt(sc) * (R / 6.2));
   for (let i = 0; i < 300 && spots.length < want; i++) { const q = r(), a = g.rng.range(0, 6.283), d = g.rng.range(mid + q + 0.35, R - q - 0.7); if (d < mid + q + 0.3) continue; const x = Math.cos(a) * d, z = Math.sin(a) * d; if (spots.every(h => Math.hypot(h.x - x, h.z - z) > h.r + q + (e === 'swiss' ? 1.25 * sc : 0.5))) spots.push({ x, z, r: q }); }
   return new Cheese(R, TOP, SPECIAL[e] ?? CHEESES[no % CHEESES.length]!, e === 'swiss' ? { holes: spots } : { mould: spots });
 };
@@ -112,6 +112,8 @@ const sumo: Round = {
     };
     const deal = () => { fs.forEach((f, i) => { const inner = n > 14 && i % 3 === 0, a = (i / n) * Math.PI * 2 + Math.PI / 2 + round * 0.7, q = R * (inner ? 0.44 : n > 14 ? 0.8 : 0.74); f.x = Math.cos(a) * q; f.z = Math.sin(a) * q; }); const to = spread(fs); return to.map(q => ({ x: q.x, z: q.z })); };
     const face = (f: Fighter) => { f.u.face = f.x > 0 ? -1 : 1; };
+    /** How well shoes hold on cheese, above all on the way out. Whoever gets a helping hand holds better there, and may stand a little further over the edge */
+    const grip = (f: Fighter) => (f.x * f.vx + f.z * f.vz > 0 ? g.tough(2.6, 1, 0.8) * g.kind(f.p, 1, 1.4) : g.tough(1.7, 1, 0.8)), toes = (f: Fighter) => -g.kind(f.p, 0.12, 0.3);
     deal().forEach((q, i) => { const f = fs[i]!; f.x = q.x; f.z = q.z; f.y = TOP + 4 + g.rng.range(0, 5); f.vy = -4; f.u.place(q.x, f.y, q.z); face(f); });
     /** a label with news on it is left alone until it has been read, and only then the name comes back */
     const news = new Map<Fighter, number>(), plain = (f: Fighter, my: number) => { if (my !== phase || f.eaten) return; const wait = (news.get(f) ?? 0) - g.now; if (wait > 0.05) g.later(wait, () => plain(f, my)); else w.tag(f.u, f.p.name, { c: f.p.c, size: f.out ? 0.8 : 1 }); };
@@ -174,7 +176,7 @@ const sumo: Round = {
       if (live) for (const b of bodies) {
         const d = Math.hypot(b.x, b.z) || 1e-4, min = mid.r * 1.02 + b.r * 0.8; if (d >= min || b.y > TOP + mid.r * 1.1 || b.y < TOP - 0.3) continue;
         const nx = b.x / d, nz = b.z / d, into = -(b.vx * nx + b.vz * nz); b.x = nx * min; b.z = nz * min; if (into < 0.6) { if (into > 0) { b.vx += nx * into; b.vz += nz * into; } continue; }
-        const kick = into + Math.max(into * 0.45, 3); b.vx += nx * kick; b.vz += nz * kick; mid.hit(-nx, into); { const T = THINGS[mid.kind]; g.play(T.snd, { vol: 0.8, rate: T.rate, pan: b.x / 12 }); if (mid.kind === 'toaster') g.play('boing', { vol: 0.6 }); } w.bits.burst('star', b.x, TOP + 0.8, b.z, 5, { colours: ['#ff7dbb', '#ffffff'], speed: 4 });
+        const kick = into + Math.max(into * 0.45, 3) * g.tough(0.4, 1, 1.35); b.vx += nx * kick; b.vz += nz * kick; mid.hit(-nx, into); { const T = THINGS[mid.kind]; g.play(T.snd, { vol: 0.8, rate: T.rate, pan: b.x / 12 }); if (mid.kind === 'toaster') g.play('boing', { vol: 0.6 }); } w.bits.burst('star', b.x, TOP + 0.8, b.z, 5, { colours: ['#ff7dbb', '#ffffff'], speed: 4 });
         if (isF(b)) { b.vy = 4 + into * 0.32; b.y = Math.max(b.y, TOP + 0.02); b.u.punch(0.4); if (into > 3) { b.cause = 'jelly'; b.by = null; } }
       }
       for (const f of fs) {
@@ -182,10 +184,10 @@ const sumo: Round = {
         if (!f.out) {
           const s = Math.hypot(f.vx, f.vz), air = f.y > TOP + 0.01 || f.vy > 0, room = cheese.room(f.x, f.z), glue = !air && cheese.sticky(f.x, f.z);
           if (glue !== f.stuck) { f.stuck = glue; if (glue && s > 2.5) { g.play('stretch', { vol: 0.6, pan: f.x / 12 }); u.jolt(clamp(f.vx * 0.12, -0.6, 0.6)); w.bits.burst('puff', f.x, TOP + 0.2, f.z, 9, { colours: ['#4a86d8', '#a9d2f2', '#27549c'], speed: 3 }); } }
-          if (!air) { const k = Math.max(0, s - ((glue ? (n > 14 ? 8 : 15) : 4.4) * f.p.body.grip + s * (glue ? (n > 14 ? 2 : 3.4) : 0.8)) * dt) / (s || 1); f.vx *= k; f.vz *= k; }
+          if (!air) { const k = Math.max(0, s - ((glue ? (n > 14 ? 8 : 15) : 4.4) * f.p.body.grip + s * (glue ? (n > 14 ? 2 : 3.4) : 0.8)) * (glue ? 1 : grip(f)) * dt) / (s || 1); f.vx *= k; f.vz *= k; }
           f.x += f.vx * dt; f.z += f.vz * dt;
-          if (air) { f.vy -= 25 * dt; f.y += f.vy * dt; u.spin -= f.vx * dt * 0.75; if (f.y <= TOP && room > -0.12 && f.vy <= 0) { f.y = TOP; f.vy = 0; u.punch(-0.36); w.bits.burst('puff', f.x, TOP + 0.1, f.z, 3, { speed: 2 }); g.play('land', { vol: n > 12 ? 0.18 : 0.35, pan: f.x / 12 }); } }
-          if (room < -0.12 && live && f.y < TOP + 0.6) { f.down = cheese.rim(f.x, f.z) > 0 ? cheese.hole(f.x, f.z) ?? null : null; if (f.down && f.cause === 'self') f.cause = 'hole'; leave(f); f.vy = f.down ? 2.2 : Math.max(f.vy, 3.4); fell.push(f); u.mood = 'flail'; g.play('whoosh', { pan: f.x / 12 }); if (n > 12) w.tag(u, f.p.name, { c: f.p.c, secs: 2.4, size: 0.85 }); }
+          if (air) { f.vy -= 25 * dt; f.y += f.vy * dt; u.spin -= f.vx * dt * 0.75; if (f.y <= TOP && room > toes(f) && f.vy <= 0) { f.y = TOP; f.vy = 0; u.punch(-0.36); w.bits.burst('puff', f.x, TOP + 0.1, f.z, 3, { speed: 2 }); g.play('land', { vol: n > 12 ? 0.18 : 0.35, pan: f.x / 12 }); } }
+          if (room < toes(f) && live && f.y < TOP + 0.6) { f.down = cheese.rim(f.x, f.z) > 0 ? cheese.hole(f.x, f.z) ?? null : null; if (f.down && f.cause === 'self') f.cause = 'hole'; leave(f); f.vy = f.down ? 2.2 : Math.max(f.vy, 3.4); fell.push(f); u.mood = 'flail'; g.play('whoosh', { pan: f.x / 12 }); if (n > 12) w.tag(u, f.p.name, { c: f.p.c, secs: 2.4, size: 0.85 }); }
           else if (!air) { f.y = TOP; u.mood = f.pose ?? (s > 1.3 ? 'run' : room < 0.5 * sc ? 'flail' : f.p.done && f.p.pad?.k === 'sling' ? 'brace' : zones.some(z => cheese.inBite(z, f.x, f.z)) ? 'dizzy' : 'idle'); if (s > 0.6) u.face = f.vx > 0 ? 1 : -1; u.spin = Math.atan2(Math.sin(u.spin), Math.cos(u.spin)); u.spin = damp(u.spin, 0, 11, dt); }
           else u.mood = 'flail';
         } else if (f.down) {
@@ -227,6 +229,7 @@ const sumo: Round = {
       if (inZone && g.rng.chance(0.35 + b.skill * 0.5)) { const z = zones[0]!, s = g.rng.chance(0.5) ? 1 : -1; tx = Math.cos(z.a + s * 1.9) * R * 0.6 - f.x; tz = Math.sin(z.a + s * 1.9) * R * 0.6 - f.z; pow = clamp(0.2 + Math.hypot(tx, tz) / 12, 0.25, 0.8); }
       else if (f.out || !foes.length || g.rng.chance(0.78)) { const t = foes.length ? g.rng.pick(foes) : f; tx = t.x - f.x; tz = t.z - f.z; pow = f.out ? clamp(Math.hypot(tx, tz) / (R * 1.7), 0.3, 1) : clamp(0.35 + Math.hypot(tx, tz) / 9, 0.4, 1) * (edge > 0.6 ? 0.9 : 1); }
       else { tx = -f.x; tz = -f.z; pow = 0.3 + edge * 0.3; }
+      if (!f.out) pow *= g.tough(1.25, 1, 0.88); // the same way on a cheese that holds, or on one that does not
       send({ a: Math.atan2(-tz, tx) + g.rng.bell() * (1 - b.skill) * 0.7, p: clamp(pow + g.rng.bell() * 0.2 * (1.2 - b.skill), 0.15, 1), t: g.ms }); return true;
     };
 
@@ -234,7 +237,7 @@ const sumo: Round = {
     let side = g.rng.chance(0.5) ? 1 : -1;
     const choose = (count: number, big: number) => {
       zones = []; const b = R * big;
-      if (melts) { const least = Math.min(...Array.from({ length: 24 }, (_, i) => S.cheese.edge(i * 0.262))), z: Bite = { a: g.rng.range(0, 6), c: 0, b: 0, ring: Math.max(S.middle.r + 1.9 * sc, least * (best3 ? 0.8 : 0.85)) }; if (z.ring! < least - 0.25) { zones.push(z); S.cheese.warn(z); } return; }
+      if (melts) { const least = Math.min(...Array.from({ length: 24 }, (_, i) => S.cheese.edge(i * 0.262))), z: Bite = { a: g.rng.range(0, 6), c: 0, b: 0, ring: Math.max(S.middle.r + 1.9 * sc, least * (best3 ? g.tough(0.87, 0.8, 0.74) : g.tough(0.9, 0.85, 0.8))) }; if (z.ring! < least - 0.25) { zones.push(z); S.cheese.warn(z); } return; }
       for (let k = 0; k < count; k++) {
         side = -side; let top = -1e9, pick: Bite | null = null;
         for (let i = 0; i < 18; i++) { const q = g.rng.range(-1.25, 0.5), a = side > 0 ? q : Math.PI - q, e = S.cheese.edge(a), c = Math.max(e * 0.96, b + S.middle.r * 1.15 + 0.15), z = { a, c, b }, v = e * 1.4 + on().filter(f => S.cheese.inBite(z, f.x, f.z)).length * 1.3 + g.rng.range(0, 1.6) - S.cheese.holes.filter(h => Math.abs(Math.hypot(h.x - Math.cos(a) * c, h.z - Math.sin(a) * c) - b) < h.r).length * 3; if (v > top) { top = v; pick = z; } }
@@ -295,23 +298,25 @@ const sumo: Round = {
     };
 
     /** true once an evening: a real person is in the custard for the first time and there is still somebody to throw at */
-    const teach = (l: Fighter[]) => { if (seen.has('cabbage') || on().length < 2 || !l.some(f => f.out && !isHouse(f.p))) return false; seen.add('cabbage'); return true; };
+    const teach = (l: Fighter[]) => { const m = seen(g); if (m.l.includes('cabbage') || on().length < 2 || !l.some(f => f.out && !isHouse(f.p))) return false; m.l.push('cabbage'); return true; };
     /** one cheese, from the first launch until one contestant is left on it */
     const bout = async (): Promise<Fighter> => {
-      const turns = best3 ? 4 : n > 14 ? 5 : 6; inBout = true;
+      const turns = best3 ? g.span(3, 4, 4) : g.span(2, n > 14 ? 5 : 6, round ? 3 : n > 14 ? 5 : 6); inBout = true;
       for (let turn = 1; turn <= turns; turn++) {
-        for (const f of fs) f.stuck = f.stuck && !f.out; const alive = on(), late = g.now - began > (best3 ? 42 : n > 14 ? 33 : 36), last = turn === turns || late, secs = turn === 1 ? (round ? 7 : 11) : turn === 2 ? 7 : 6;
+        for (const f of fs) f.stuck = f.stuck && !f.out; const alive = on(), late = g.now - began > (best3 ? g.span(24, 42, 70) : (n > 14 ? 33 : 36) * g.tough(0.8, 1, 1) + g.span(0, 0, round * 30)), last = turn === turns || late, secs = turn === 1 && !round ? g.tough(14, 11, 9) : turn < 3 ? g.tough(9, 7, 5.5) : g.tough(8, 6, 4.5), till = g.ms + secs * 1000;
         for (const f of fs) { f.by = null; f.cause = 'self'; } urgent = 0; names();
         if (teach(fs)) void g.say('sumo.cabbage', { queue: true }).catch(() => {}); // or here, if it was the mouse that put them there
         // from the second launch on, the red part is about to be eaten
-        if (last && alive.length > 2) mouse.aim(mouse.mx, -mouse.size, mouse.mz, 6); else if (turn > 1 || round) { choose(turn > 3 || (best3 && turn > 2) || (n > 14 && turn > 1) ? 2 : 1, best3 ? 0.5 : 0.44 + turn * 0.02); const fresh = !mouse.u.visible; if (zones[0] && !melts) lurk(zones[0]); if (fresh && !melts) { g.play('sting'); if (!round || turn > 1) { met = true; void g.say('sumo.mouse').catch(() => {}); } } g.play(melts ? 'bubble' : 'growl', { vol: 0.4, rate: 1.4 }); }
+        if (last && alive.length > 2) mouse.aim(mouse.mx, -mouse.size, mouse.mz, 6); else if (turn > 1 || round) { const hungry = turn + g.tough(-1, 0, 1); choose(hungry > 3 || (best3 && hungry > 2) || (n > 14 && hungry > 1) ? 2 : 1, (best3 ? 0.5 : 0.44 + turn * 0.02) * g.tough(0.86, 1, 1.1)); const fresh = !mouse.u.visible; if (zones[0] && !melts) lurk(zones[0]); if (fresh && !melts) { g.play('sting'); if (!round || turn > 1) { met = true; void g.say('sumo.mouse').catch(() => {}); } } g.play(melts ? 'bubble' : 'growl', { vol: 0.4, rate: 1.4 }); }
         w.look(frame(1.02), 1); // no closer, or the swimmers in front leave the picture
-        g.pads(p => { const f = of(p)!, red = !f.out && zones.some(z => S.cheese.inBite(z, f.x, f.z)), pad: SlingPad = { k: 'sling', veg: !!f.out, label: f.out ? 'Fire a cabbage!' : red ? 'You are on the menu!' : 'Pull back!', sub: f.out ? 'Knock them off' : red ? 'Get off the red bit' : turn === 1 && !round ? (n > 12 && !f.p.bot ? `Look for the ${f.p.cn} shoes` : 'Everyone launches together') : 'Stay on the cheese', end: g.ms + secs * 1000 }; return pad; });
+        g.pads(p => { const f = of(p)!, red = !f.out && zones.some(z => S.cheese.inBite(z, f.x, f.z)), pad: SlingPad = { k: 'sling', veg: !!f.out, label: f.out ? 'Fire a cabbage!' : red ? 'You are on the menu!' : 'Pull back!', sub: f.out ? 'Knock them off' : red ? 'Get off the red bit' : turn === 1 && !round ? (n > 12 && !f.p.bot ? `Look for the ${f.p.cn} shoes` : 'Everyone launches together') : 'Stay on the cheese', end: till }; return pad; });
         g.hud.prompt(last ? 'Last launch!' : turn === 1 ? (round ? 'Pull back!' : 'Pull back and aim!') : alive.length === 2 ? 'Final two!' : `${plural(alive.length, 'contestant')} left`, turn === 1 && !round ? 'Everybody launches together' : last && alive.length > 2 ? 'Nearest the middle is safe' : zones.length && !told ? (melts ? 'The red bit is melting' : 'The mouse eats the red bit') : undefined, true); if (zones.length) told = true; // said once: a tall card covers the back row
         const showdown = alive.length === 2 && n > 2, mine = phase; if (n > 6) g.later(3.4, () => { if (mine === phase && inBout) g.hud.prompt(null); }); if (showdown && !duel && !met) { duel = true; void g.say('sumo.two').catch(() => {}); } met = false;
         // done means aimed, and happy with it: not still dragging
         await g.gather({ secs, done: p => p.done && g.ms - (p.last?.t ?? 0) > (p.bot ? 0 : 900) });
-        await g.wait(0.35); g.hud.prompt(null);
+        await g.wait(0.35);
+        // every phone hands in its last aim when the time is up. From a slow one it may still be on its way
+        const owing = () => g.ms >= till && g.ms < till + 700 && g.players.some(p => !p.bot && p.on && !p.last?.done); if (owing()) await g.loop(() => !owing()); g.hud.prompt(null);
 
         // ---- all the arrows at once: now you know who betrayed you
         for (const f of fs) f.aim = { ...f.p.aim };
@@ -327,7 +332,7 @@ const sumo: Round = {
         for (const f of fs) {
           const dx = Math.cos(f.aim.a), dz = -Math.sin(f.aim.a); if (f.aim.p <= 0.06) continue;
           if (!f.out) { const v = ((2.8 + f.aim.p * 8.6) / Math.sqrt(f.m)) * Math.sqrt(R / 5.7) * (f.stuck ? 0.72 : 1) * (n > 14 ? 1.2 : 1); if (f.stuck) { g.play('stretch', { vol: 0.5, rate: 1.3 }); f.x += dx * 0.2; f.z += dz * 0.2; } f.vx += dx * v; f.vz += dz * v; f.u.punch(0.45); w.bits.burst('puff', f.x, TOP + 0.2, f.z, 5); }
-          else { const o = cabbage(sc), dist = 1.5 + f.aim.p * (R * 1.9), T = 0.75; w.set.add(o); veg.push({ by: f, o, x: f.x, z: f.z, y: 2, vx: (dx * dist) / T, vz: (dz * dist) / T, vy: 9, r: 0.42 * sc, m: 0.6 * clamp(9 / (outs || 1), 0.35, 1), live: 0 }); f.u.punch(0.4); custard.splash(f.x, f.z, 0.35, 0.7); g.play('pop', { vol: 0.5 }); }
+          else { const o = cabbage(sc), dist = 1.5 + f.aim.p * (R * 1.9), T = 0.75; w.set.add(o); veg.push({ by: f, o, x: f.x, z: f.z, y: 2, vx: (dx * dist) / T, vz: (dz * dist) / T, vy: 9, r: 0.42 * sc, m: 0.6 * clamp(9 / (outs || 1), 0.35, 1) * g.tough(0.6, 1, 1.3), live: 0 }); f.u.punch(0.4); custard.splash(f.x, f.z, 0.35, 0.7); g.play('pop', { vol: 0.5 }); }
         }
         let quiet = 0, slowed = false; if (showdown) { w.slow = 0.5; g.later(0.7, () => { if (!savour) w.slow = 1; }); } const inPlay = on().length;
         await g.loop((dt, t) => {
@@ -360,12 +365,12 @@ const sumo: Round = {
 
     /** everybody out, new cheese in, everybody back on */
     const fresh = async (f: Fighter) => {
-      f.pose = 'cheer'; g.play('cheer', { vol: 0.7 }); g.hit(f.u, 2, f.p.c); g.rest('Another cheese is coming!'); g.hud.prompt(`${f.p.name} wins cheese number ${['one', 'two', 'three'][round - 1]}`, undefined, true); w.look({ ...frame(0.72), x: f.x * 0.5, lx: f.x * 0.7 }, 0.6); await g.wait(1.3); void g.say('sumo.fresh').catch(() => {});
+      f.pose = 'cheer'; g.play('cheer', { vol: 0.7 }); g.hit(f.u, 2, f.p.c); g.rest('Another cheese is coming!'); g.hud.prompt(`${f.p.name} wins cheese number ${['one', 'two', 'three', 'four'][round - 1]}`, undefined, true); w.look({ ...frame(0.72), x: f.x * 0.5, lx: f.x * 0.7 }, 0.6); await g.wait(1.3); void g.say('sumo.fresh').catch(() => {});
       g.hud.prompt(null); w.look(frame(1), 0.7); live = false; mouse.aim(mouse.mx, -mouse.size, mouse.mz, 6); const old = S.cheese, mid = S.middle; g.play('bubble'); g.play('slide', { rate: 0.6 });
       const from = fs.map(q => ({ x: q.x, y: q.y, z: q.z })); for (const q of fs) { q.eaten = true; q.u.visible = true; }
       // up go the contestants, down goes the cheese
       await g.loop((_, t) => { const k = smooth(t / 0.7); old.group.position.y = TOP - k * 3.4; mid.group.position.y = -9; fs.forEach((q, i) => { q.down = null; q.u.legLen = LEG; q.u.mood = 'flail'; q.u.y = lerp(from[i]!.y, 7 + (i % 3), k); q.u.spin += 0.1; }); return k >= 1; });
-      old.dispose(); mid.dispose(); S.thing = drawer(g, (['jelly', 'cow', 'toaster'] as const).filter(x => x !== S.thing), 'thing '); S.middle = new Middle(g, S.thing, R, TOP); S.cheese = wheel(g, R * (1 - round * 0.05), sc, round, S.middle.r); w.add(S.cheese.group, 0, 14, 0);
+      old.dispose(); mid.dispose(); S.thing = drawer(g, (['jelly', 'cow', 'toaster'] as const).filter(x => x !== S.thing), 'thing '); S.middle = new Middle(g, S.thing, R, TOP); S.cheese = wheel(g, R * (1 - round * g.span(0.05, 0.05, 0.03)), sc, round, S.middle.r); w.add(S.cheese.group, 0, 14, 0);
       await g.loop((_, t) => { const k = clamp(t / 0.4); S.cheese.group.position.y = lerp(14, TOP, k * k); S.middle.group.position.y = -9; return k >= 1; });
       S.middle.group.position.y = TOP; for (let i = 0; i < 8; i++) custard.splash(Math.cos(i * 0.785) * (R + 1), Math.sin(i * 0.785) * (R + 1), 0.55, 1); g.play('splash', { rate: 0.6 }); g.play('thud', { rate: 0.6 }); w.shake(0.6);
       const to = deal(), at = fs.map(q => ({ x: q.u.x, y: q.u.y, z: q.u.z }));
@@ -373,11 +378,11 @@ const sumo: Round = {
       fs.forEach((q, i) => { Object.assign(q, { x: to[i]!.x, z: to[i]!.z, y: TOP, vx: 0, vz: 0, vy: 0, out: 0, wet: false, eaten: false, down: null, stuck: false, pose: null }); q.u.spin = 0; q.u.punch(-0.45); face(q); }); outs = 0; live = true; g.play('land'); names(); await g.wait(0.35);
     };
 
-    // ---- best of three for a small family, one long bout for a crowd
+    // ---- best of three for a small family, one long bout for a crowd. With more time it is best of five, or two bouts
     let champ = fs[0]!;
     for (;;) {
       champ = await bout(); champ.wins++; for (const f of fs) f.score += f === champ ? 1000 : f.out ? (f.out / n) * 10 : 11; round++;
-      const spent = g.now - began; if ((champ.wins >= 2 && spent > 32) || round >= 3 || spent > (best3 ? 34 : 25)) break;
+      const spent = g.now - began; if ((champ.wins >= g.span(2, 2, 3) && spent > g.span(13, 32, 54)) || round >= g.span(2, 3, best3 ? 5 : 2) || spent > (best3 ? g.span(17, 34, 58) : g.span(13, 25, 99))) break;
       await fresh(champ);
     }
     if (round > 1) champ = [...fs].sort((a, b) => b.wins - a.wins || Number(b === champ) - Number(a === champ))[0]!;

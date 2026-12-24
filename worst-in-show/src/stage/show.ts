@@ -371,9 +371,11 @@ export class Show {
   }
   /** one that nobody has seen yet, as long as there are any */
   private surprise(): Round | undefined { const l = this.games.filter(r => !this.banned.includes(r.id) && r !== this.lastOn), n = (r: Round) => this.visits[r.id] ?? 0, least = Math.min(...l.map(n)); return l.length ? this.rng.pick(l.filter(r => n(r) === least)) : undefined; }
+  /** A record at another difficulty or length is one of its own. */
+  private tab(id: string, lvl = this.rules.lvl, len = this.rules.len) { return lvl || len ? `${id}:${lvl}:${len}` : id; }
   private cards(): GameCard[] {
     return this.games.map(r => {
-      const w = this.won[r.id], rec = this.records[r.id], fans = [...this.fans].filter(([p, id]) => id === r.id && p.on).map(([p]) => p.name);
+      const w = this.won[r.id], rec = this.records[this.tab(r.id)], fans = [...this.fans].filter(([p, id]) => id === r.id && p.on).map(([p]) => p.name);
       return { id: r.id, name: r.name, how: r.how, sign: SIGN[r.id] ?? '⭐', n: this.visits[r.id] ?? 0, by: w ? [w.name + (w.more ? ` and ${plural(w.more, 'other')}` : ''), w.c] : undefined, rec: rec ? `${rec.name}, ${rec.say}` : undefined, eds: (r.editions ?? []).map(e => [e.id, e.name, e.note, this.forms[`${r.id}.${e.id}`] ?? 0]), next: this.turn(r)?.id ?? '', out: this.banned.includes(r.id) || undefined, last: r === FINALE || undefined, fans: fans.length ? fans : undefined };
     });
   }
@@ -664,7 +666,7 @@ export class Show {
     for (const p of all) { p.gain = 0; p.late = false; }
     g.players = all.filter(p => this.here(p)); if (g.players.length < 2) g.players = [...all]; this.sound.room = this.people.length;
     g.result = null; g.onInput = null; g.botPlay = null; g.robotArt = null; g.rng = new Rng((this.opt.seed ?? Math.floor(Math.random() * 1e9)) + this.at * 77 + this.shows * 1009);
-    const t0 = this.clock.now, before = new Map(all.map(p => [p, p.score])), ed = this.twist(r), rec = this.records[r.id];
+    const t0 = this.clock.now, before = new Map(all.map(p => [p, p.score])), ed = this.twist(r), rec = this.records[this.tab(r.id)];
     this.form = ed?.id ?? ''; if (this.wish?.r === r) this.wish = null; g.level = this.rules.lvl; g.length = this.rules.len; if (this.opt.help?.length) for (const p of all) p.help = this.opt.help.includes('*') || this.opt.help.includes(p.name);
     g.edition = ed?.id ?? ''; g.venue = this.venue().i; g.played = this.prog.slice(0, this.at).map(q => q.id); if (!final) g.traps = []; else if (this.opt.traps?.length) g.traps = this.opt.traps.map((what, i) => ({ p: all[i % all.length]!, what: what as Trap })); if (this.opt.played?.length) g.played = this.opt.played;
     if (this.idea) { no += `, ${this.idea}’s idea`; this.idea = ''; }
@@ -715,9 +717,9 @@ export class Show {
   private measure(r: Round, f: Finish): News {
     const m = f.marks, out: News = {}; if (!m) return out;
     const l = [...m.of].filter(([p, n]) => !isHouse(p) && Number.isFinite(n)).sort((a, b) => (m.less ? a[1] - b[1] : b[1] - a[1])); if (!l.length) return out;
-    const [p, n] = l[0]!, old = this.records[r.id];
-    if (!old || (m.less ? n < old.n : n > old.n)) { if (old) out.fell = { p, say: m.say(n), was: `${old.name === p.name ? 'their own' : old.name + '’s'} ${old.say}` }; this.records[r.id] = { name: p.name, n, say: m.say(n) }; }
-    let top = 0.12; for (const [q, v] of l) { const last = q.marks[r.id]; q.marks[r.id] = v; if (last === undefined) continue; const k = ((v - last) * (m.less ? -1 : 1)) / Math.max(Math.abs(last), Math.abs(v), 1e-6); if (k > top) { top = k; out.better = { p: q, say: `${m.say(last)} last time, ${m.say(v)} now` }; } }
+    const [p, n] = l[0]!, tab = this.tab(r.id, this.game.level, this.game.length), old = this.records[tab];
+    if (!old || (m.less ? n < old.n : n > old.n)) { if (old) out.fell = { p, say: m.say(n), was: `${old.name === p.name ? 'their own' : old.name + '’s'} ${old.say}` }; this.records[tab] = { name: p.name, n, say: m.say(n) }; }
+    let top = 0.12; for (const [q, v] of l) { const last = q.marks[tab]; q.marks[tab] = v; if (last === undefined) continue; const k = ((v - last) * (m.less ? -1 : 1)) / Math.max(Math.abs(last), Math.abs(v), 1e-6); if (k > top) { top = k; out.better = { p: q, say: `${m.say(last)} last time, ${m.say(v)} now` }; } }
     return out;
   }
   /** House contestants may cross the line first, but the prizes go to people. */

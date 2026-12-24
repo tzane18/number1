@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp } from '../../shared/rng';
+import { clamp, Rng } from '../../shared/rng';
 import type { World } from '../world/world';
 
 /**
@@ -14,6 +14,8 @@ export class Custard {
   private mesh: THREE.Mesh; private pos: THREE.BufferAttribute; private nor: THREE.BufferAttribute; private col: THREE.BufferAttribute;
   private gobs: THREE.InstancedMesh; private g = new Float32Array(GOBS * 7); private at = 0; private o = new THREE.Object3D();
   private t = 0;
+  /** its own dice, the same on every screen: drops make waves, and swimmers bob on them */
+  private dice = new Rng(11);
 
   /** `size` is the radius of the dish and `level` the height of the surface at rest */
   constructor(w: World, readonly size: number, readonly level: number) {
@@ -35,8 +37,8 @@ export class Custard {
   splash(x: number, z: number, power = 1, wide = 1) {
     const [ci, cj] = this.cell(x, z), R = (1.25 * wide * (N - 1)) / (this.size * 2);
     for (let j = Math.max(0, Math.floor(cj - R * 2.4)); j <= Math.min(N - 1, cj + R * 2.4); j++) for (let i = Math.max(0, Math.floor(ci - R * 2.4)); i <= Math.min(N - 1, ci + R * 2.4); i++) { const d = Math.hypot(i - ci, j - cj) / R; this.v[j * N + i]! += power * 6.4 * (Math.exp(-((d - 1.35) ** 2) * 4) * 0.75 - Math.exp(-d * d * 1.6)); }
-    const n = Math.round(clamp(power, 0.3, 2.4) * 15);
-    for (let k = 0; k < n; k++) { const a = (k / n) * 6.283 + Math.random() * 0.5, s = (1.4 + Math.random() * 2.6) * Math.sqrt(wide), q = 0.5 * wide; this.gob(x + Math.cos(a) * q, this.level + 0.2, z + Math.sin(a) * q, Math.cos(a) * s, (4 + Math.random() * 6) * Math.min(1.35, 0.6 + power * 0.4), Math.sin(a) * s, 0.1 + Math.random() ** 2 * 0.28 * Math.min(1.4, 0.6 + power * 0.4)); }
+    const n = Math.round(clamp(power, 0.3, 2.4) * 15), r = this.dice;
+    for (let k = 0; k < n; k++) { const a = (k / n) * 6.283 + r.next() * 0.5, s = (1.4 + r.next() * 2.6) * Math.sqrt(wide), q = 0.5 * wide; this.gob(x + Math.cos(a) * q, this.level + 0.2, z + Math.sin(a) * q, Math.cos(a) * s, (4 + r.next() * 6) * Math.min(1.35, 0.6 + power * 0.4), Math.sin(a) * s, 0.1 + r.next() ** 2 * 0.28 * Math.min(1.4, 0.6 + power * 0.4)); }
   }
   gob(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number) { const i = this.at * 7; this.at = (this.at + 1) % GOBS; this.g.set([x, y, z, vx, vy, vz, r], i); }
 

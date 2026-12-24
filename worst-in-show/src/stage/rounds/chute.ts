@@ -11,16 +11,15 @@ import { armchair, balloons, bath, billows, boat, buildBrolly, buildCart, buildC
 /**
  * Geronimo! Everybody falls off the same cardboard aeroplane at the same instant, at the same speed.
  * One tap opens the parachute. The height is worked out from the time stamp of the tap, so slow Wi-Fi never kills anybody.
- * Three jumps, three places in a new order every time, each at its own spot in the world so that a replay always finds the right scenery.
+ * Three jumps (two in a hurry, five on a long evening), three places in a new order every time, each at its own spot in the world so that a replay always finds the right scenery.
  * Then the three bravest stand very still while the aeroplane nobody was flying comes down on top of them.
  */
 const TAU = 0.55; // seconds it takes to get up to speed
 const GRACE = 0.42; // how long the dust hides the truth, while late taps arrive
+const KINDLY = 0.52; // the same where the last metres are forgiven: those taps are made later, and must still have half a second to get here
 const GAP = 1000; // distance between the three places
 const FARM = 0, CLOUDY = 1, CHURCH = 2;
 const SPIRE = 13, HAY = 2.7;
-/** height of the cloud floor */
-const DECK = 46;
 /** distance between the rows of a crowd on the ground, and how much higher each row behind flies while there is room */
 const DZ = 4.6, LIFT = 1.15;
 
@@ -29,7 +28,7 @@ type Phase = 'ride' | 'fall' | 'open' | 'dive' | 'stuck' | 'land' | 'hay' | 'spi
 interface Lane { x: number; px: number; z: number; row: number; s: number }
 interface Jumper {
   p: Player; u: Puppet; /** where the name hangs for somebody who is upside down: above the shoes, not on them */ sign: Puppet; lane: Lane; phase: Phase; y: number; vy: number; surf: number; hit: number;
-  /** height of the tap above whatever is below, in metres, or null if there was no tap */ h: number | null; ok: boolean; min: number;
+  /** height of the tap above whatever is below, in metres, or null if there was no tap */ h: number | null; ok: boolean; /** what a parachute needs to open */ min: number; /** the lowest tap that is still forgiven, and how much of every metre too high is counted */ last: number; part: number;
   chute: THREE.Group; dome: THREE.Object3D; pants: THREE.Object3D; hole: THREE.Mesh; ring: THREE.Mesh | null; open: number; at: number; popAt: number; shown: boolean; /** an umbrella that has turned inside out */ flip: boolean; fold: number;
   total: number; depth: number; low: number; log: { h: number | null; pts: number; end: 'safe' | 'splat' | 'hay' | 'spire' }[]; eggAt: number; eggedAt: number; wob: number;
 }
@@ -38,7 +37,7 @@ interface Egg { o: THREE.Mesh; by: Jumper; to: Jumper; t: number; x: number; y: 
 interface Mate { id: string; o: THREE.Group; u: Puppet | null; seat: number; ahead: number; down: boolean }
 
 let H: number[] = [], plane: THREE.Group, prop: THREE.Group, cart: THREE.Group, pilot: Puppet, cows: Puppet[][] = [], mates: Mate[] = [], lanes: Lane[] = [], hayLanes: Lane[] = [], churchLane: Lane, churchAt = { x: 0, z: 0 }, clouds: THREE.Mesh;
-let order: number[] = [0, 1, 2], sc = 1.5, gx = 4, wide = 16, view = 28, planeL = 20, hayW = 5, rows = 1, step = 1.6, sea = false, night = false, brolly = false;
+let order: number[] = [0, 1, 2], /** how fast each jump falls, and the height of the cloud floor */ V: number[] = [], deck = 46, sc = 1.5, gx = 4, wide = 16, view = 28, planeL = 20, hayW = 5, rows = 1, step = 1.6, sea = false, night = false, brolly = false;
 
 const heightAt = (H0: number, v: number, t: number) => (t <= 0 ? H0 : H0 - v * (t - TAU * (1 - Math.exp(-t / TAU))));
 const metres = (h: number) => (h < 9.95 ? h.toFixed(1) : String(Math.round(h)));
@@ -48,7 +47,8 @@ function light(w: Game['world'], at: number) {
   if (night) { w.light('night', { sky: ['#131938', '#1c1838', '#10183a'][at], spread }); w.sun.intensity = 2.7; }
   else w.light(at === CLOUDY ? 'dusk' : 'day', { sky: (brolly ? ['#a9b8cc', '#d8a99a', '#9fb0c8'] : ['#bfe8f2', '#ffc09a', '#a9d3ee'])[at], spread });
 }
-const SPEED = [14.5, 15.5, 17.5];
+/** The same climb in more or fewer steps: the first and the last stay what they are, so a long game never ends up faster than a short one. */
+const climb = (l: readonly number[], n: number) => Array.from({ length: n }, (_, i) => { const x = (i / (n - 1)) * (l.length - 1), k = Math.min(l.length - 2, Math.floor(x)); return lerp(l[k]!, l[k + 1]!, x - k); });
 
 const chute: Round = {
   id: 'chute', name: 'Geronimo!', how: 'Open your parachute. As late as you dare.', mood: 'nerve', thumb: 'btn', min: 2, max: 40, secs: 66, music: 'waltz', light: 'day',
@@ -75,9 +75,12 @@ const chute: Round = {
     const n = g.players.length, w = g.world; sea = g.edition === 'sea'; night = g.edition === 'night'; brolly = g.edition === 'brolly';
     rows = n <= 5 ? 1 : n <= 10 ? 2 : n <= 24 ? 3 : 4; const per = Math.ceil(n / rows);
     sc = n <= 4 ? 2.25 : n <= 5 ? 2 : n <= 10 ? 1.85 : n <= 18 ? 1.65 : 1.5; gx = sc * 2.4; wide = per * gx; planeL = wide + 2; hayW = Math.max(5.4, gx * (n > 14 ? 2.1 : 1.3)); view = Math.max(wide + 10, 27); step = rows > 2 ? 1.9 : 1.6;
+    // a slow fall starts lower and a fast one higher, so that everybody is in the air for about as long
+    const jumps = g.span(2, 3, 5); V = climb(g.tough([11.5, 12.5, 14], [14.5, 15.5, 17.5], [18, 20.5, 24]), jumps); H = climb(g.tough([90, 100, 112], [112, 124, 138], [132, 150, 172]), jumps).map(y => y * g.span(0.77, 1, 1));
     // three places, a new order every time. On the very first visit the ground is never hidden first
     order = g.rng.shuffle([FARM, CLOUDY, CHURCH]); if (!g.edition && order[0] === CLOUDY) order.push(order.shift()!);
-    const turnOf = [0, 1, 2].map(s => order.indexOf(s)), tall = [112, 124, 138]; H = tall;
+    if (jumps > 3) order.push(...g.rng.shuffle(order.slice(0, 2))); order.length = jumps;
+    const visits = (s: number) => H.filter((_, i) => order[i] === s); deck = Math.min(g.tough(60, 46, 30), Math.min(...visits(CLOUDY)) * 0.56);
     const far = view / 1.366;
     lanes = []; for (let i = 0; i < n; i++) { const row = Math.floor(i / per), inRow = Math.min(per, n - row * per), k = i % per, side = (row % 2 ? 0.25 : -0.25) * ((per - inRow) % 2 ? -1 : 1), px = (k - (inRow - 1) / 2 + (rows > 1 ? side : 0)) * gx, q = (row * DZ) / far; lanes.push({ row, px, x: px * (1 + q), z: 2 - row * DZ, s: sc * (1 + q * 0.55) }); }
     const front = lanes.filter(l => l.row === 0), hl = g.rng.pick(front.length > 2 ? front.slice(1, -1) : front); hayLanes = front.filter(l => Math.abs(l.x - hl.x) < hayW * 0.45);
@@ -98,7 +101,7 @@ const chute: Round = {
     ];
     const honk = g.rng.int(0, 2), swell: { o: THREE.Mesh; x: number; k: number }[] = [];
     looks.forEach((k, s) => {
-      const X = s * GAP, top = tall[turnOf[s]!]!, q = quilt(k.fields, k.line, k.water, s + 3); w.add(q, X, -0.12, -150);
+      const X = s * GAP, top = Math.max(H[0]!, ...visits(s)), q = quilt(k.fields, k.line, k.water, s + 3); w.add(q, X, -0.12, -150);
       const near = disc(1, 0.3, k.near, 48); near.scale.set(wide * 0.75 + 20, 1, 40); w.add(near, X, 0, 12); noRay(near); noRay(q);
       w.add(hill(560, 30, k.hills[0]!, s + 2, 5), X, -1, -338); w.add(hill(560, 17, k.hills[1]!, s + 7, 7), X, -1, -318);
       if (sea) {
@@ -118,7 +121,7 @@ const chute: Round = {
         const st: [number, number, number][] = []; for (let i = 0; i < 130; i++) st.push([X + g.rng.range(-170, 170), g.rng.range(45, 230), -300]); w.add(lamps(st, 0.11, '#ffffff')); const moon = new THREE.Mesh(new THREE.CircleGeometry(11, 40), new THREE.MeshBasicMaterial({ color: '#fff3c9' })); w.add(moon, X + g.rng.range(-60, 60), top + 34, -290);
       }
       // things to fall past
-      for (let i = 0; i < 16; i++) { const e = i % 2 ? 1 : -1, y = 30 + (i / 16) * (top - 30); if (s === CLOUDY && y < 60) continue; copy(clouds, X + e * g.rng.range(wide * 0.45, wide * 0.9 + 14), y, g.rng.range(-38, -20), g.rng.range(0.7, 1.7), false); }
+      for (let i = 0; i < 16; i++) { const e = i % 2 ? 1 : -1, y = 30 + (i / 16) * (top - 30); if (s === CLOUDY && y < deck + 14) continue; copy(clouds, X + e * g.rng.range(wide * 0.45, wide * 0.9 + 14), y, g.rng.range(-38, -20), g.rng.range(0.7, 1.7), false); }
       const herd: Puppet[] = []; for (const e of [-1, 1]) { const c = w.extra(COW, s === CLOUDY ? '#ffc61a' : '#1d1a26', 256); c.scale = 1.7; c.place(X + e * (wide * 0.5 + 5), sea ? (e < 0 ? 0.45 : -1.3) : 0, sea && e < 0 ? -5.4 : -7); c.face = -e; herd.push(c); } cows.push(herd);
     });
     if (swell.length) w.every((_, t) => { for (const s of swell) { s.o.position.x = s.x + Math.sin(t * 0.9 + s.k * 2) * 1.6; s.o.position.y = -0.15 + Math.sin(t * 1.6 + s.k) * 0.14; } });
@@ -132,8 +135,8 @@ const chute: Round = {
     // pumpkins, under a floor of cloud
     if (!sea) { for (let i = 0; i < 26; i++) { const e = i % 2 ? 1 : -1, r = g.rng.range(0.5, 1.2), m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), paint('#f0862a')); m.scale.y = 0.75; m.castShadow = true; w.add(m, GAP + e * g.rng.range(wide * 0.5 + 3, wide * 0.5 + 16), r * 0.6, g.rng.range(-20, -4)); const st = slab(0.15, 0.5, 0.15, '#58a552', { raw: true }); w.add(st, m.position.x, r * 1.3, m.position.z); }
       for (let i = 0; i < 4; i++) w.add(house(6, 3.4, '#8a5a6a', '#5a3550'), GAP - 48 + i * 30, 0, -52 - (i % 2) * 20); }
-    const deck = new THREE.Mesh(new THREE.PlaneGeometry(520, 460), new THREE.MeshStandardMaterial({ map: billows(), color: night ? '#8f9bd0' : sea ? '#eaf6ff' : '#ffffff', emissive: night ? '#39457a' : '#ffd9c4', emissiveIntensity: 0.18, roughness: 1, side: THREE.DoubleSide })); deck.rotation.x = -Math.PI / 2; w.add(deck, GAP, DECK, -140);
-    for (let i = 0; i < 44; i++) { const z = -8 - DZ * (rows - 1) - i * 4, x = g.rng.range(-1, 1) * (wide * 0.6 + 20 - z * 0.6); copy(clouds, GAP + x, DECK - 1.6, z, g.rng.range(1.3, 2.6), false); }
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(520, 460), new THREE.MeshStandardMaterial({ map: billows(), color: night ? '#8f9bd0' : sea ? '#eaf6ff' : '#ffffff', emissive: night ? '#39457a' : '#ffd9c4', emissiveIntensity: 0.18, roughness: 1, side: THREE.DoubleSide })); floor.rotation.x = -Math.PI / 2; w.add(floor, GAP, deck, -140);
+    for (let i = 0; i < 44; i++) { const z = -8 - DZ * (rows - 1) - i * 4, x = g.rng.range(-1, 1) * (wide * 0.6 + 20 - z * 0.6); copy(clouds, GAP + x, deck - 1.6, z, g.rng.range(1.3, 2.6), false); }
 
     // the village in the snow, with a church exactly where nobody wants one. At sea it is all that is left of the village
     { const X = 2 * GAP + churchLane.x, z = churchLane.z, t = slab(3.6, 7, 3.6, TINT.stone, { raw: true }); w.add(t, X, 0, z); const s = new THREE.Mesh(new THREE.ConeGeometry(2.9, SPIRE - 7, 4), paint('#5f7ea6')); s.rotation.y = Math.PI / 4; s.castShadow = true; w.add(s, X, 7 + (SPIRE - 7) / 2, z);
@@ -144,10 +147,11 @@ const chute: Round = {
       const c = ['#f3a5b5', '#fff0d0', '#a9dfc4', '#f5b52e', '#c8483a']; if (!sea) for (let i = 0; i < 12; i++) { const e = i % 2 ? 1 : -1, back = Math.floor(i / 2); w.add(house(5.4, 3.4, c[i % 5]!, '#ffffff'), 2 * GAP + e * (wide * 0.5 + 10 + back * 5), 0, -15 - back * 13); } }
 
     const jet = buildPlane(planeL); plane = jet.all; prop = jet.prop; for (let i = 1; i < rows; i++) { const s = slab(planeL - 0.6, step * i, 1.7, i % 2 ? '#e9c78e' : TINT.cream); s.position.set(0, 0, 1.6 - i * 1.7); s.name = 'bench'; plane.add(s); } w.set.add(plane); pilot = w.extra(REGINALD, '#1d1a26'); pilot.scale = 1.6; pilot.mood = 'sit';
-    // the drawer of things that fall beside you. Two of them each visit, and always Sir Reginald last
+    // the drawer of things that fall beside you. A different one for every jump, and always Sir Reginald last
     const dot = w.extra(DOT, '#ff7f1f'), cow = w.extra(COW, '#23994a', 256); dot.scale = 1.55; cow.scale = 1.7;
     const drawer: Mate[] = [{ id: 'piano', o: piano(), u: null, seat: 0, ahead: 9, down: false }, { id: 'bath', o: bath(), u: dot, seat: 1.75, ahead: 2, down: false }, { id: 'cow', o: balloons(), u: cow, seat: 0, ahead: -14, down: false }];
-    mates = [...g.rng.shuffle(drawer), { id: 'chair', o: armchair(), u: pilot, seat: 0.75, ahead: 0, down: false }]; mates.splice(2, 1); for (const m of [...drawer, mates[2]!]) { m.o.visible = false; w.set.add(m.o); if (m.u && m.u !== pilot) m.u.visible = false; }
+    if (jumps > 4) { const bird = w.extra(GOOSE, '#fffaf0', 256), o = boat('#2563d9', '#ffc61a'); bird.scale = 1.35; o.scale.setScalar(0.8); drawer.push({ id: 'boat', o, u: bird, seat: 0.95, ahead: 6, down: false }); }
+    const chair: Mate = { id: 'chair', o: armchair(), u: pilot, seat: 0.75, ahead: 0, down: false }; mates = [...g.rng.shuffle(drawer).slice(0, jumps - 1), chair]; for (const m of [...drawer, chair]) { m.o.visible = false; w.set.add(m.o); if (m.u && m.u !== pilot) m.u.visible = false; }
     w.every(dt => { prop.rotation.x += dt * 24; });
     const X0 = order[0]! * GAP; g.players.forEach((p, i) => { const u = w.puppet(p); u.scale = lanes[i]!.s; u.place(X0 + lanes[i]!.px, H[0]! + 3 + lanes[i]!.row * step, 1.6 - lanes[i]!.row * 1.7); }); plane.position.set(X0, H[0]! + 3, 0); pilot.place(X0 + planeL / 2 + 1.6, H[0]! + 1.4, 0.4);
     light(w, order[0]!); const rd = Math.max((planeL + 15) / 1.366, 24), y0 = H[0]! + 3.6 + (rows - 1) * 0.6;
@@ -156,7 +160,10 @@ const chute: Round = {
 
   async play(g) {
     const w = g.world, n = g.players.length, ROOF = 3, js: Jumper[] = [], eggs: Egg[] = [], pools: Lane[] = [...lanes], people = g.cast, down = () => mode === 'ground' || mode === 'free', floor = (j: Jumper) => (sea ? -0.55 * j.u.scale : 0);
-    let jump = 0, place = order[0]!, X = place * GAP, H0 = H[0]! + ROOF, v = SPEED[0]!, drop = Infinity, T = Infinity, mode: 'ride' | 'fall' | 'ground' | 'free' = 'ride', planeGone = 0, gust = 0;
+    const jumps = H.length, end = jumps - 1, count = ['no', 'one', 'two', 'three', 'four', 'five'], Count = (k: number) => count[k]!.replace(/^./, c => c.toUpperCase());
+    // how forgiving it is: metres below the opening height that still count, and how quickly the points go when somebody opens early
+    const slack = g.tough(2.4, 0, 0), soft = g.tough(20, 14, 10);
+    let jump = 0, place = order[0]!, X = place * GAP, H0 = H[0]! + ROOF, v = V[0]!, drop = Infinity, T = Infinity, mode: 'ride' | 'fall' | 'ground' | 'free' = 'ride', planeGone = 0, gust = 0;
     const eggGeo = new THREE.SphereGeometry(0.36, 12, 10), eggMat = sheet('#fff6e0'), ringGeo = new THREE.TorusGeometry(0.72, 0.24, 8, 20);
 
     // ---- everybody's equipment
@@ -165,9 +172,9 @@ const chute: Round = {
       const hole = new THREE.Mesh(new THREE.PlaneGeometry(u.w, u.h), new THREE.MeshBasicMaterial({ map: u.cut.texture, color: sea ? '#e6fbff' : '#2b1a12', alphaTest: 0.42 })); hole.rotation.x = -Math.PI / 2; hole.visible = false; w.set.add(hole); noRay(hole);
       let ring: THREE.Mesh | null = null; if (sea) { ring = new THREE.Mesh(ringGeo, paint(p.c)); ring.rotation.x = -Math.PI / 2; ring.visible = false; ring.castShadow = true; w.set.add(ring); noRay(ring); }
       const sign = { get x() { return u.x; }, get y() { return u.y + 0.6 * u.scale; }, get z() { return u.z; }, get tall() { return u.tall; }, get scale() { return u.scale; }, get visible() { return u.visible; }, get ghost() { return u.ghost; } } as unknown as Puppet;
-      js.push({ p, u, sign, lane: lanes[0]!, phase: 'ride', y: H0, vy: 0, surf: 0, hit: Infinity, h: null, ok: false, min: 4.2 / p.body.drag, chute: c.all, dome: c.dome, pants: c.pants, hole, ring, flip: false, fold: 0, open: 0, at: 0, popAt: 0, shown: false, total: 0, depth: 0, low: Infinity, log: [], eggAt: 0, eggedAt: 0, wob: g.rng.range(0, 6) });
+      js.push({ p, u, sign, lane: lanes[0]!, phase: 'ride', y: H0, vy: 0, surf: 0, hit: Infinity, h: null, ok: false, min: 4.2 / p.body.drag, last: Math.max(0.6, 4.2 / p.body.drag - slack - g.kind(p, 0, 1.4)), part: g.kind(p, 1, 0.67), chute: c.all, dome: c.dome, pants: c.pants, hole, ring, flip: false, fold: 0, open: 0, at: 0, popAt: 0, shown: false, total: 0, depth: 0, low: Infinity, log: [], eggAt: 0, eggedAt: 0, wob: g.rng.range(0, 6) });
     }
-    const of = new Map(js.map(j => [j.p, j]));
+    const of = new Map(js.map(j => [j.p, j])), grace = js.some(j => j.last < j.min) ? KINDLY : GRACE;
     const buried = (j: Jumper) => -((j.u.legLen * 0.86 + j.u.h * 0.42) * 2 - j.u.legLen * 0.75 - 0.4) * j.u.scale;
 
     // parachutes and holes hang on the puppets alone, so a replay shows them correctly too
@@ -191,7 +198,7 @@ const chute: Round = {
       const j = of.get(p); if (!j) return;
       if (p.pad?.k === 'btn' && p.pad.mode === 'once') {
         if (i.v !== 1 || j.h !== null || (j.phase !== 'fall' && j.phase !== 'dive')) return;
-        const h = heightAt(H0, v, i.t! / 1000 - drop) - j.surf; j.h = Math.max(0, h); j.ok = h >= j.min;
+        const real = heightAt(H0, v, i.t! / 1000 - drop) - j.surf, h = real < j.last ? Math.max(0, real) : real < j.min ? j.min : j.part < 1 ? j.min + (real - j.min) * j.part : real; j.h = h; j.ok = real >= j.last;
         if (!j.ok) { g.fx(p, { m: 'TOO LATE!', sub: 'Oh dear', v: [30, 20, 30], ms: 700 }); return; }
         j.phase = 'open'; j.at = g.now; j.vy = 11; j.y = Math.max(j.y, j.surf + 0.6); j.u.mood = 'float'; j.u.spin = 0; j.u.punch(0.5); j.u.visible = true; j.flip = false; j.fold = 0; j.pants.visible = g.rng.chance(0.3); j.dome.visible = !j.pants.visible;
         g.play('pop', { vol: 0.5, pan: j.u.x / 40 }); g.play('whoosh', { vol: 0.5, rate: 1.3, pan: (j.u.x - X) / 24 }); w.bits.burst('paper', j.u.x, j.y + 3, j.u.z, 6, { colours: [p.c, '#fffaf0'], speed: 4 }); if (n <= 12 || h < 9) w.tag(j.u, `${p.name} ${metres(h)} m`, { c: p.c, secs: 7, size: n > 12 ? 0.8 : 1 }); else w.tag(j.u, p.name, { c: p.c, secs: 5, size: 0.8 });
@@ -220,7 +227,7 @@ const chute: Round = {
         if (j.phase === 'ride') { j.y = plane.position.y + L.row * step; u.x = X + L.px; u.z = 1.6 - L.row * 1.7; u.mood = g.now > drop - 0.6 ? 'freeze' : 'idle'; u.spin = Math.sin(g.now * 9 + L.x) * 0.03; if (g.now > drop - 0.6) j.y = H0 + L.row * step; }
         if (j.phase === 'fall') {
           const k = smooth((g.now - drop) / 1.3); j.y = y + (1 - k) * L.row * step + k * L.row * LIFT * smooth((y - 5) / 24); u.mood = 'flail'; u.z = lerp(1.6 - L.row * 1.7, L.z, k); u.x = X + lerp(L.px, L.x, k); j.vy = -v; const above = y - j.surf;
-          u.spin = above < j.min + 0.6 ? damp(u.spin, L.x > 0 ? -Math.PI : Math.PI, 26, dt) : Math.sin((g.now - drop) * 2.3 + j.wob) * 0.42 * k; u.face = Math.sin(j.wob + (g.now - drop) * 0.8) > 0 ? 1 : -1;
+          u.spin = above < j.last + 0.6 ? damp(u.spin, L.x > 0 ? -Math.PI : Math.PI, 26, dt) : Math.sin((g.now - drop) * 2.3 + j.wob) * 0.42 * k; u.face = Math.sin(j.wob + (g.now - drop) * 0.8) > 0 ? 1 : -1;
           if (above <= 0) { j.phase = 'dive'; j.hit = g.now; j.shown = false; impact(j); }
         } else if (j.phase === 'open') {
           if (brolly && !j.flip && g.now > j.at + 0.75 + (j.wob % 1) * 0.5) { j.flip = true; j.vy = Math.min(j.vy, 0); u.punch(-0.4); g.play('boing', { vol: 0.35, rate: 1.5 }); g.play('paper', { vol: 0.4 }); g.fx(j.p, { sub: 'Inside out', v: [40], ms: 500 }); } j.vy = damp(j.vy, -(down() ? 6.5 : 3) * (j.flip ? 1.35 : 1), 3.2, dt); j.y += j.vy * dt; u.spin = Math.sin(g.now * 1.8 + j.wob) * 0.14; u.x = X + L.x + Math.sin(g.now * 1.1 + j.wob) * 0.5; if (j.surf > 0) { const at = j.surf === SPIRE ? churchAt : { x: L.x + gx * 0.55, z: L.z + 2.2 }; u.x += smooth((g.now - j.at) / 1.4) * (at.x - L.x); u.z = damp(u.z, at.z, 2, dt); }
@@ -228,7 +235,7 @@ const chute: Round = {
           if (j.y <= floor(j)) { j.y = floor(j); j.phase = 'land'; u.mood = j.h! < 12 ? 'cheer' : 'idle'; u.spin = 0; u.punch(-0.35); w.bits.burst('paper', u.x, 3, u.z, 8, { colours: [j.p.c, '#fffaf0'], speed: 3 }); w.bits.burst('puff', u.x, 0.3, u.z + 0.3, 3); g.play(sea ? 'splash' : 'land', { vol: 0.4 }); if (sea) w.bits.burst('drop', u.x, 0.4, u.z + 0.4, 6, { colours: ['#e6fbff', '#8fdcec'], speed: 3, up: 6, floor: 0 }); }
         } else if (j.phase === 'land') { if (sea) j.y = floor(j) + Math.sin(g.now * 2 + j.wob) * 0.16;
         } else if (j.phase === 'dive') {
-          j.y = Math.max(j.surf + buried(j), j.y - v * 1.6 * dt); if (g.now > j.hit + 0.12) u.visible = false; u.spin = L.x > 0 ? -Math.PI : Math.PI; if (g.now > j.hit + GRACE && !j.shown) { j.shown = true; settle(j); }
+          j.y = Math.max(j.surf + buried(j), j.y - v * 1.6 * dt); if (g.now > j.hit + 0.12) u.visible = false; u.spin = L.x > 0 ? -Math.PI : Math.PI; if (g.now > j.hit + grace && !j.shown) { j.shown = true; settle(j); }
         } else if (j.phase === 'stuck') {
           const rest = j.surf + buried(j); if (g.now > j.popAt) { if (j.vy !== 1) { j.vy = 1; u.visible = true; j.y = rest - 1.2 * L.s; g.play('pop', { vol: 0.6, rate: 0.8 + dive++ * 0.05 }); u.punch(0.4); } j.y = damp(j.y, rest, 16, dt); } u.mood = 'flail';
           if (j.surf === HAY && g.now > j.popAt + 1) { j.phase = 'hay'; j.y = HAY - 0.3; u.spin = 0; u.mood = 'cheer'; u.punch(0.7); w.bits.burst('paper', u.x, HAY + 1, u.z, 30, { colours: sea ? ['#e6fbff', '#8fdcec', '#ffffff'] : ['#f0c64a', '#ffe08a', '#d9a62e'], speed: 6, up: sea ? 16 : 8, floor: 0 }); g.play('boing'); if (sea) g.play('splash'); g.play('cheer', { vol: 0.7 }); }
@@ -243,7 +250,7 @@ const chute: Round = {
         if (g.now > drop - 0.6) planeGone += dt; else planeGone = 0;
         plane.position.set(X + planeGone * planeGone * 60 + planeGone * 14, H0 + Math.sin(g.now * 3.1) * 0.22 + planeGone * 3, 0); plane.rotation.z = Math.sin(g.now * 2.2) * 0.012 + Math.min(0.3, planeGone * 0.5);
         if (planeGone < 1.6 && g.rng.chance(dt * 7)) w.bits.burst('puff', plane.position.x + planeL / 2 + 3, plane.position.y - 0.5, 2.6, 2, { colours: ['#8d8794', '#b8b2bd'], speed: 2, dx: -2, size: 0.7 });
-        if (!(jump === 2 && falling)) { pilot.place(plane.position.x + planeL / 2 + 1.6, plane.position.y - 1.6, 0.4); pilot.mood = 'sit'; pilot.visible = planeGone < 2; pilot.scale = 1.6; }
+        if (!(jump === end && falling)) { pilot.place(plane.position.x + planeL / 2 + 1.6, plane.position.y - 1.6, 0.4); pilot.mood = 'sit'; pilot.visible = planeGone < 2; pilot.scale = 1.6; }
       }
       // something else is falling today. Sir Reginald leaves the aeroplane the way he does everything: seated
       { const m = mates[jump]!; if (!falling) m.o.visible = false; else if (g.now < drop + 24) {
@@ -281,14 +288,15 @@ const chute: Round = {
       g.pad(p, { k: 'btn', mode: 'tap', label: 'WIGGLE!', sub: 'Show them your legs', tone: '#7a4f2c', note: late ? 'A tiny bit too late' : 'Next time, press the button' });
     }
 
-    // ---- robots: some brave, some careful, some asleep
+    // ---- robots: some brave, some careful, some asleep. They count in seconds like everybody else, so a faster fall costs them more metres
+    const pace = g.tough(0.8, 1, 1.3);
     g.botPlay = (p, dt, send) => {
       const j = of.get(p), b = p.bot!; if (!j || p.pad?.k !== 'btn') return false;
       if (p.pad.mode === 'once') {
-        if (b.plan !== p.padId) { b.plan = p.padId; b.t = j.surf === HAY && g.rng.chance(b.skill * 0.7) ? -99 : g.rng.chance(0.06 + (1 - b.skill) * 0.08) ? -99 : j.min + g.rng.range(-2.4, 5.5) + (1 - b.nerve) ** 1.4 * 26 + g.rng.bell() * (1.2 - b.skill) * (place === CLOUDY ? 15 : 11); }
-        const over = b.t - (fy() - j.surf); if (j.phase === 'fall' && !p.done && b.t > -50 && over >= 0) send({ v: 1, t: g.ms - Math.min(200, (over / v) * 1000) }); return true;
+        if (b.plan !== p.padId) { b.plan = p.padId; b.t = j.surf === HAY && g.rng.chance(b.skill * 0.7) ? -99 : g.rng.chance(0.06 + (1 - b.skill) * 0.08) ? -99 : j.last + (g.rng.range(-2.4, 5.5) + (1 - b.nerve) ** 1.4 * 26 + g.rng.bell() * (1.2 - b.skill) * (place === CLOUDY ? 15 : 11)) * pace; }
+        const over = b.t - (fy() - j.surf); if (j.phase === 'fall' && !p.done && b.t > -50 && over >= 0) send({ v: 1, t: g.now * 1000 - Math.min(200, (over / v) * 1000) }); return true;
       }
-      b.t -= dt; if (b.t < 0 || b.t > 3) { b.t = g.rng.range(0.3, 1.6); send({ n: 1, t: g.ms }); } return true;
+      b.t -= dt; if (b.t < 0 || b.t > 3) { b.t = g.rng.range(0.3, 1.6); send({ n: 1, t: g.now * 1000 }); } return true;
     };
 
     /** a cloud of paper goes past and everything behind it has changed */
@@ -297,17 +305,22 @@ const chute: Round = {
       let done = false; try { await g.loop((_, t) => { const k = clamp(t / 0.8); c.style.transform = `translateX(${lerp(-105, 72, k)}%)`; if (k > 0.5 && !done) { done = true; change(); } return k >= 1; }); } finally { c.remove(); }
     };
 
-    // ---- three jumps
+    // ---- the jumps
     const real = (l: Jumper[]) => { const r = l.filter(j => people.includes(j.p)); return r.length ? r : l; };
-    const names = ['Jump one', 'Jump two', 'Last jump'], subs = sea ? ['The sea is hard today', 'Fog. Mind the sea', 'Mind the church. Yes, a church'] : ['Mind the cow', 'Mind the cloud', 'Mind the church'];
-    for (let turn = 0; turn < 3; turn++) {
+    const subs = sea ? ['The sea is hard today', 'Fog. Mind the sea', 'Mind the church. Yes, a church'] : ['Mind the cow', 'Mind the cloud', 'Mind the church'], again = sea ? ['The sea has not got any softer', 'More fog. Same sea', 'The church is still here'] : ['The cow remembers you', 'It has not cleared up', 'The church is still there'];
+    // nobody gets the same remark twice in one visit
+    const spoken = new Map<string, number>(), remark = (key: string, p?: Player) => { const k = spoken.get(key) ?? 0; spoken.set(key, k + 1); if (k < chute.lines![key]!.length) void g.say(key, p ? { p } : {}).catch(() => {}); }, been = new Set<Player>();
+    for (let turn = 0; turn < jumps; turn++) {
+      const name = turn === end ? 'Last jump' : 'Jump ' + count[turn + 1], second = order.indexOf(order[turn]!) < turn;
       const setup = () => {
       jump = turn; place = order[turn]!;
-      X = place * GAP; H0 = H[jump]! + ROOF; v = SPEED[jump]!; drop = Infinity; T = Infinity; planeGone = 0; mode = 'ride'; gust = 0; dive = 0; pops = 0;
+      X = place * GAP; H0 = H[jump]! + ROOF; v = V[jump]!; drop = Infinity; T = Infinity; planeGone = 0; mode = 'ride'; gust = 0; dive = 0; pops = 0;
       light(w, place);
       let deal = g.rng.shuffle(pools);
-      // whoever is leading goes above the church. If nobody is yet, somebody who has not had a turn in the light
-      if (place === CHURCH) { const boss = of.get(jump ? [...people].sort((a, b) => of.get(b)!.total - of.get(a)!.total)[0]! : g.leastSeen())!; deal = deal.filter(l => l !== churchLane); deal.splice(js.indexOf(boss), 0, churchLane); }
+      // the cart never stops at the same spot twice
+      if (place === FARM && second) { const front = lanes.filter(l => l.row === 0), fresh = front.filter(l => !hayLanes.includes(l)), hl = g.rng.pick(fresh.length ? fresh : front); hayLanes = front.filter(l => Math.abs(l.x - hl.x) < hayW * 0.45); cart.userData.to = hl.x; }
+      // whoever is leading goes above the church, but nobody twice. If nobody is leading yet, somebody who has not had a turn in the light
+      if (place === CHURCH) { const free = people.filter(p => !been.has(p)), boss = of.get(jump ? [...(free.length ? free : people)].sort((a, b) => of.get(b)!.total - of.get(a)!.total)[0]! : g.leastSeen())!; been.add(boss.p); deal = deal.filter(l => l !== churchLane); deal.splice(js.indexOf(boss), 0, churchLane); }
       // and the hay never lies in wait for a house contestant when there are real people to be lucky
       if (place === FARM && people.length < n) { const need = hayLanes.filter(l => !people.includes(js[deal.indexOf(l)]!.p)), spare = js.map((q, i) => i).filter(i => people.includes(js[i]!.p) && !hayLanes.includes(deal[i]!)); for (const l of need) { const at = spare.pop(); if (at === undefined) break; const was = deal.indexOf(l); deal[was] = deal[at]!; deal[at] = l; } }
       js.forEach((j, i) => { const l = deal[i]!; j.lane = l; j.phase = 'ride'; j.h = null; j.ok = false; j.hit = Infinity; j.flip = false; j.surf = place === FARM && hayLanes.includes(l) ? HAY : place === CHURCH && l === churchLane ? SPIRE : 0; j.u.visible = true; j.u.spin = 0; j.u.face = l.x > 0 ? -1 : 1; j.u.scale = l.s; j.u.place(X + l.px, H0 + l.row * step, 1.6 - l.row * 1.7); w.untag(j.u); w.untag(j.sign); });
@@ -315,44 +328,44 @@ const chute: Round = {
       };
       if (turn) await wipe(setup); else setup();
       for (const j of js) w.tag(j.u, j.p.name, { c: j.p.c, size: n > 12 ? 0.8 : 1 }); g.play('rattle'); g.play('whoosh', { vol: 0.5 });
-      g.pads({ k: 'btn', mode: 'once', label: 'WAIT...', sub: 'You are on an aeroplane', tone: '#d8392f', lock: true, note: names[jump] + ' of three' });
-      g.hud.prompt(names[jump]!, jump === 0 && !g.edition ? 'Tap to open. Lower is better' : subs[place], true); g.sound.hurry(1 + jump * 0.07);
+      g.pads({ k: 'btn', mode: 'once', label: 'WAIT...', sub: 'You are on an aeroplane', tone: '#d8392f', lock: true, note: `${name} of ${count[jumps]}` });
+      g.hud.prompt(name, jump === 0 && !g.edition ? 'Tap to open. Lower is better' : (second ? again : subs)[place], true); g.sound.hurry(1 + (jump / end) * 0.14);
       const church = js.find(j => j.surf === SPIRE);
       if (church) { g.spot(church.p, church.p.name, 5); w.tag(church.u, church.p.name, { c: church.p.c }); void g.say('chute.church', { p: church.p }).catch(() => {}); g.fx(church.p, { m: 'UH OH', sub: 'You are above the church', v: [60, 40, 60], ms: 1800 }); }
-      await g.wait(jump === 0 ? 2.5 : 1.7);
+      await g.wait(jump === 0 ? 2.5 : g.span(1.5, 1.7, 1.7));
       // the aeroplane leaves. The passengers have not noticed yet
       drop = g.now + 1.15; T = drop + (H0 / v + TAU); g.play('horn'); g.play('whoosh'); g.hud.prompt(null);
       await g.wait(0.75); g.play('squeak', { rate: 0.7 }); await g.loop(() => g.now >= drop);
       mode = 'fall'; for (const j of js) j.phase = 'fall';
       g.ups({ lock: false, label: 'OPEN!', sub: 'As late as you dare', tone: '#fffdf6', note: church ? '' : 'Lower is better' }); if (church) g.up(church.p, { note: 'The church comes first!' });
       g.play('gasp'); g.play('wind'); g.play('slide', { rate: 0.7 }); g.hud.prompt('GERONIMO!', undefined, true); g.later(1.1, () => g.hud.prompt(null));
-      void (async () => { await g.wait(1.3); await g.say(jump === 2 ? 'chute.pilot' : 'chute.go'); })().catch(() => {});
+      void (async () => { await g.wait(1.3); await g.say(jump === end ? 'chute.pilot' : 'chute.go'); })().catch(() => {});
       for (let s = 2; s < T - drop - 0.4; s += 0.9) g.later(s, () => g.play('wind', { vol: 0.4 + s * 0.05, rate: 0.8 + s * 0.09 }));
-      if (place === CLOUDY) { const at = drop + (H0 - DECK) / v + TAU; g.later(at - g.now, () => { g.play('whoosh', { rate: 0.7 }); for (const j of js) if (j.phase === 'fall') w.bits.burst('puff', j.u.x, DECK, j.u.z + 1, 4, { colours: ['#fff3e8', '#ffe3cf'], size: 1.2, speed: 5 }); }); }
+      if (place === CLOUDY) { const at = drop + (H0 - deck) / v + TAU; g.later(at - g.now, () => { g.play('whoosh', { rate: 0.7 }); for (const j of js) if (j.phase === 'fall') w.bits.burst('puff', j.u.x, deck, j.u.z + 1, 4, { colours: ['#fff3e8', '#ffe3cf'], size: 1.2, speed: 5 }); }); }
       // a heart, for everybody still in the air. Then nothing at all
-      for (const [s, l] of [[3.6, 0.3], [2.8, 0.4], [2.1, 0.5], [1.5, 0.6], [1, 0.7]] as const) g.later(Math.max(0.1, T - s - g.now), () => { const who = js.filter(j => j.phase === 'fall'); if (!who.length || mode !== 'fall') return; g.play('drum', { vol: l, rate: 0.6 }); g.play('drum', { vol: l * 0.6, rate: 0.55, delay: 0.14 }); g.fx(who.map(j => j.p), { v: [35, 90, 25] }); });
+      for (const [s, l] of ([[3.6, 0.3], [2.8, 0.4], [2.1, 0.5], [1.5, 0.6], [1, 0.7]] as const).slice(0, g.tough(5, 5, 2))) g.later(Math.max(0.1, T - s - g.now), () => { const who = js.filter(j => j.phase === 'fall'); if (!who.length || mode !== 'fall') return; g.play('drum', { vol: l, rate: 0.6 }); g.play('drum', { vol: l * 0.6, rate: 0.55, delay: 0.14 }); g.fx(who.map(j => j.p), { v: [35, 90, 25] }); });
       let hushed = 0; await g.loop(() => { if (!hushed && g.now > T - 2.4) { hushed = 1; g.sound.dip(0.15, 0.4); } if (hushed === 1 && g.now > T - 0.9) { hushed = 2; g.sound.dip(0, 0.12); } return g.now >= T; });
       mode = 'ground'; if (night) { w.light('theatre', { sky: '#1d2752', spread: wide * 0.6 + 16 }); g.play('zap', { vol: 0.5, rate: 0.6 }); }
       if (js.some(j => j.phase === 'dive')) { w.slow = 0.35; g.later(0.4, () => { w.slow = 1; }); }
-      await g.wait(GRACE + 0.1);
+      await g.wait(grace + 0.1);
       // look what they have done to the lawn
       const back = (rows - 1) * 1.7, hung = js.find(j => j.phase === 'spire'), up = hung ? 0.22 : 0.12, D = Math.max(wide + 9, hung ? 46 : 28) / 1.366 + back, cz = -back, cx = X + 1.4, a = hung ? 0.32 : 0.46; for (const c of cows[place]!) c.mood = 'cheer';
       w.look({ x: cx, y: D * up + Math.sin(a) * D, z: cz + Math.cos(a) * D, lx: cx, ly: D * up, lz: cz }, 1.1);
       const hay = js.filter(j => j.surf === HAY && j.phase === 'stuck'), stuck = js.filter(j => j.phase === 'stuck' && j.surf === 0);
       if (stuck.length) g.play('ooh', { delay: 0.2 });
-      g.later(0.45, () => g.sound.dip(1, 0.8)); await g.wait(0.9);
-      if (sea) void g.say(hung ? 'chute.spire' : 'chute.sea', { p: hung?.p ?? g.leastSeen((stuck.length ? stuck.map(j => j.p) : people)) }).catch(() => {}); else if (hay.length) void g.say('chute.hay', { p: hay[0]!.p }).catch(() => {}); else if (hung) void g.say('chute.spire', { p: hung.p }).catch(() => {}); else if (stuck.length > Math.max(2, n * 0.3)) void g.say('chute.many').catch(() => {}); else if (stuck.length) void g.say('chute.splat', { p: g.leastSeen(real(stuck).map(j => j.p)) }).catch(() => {});
+      g.later(0.45, () => g.sound.dip(1, 0.8)); await g.wait(0.9 + GRACE - grace);
+      if (sea) remark(hung ? 'chute.spire' : 'chute.sea', hung?.p ?? g.leastSeen((stuck.length ? stuck.map(j => j.p) : people))); else if (hay.length) remark('chute.hay', hay[0]!.p); else if (hung) remark('chute.spire', hung.p); else if (stuck.length > Math.max(2, n * 0.3)) remark('chute.many'); else if (stuck.length) remark('chute.splat', g.leastSeen(real(stuck).map(j => j.p)));
       for (const j of hay) w.tag(j.u, j.p.name + (sea ? ' WHALE!' : ' HAY!'), { c: j.p.c, secs: 3.4, size: n > 12 ? 0.85 : 1 }); if (n > 12) for (const j of js) if (j.phase === 'open' && j.h! >= 9) w.untag(j.u);
       // sums
       for (const j of js) {
-        const end = j.phase === 'open' || j.phase === 'land' ? 'safe' as const : j.surf === HAY ? 'hay' as const : j.surf === SPIRE ? 'spire' as const : 'splat' as const;
-        const pts = end === 'safe' ? 100 / (1 + (j.h! - j.min) / 14) : end === 'hay' ? 100 : 0; j.total += pts; j.log.push({ h: j.h, pts, end }); if (end === 'safe') j.low = Math.min(j.low, j.h!); if (end === 'splat' || end === 'spire') j.depth += (0.8 + 0.4 * g.rng.next()) * j.p.body.heft;
+        const how = j.phase === 'open' || j.phase === 'land' ? 'safe' as const : j.surf === HAY ? 'hay' as const : j.surf === SPIRE ? 'spire' as const : 'splat' as const;
+        const pts = how === 'safe' ? 100 / (1 + (j.h! - j.min) / soft) : how === 'hay' ? 100 : 0; j.total += pts; j.log.push({ h: j.h, pts, end: how }); if (how === 'safe') j.low = Math.min(j.low, j.h!); if (how === 'splat' || how === 'spire') j.depth += (0.8 + 0.4 * g.rng.next()) * j.p.body.heft;
       }
-      await g.wait(1.5);
+      await g.wait(g.span(1.2, 1.5, 1.5));
       const safe = js.filter(j => j.log[jump]!.end === 'safe').sort((a, b) => a.h! - b.h!)[0];
       if (safe) { g.hud.prompt(`${safe.p.name}: ${metres(safe.h!)} metres`, 'Lowest and still in one piece', true); g.spot(safe.p, `${safe.p.name} ${metres(safe.h!)} m`, 2); safe.u.mood = safe.phase === 'land' ? 'cheer' : safe.u.mood; g.play('ding'); w.bits.burst('star', safe.u.x, safe.u.y + 3, safe.u.z + 1, 10, { speed: 5 }); }
       else { g.hud.prompt('Nobody opened in time', 'Nobody at all', true); g.play('aww'); }
-      await g.wait(jump < 2 ? 1.6 : 1.3); g.hud.prompt(null);
+      await g.wait(jump < end ? g.span(1.3, 1.6, 1.6) : g.span(1.1, 1.3, 1.3)); g.hud.prompt(null);
     }
 
     // ---- the three bravest, one aeroplane, no pilot
@@ -397,10 +410,10 @@ const chute: Round = {
     const sad = real(js.filter(q => !champs.includes(q.p))).sort((a, b) => drama(b) - drama(a))[0];
     const why = (q: Jumper) => {
       const s = q.log.filter(l => l.end === 'splat'), late = s.find(l => l.h !== null), high = Math.max(0, ...q.log.map(l => l.h ?? 0));
-      if (q.log.some(l => l.end === 'spire')) return s.length > 1 ? 'Two crash landings and one church steeple' : 'Has to be fetched off the church by ladder';
-      if (s.length === 3) return sea ? 'Three jumps, three belly flops' : 'Three jumps, three holes, no parachutes'; if (s.length === 2) return sea ? 'Two enormous belly flops' : 'Two holes shaped exactly like themselves';
+      if (q.log.some(l => l.end === 'spire')) return s.length > 1 ? `${Count(s.length)} crash landings and one church steeple` : 'Has to be fetched off the church by ladder';
+      if (s.length === jumps) return `${Count(jumps)} jumps, ${count[jumps]} ` + (sea ? 'belly flops' : 'holes, no parachutes'); if (s.length > 1) return `${Count(s.length)} ` + (sea ? 'enormous belly flops' : 'holes shaped exactly like themselves');
       if (late) return late.h! < 0.1 ? sea ? 'Opened the parachute under water' : 'Opened the parachute from inside the hole' : `Opened at ${metres(late.h!)} metres. Needed ${Math.ceil(q.min)}`; if (s.length) return 'Forgot the parachute. Remembered the ground';
-      if (trio.includes(q)) return g.rng.pick(['Stood exactly where the aeroplane landed', 'Survived three jumps. Then the aeroplane came back', 'Beaten by the winner and an aeroplane']);
+      if (trio.includes(q)) return g.rng.pick(['Stood exactly where the aeroplane landed', `Survived ${count[jumps]} jumps. Then the aeroplane came back`, 'Beaten by the winner and an aeroplane']);
       return high > 40 ? `Opened at ${metres(high)} metres. Missed everything` : `Opened at ${metres(high)} metres. Missed all the fun`;
     };
     const wins = j.log.filter(l => l.end === 'hay').length;

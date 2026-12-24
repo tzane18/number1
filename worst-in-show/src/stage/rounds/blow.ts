@@ -9,11 +9,11 @@ import { CEIL, M, POLES, ROOF, tent, type Target, type Tent } from './_blow_set'
 
 /**
  * The Big Blow. Hold and your contestant swells up, let go and it whizzes down the tent with a rude noise.
- * Everybody has three goes, each one starting where the last one ended, so the distances add up by themselves
+ * Everybody has a few goes, each one starting where the last one ended, so the distances add up by themselves
  * and whoever is furthest to the right is winning.
  *
- * Nobody knows how much they can hold. To be fair everybody gets the same three sets of lungs tonight
- * (small, middling, enormous) in a different order.
+ * Nobody knows how much they can hold. To be fair everybody gets the same sets of lungs tonight
+ * (from small to enormous, one for each go) in a different order.
  *
  * All heights in here are counted from whatever people stand on. On the upside down evening that is the ceiling:
  * `wy` turns a height into a place in the world, and back again.
@@ -31,7 +31,8 @@ interface Act {
   worst: { v: number; why: string } | null;
 }
 const FULL = 7; // seconds from empty to the biggest anybody can ever be
-const GRACE = 0.38; // how long the bang waits for a late message from a slow phone
+const GRACE = 0.5; // how long the bang waits for a late message from a slow phone. Robots are never late
+const NUM = ['no', 'one', 'two', 'three', 'four', 'five'], times = (n: number) => (n === 2 ? 'twice' : `${NUM[n]} times`), big = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 const TH = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 
 /** what somebody has put in the bottles for the last go. They all fly the same distance, and nothing else is the same */
@@ -41,9 +42,6 @@ const GASES: Gas[] = [
   { word: 'BEANS!', sub: 'Last go. Everybody flies further.', c: '#c4e86b', trail: ['#c4e86b', '#dff2a0', '#a9cf52'], pitch: 0.68, rise: 0, bit: 'puff' },
   { word: 'FIZZY POP!', sub: 'Last go. Everybody flies further.', c: '#ffb04d', trail: ['#ffffff', '#ffd79a', '#ff9f43'], pitch: 1.15, rise: 1.7, bit: 'dot' },
 ];
-let lastGas = -1;
-/** how much the giant fan helps in each go, on the evening when there is one */
-const WIND = [0.74, 1.35, 1.1];
 
 let stage: Tent, spots: { x: number; y: number; z: number }[] = [], SC = 1, over = false;
 const wy = (y: number) => (over ? CEIL - y : y);
@@ -87,20 +85,30 @@ const blow: Round = {
 
   async play(g) {
     const w = g.world, n = g.players.length, few = n <= 12, R = g.rng, windy = g.edition === 'wind', snotty = g.edition === 'sneeze', TOP = over ? CEIL - 0.3 : ROOF;
+    // How many goes, how fast each one fills up, everybody's lungs, and how far a breath carries: a long evening has to fit in the same tent.
+    const GO = g.span(2, 3, 5), SPEED = g.span([1, 1.25], [1, 1.12, 1.25], [0.9, 0.97, 1.05, 1.14, 1.25]), LUNGS = g.span([3.2, 5], [3.2, 4.8, 6.5], [3.4, 4.3, 5.2, 6, 6.6]), CARRY = g.span(1.55, 1, 0.62);
+    /** how much the giant fan helps in each go, on the evening when there is one. Below 1 it blows the wrong way */
+    const WIND = g.span([0.74, 1.2], [0.74, 1.35, 1.1], [0.74, 0.82, 1.35, 1.25, 1.1]);
+    // How fast the air comes in, at which part of a full breath the three creaks come, and how many seconds after the bang a thumb is still in time.
+    const PUMP = g.tough(0.85, 1, 1.4), SIGNS = g.tough([0.34, 0.56, 0.74], [0.48, 0.72, 0.9], [0.58, 0.84, 0.96]), SLACK = g.tough(0.3, 0.05, 0.05), SLIP = g.tough(0.7, 0.28, 0.28);
     const cheeks = cheeksFor(g, n);
-    // the same three sets of lungs for everybody, shuffled
+    // the same sets of lungs for everybody, shuffled
     const acts: Act[] = g.players.map((p, i) => {
       const u = w.puppet(p), s = spots[i]!, b = new Balloon(g, p, u, SC, cheeks, i); u.place(s.x, s.y, s.z);
       // names hang below the chin when the feet are on the ceiling
       if (over) Object.defineProperty(u, 'tall', { get: () => -0.62 * u.scale });
-      return { p, u, b, phase: 'rest', house: g.extra(p), x: s.x, y: s.y, z: s.z, rot: 0, face: 1, total: 0, goes: [], bangs: 0, breath: 0, lungs: R.shuffle([3.2, 4.8, 6.5]).map(v => v + R.range(-0.35, 0.35)), t0: 0, limit: 5, puff: 0, puffAt: 0, size: 0, danger: 0, seed: R.next() * 50, creak: 0, buzzAt: 0, panic: 0.9, path: null, at: 0, secs: 1, from: 0, stops: [], trail: 0, screen: 0, sky: 0, left: false, to: { x: 0, z: 0 }, since: 9, rude: 0, rag: 0, tagAt: 0, worst: null };
+      return { p, u, b, phase: 'rest', house: g.extra(p), x: s.x, y: s.y, z: s.z, rot: 0, face: 1, total: 0, goes: [], bangs: 0, breath: 0, lungs: R.shuffle(LUNGS).map(v => v + R.range(-0.35, 0.35)), t0: 0, limit: 5, puff: 0, puffAt: 0, size: 0, danger: 0, seed: R.next() * 50, creak: 0, buzzAt: 0, panic: 0.9, path: null, at: 0, secs: 1, from: 0, stops: [], trail: 0, screen: 0, sky: 0, left: false, to: { x: 0, z: 0 }, since: 9, rude: 0, rag: 0, tagAt: 0, worst: null };
     });
-    const act = new Map(acts.map(a => [a.p, a])), tall = (a: Act) => (a.u.h + a.u.legLen * 0.86) * a.u.scale;
+    /** how fast somebody fills up. Whoever has asked for a helping hand takes a little longer over the same breath */
+    const pace = (a: Act) => rate * g.kind(a.p, 1, 0.76);
+    /** 0 in the first go, 2 in the last one, however many there are */
+    const heat = () => (go * 2) / (GO - 1), against = (i = go) => windy && WIND[i]! < 1;
+    const act = new Map(acts.map(a => [a.p, a])), tall = (a: Act) => a.b.tall;
     /** put the paper where the numbers say, the right way up or not */
-    const pose = (a: Act) => { const u = a.u; u.x = a.x; u.z = a.z; if (over) { u.face = a.face === 1 ? -1 : 1; u.spin = a.rot + Math.PI; u.y = CEIL - a.y - 2 * (u.legLen * 0.86 + u.h * 0.42) * u.scale; } else { u.face = a.face; u.spin = a.rot; u.y = a.y; } };
+    const pose = (a: Act) => { const u = a.u; u.x = a.x; u.z = a.z; if (over) { u.face = a.face === 1 ? -1 : 1; u.spin = a.rot + Math.PI; u.y = CEIL - a.y - 2 * a.b.waist; } else { u.face = a.face; u.spin = a.rot; u.y = a.y; } };
     for (const a of acts) pose(a);
-    const gas = GASES[(lastGas = R.pick(GASES.map((_, i) => i).filter(i => i !== lastGas && !(over && i === 0))))]!, turns = R.shuffle(over ? ['glass', 'glass'] : ['glass', 'sky']);
-    let go = 0, rate = 1, goAt = Infinity, closing = Infinity, last = false, talkAt = 0, star: Act | null = null, starred = -1, judged = false, burstsNow = 0, record = 0, flagX = 0, noiseAt = 0, wind = 0, blast = 0, final = false, view = { a: 0, b: 13 }, leader: Act | null = null, lone: Act | null = null, beatAt = 0, rushed = 0, hushes = 0, sneezeAt = 0, sniff = 0, busy = new Set<string>(); const shown: number[] = [], famous = new Set<Act>();
+    const old = g.memo('blow.gas', () => ({ last: -1 })), gas = GASES[(old.last = R.pick(GASES.map((_, i) => i).filter(i => i !== old.last && !(over && i === 0))))]!, turns = R.shuffle(over ? ['glass', 'glass'] : ['glass', 'sky']);
+    let go = 0, rate = 1, goAt = Infinity, closing = Infinity, last = false, talkAt = 0, star: Act | null = null, starred = -1, judged = false, burstsNow = 0, record = 0, flagX = 0, noiseAt = 0, wind = 0, blast = 0, final = false, view = { a: 0, b: 13 }, eye = frame(0, 13, n), leader: Act | null = null, lone: Act | null = null, beatAt = 0, rushed = 0, hushes = 0, sneezeAt = 0, sniff = 0, busy = new Set<string>(); const shown: number[] = [], famous = new Set<Act>();
     /** where somebody belongs between goes. Nought metres means still standing at the edge of the risers */
     const floorOf = (a: Act) => { if (a.total) return { x: Math.min(M.end - 0.5, a.total * M.u), y: 0, z: a.to.z }; const up = n > 5 && Math.floor(a.seed * 7) % 2, f = spots[0]!, b = up ? spots.find(q => q.y > f.y) ?? f : f; return { x: -0.9 - (a.seed % 1) * Math.min(5, n * 0.35), y: b.y, z: b.z }; };
     const live = (a: Act) => a.phase === 'ready' || a.phase === 'blow' || a.phase === 'fly' || a.phase === 'flop';
@@ -115,7 +123,7 @@ const blow: Round = {
 
     // ------------------------------------------------ let go!
     const letGo = (a: Act, held: number) => {
-      const s = clamp((Math.min(held, a.limit / rate) * rate) / FULL), body = a.p.body, metres = Math.max(1, Math.round((2.5 + 21 * s ** 1.15) * (last ? 1.6 : 1) * (windy ? WIND[go]! : 1) * (0.96 + body.round * 0.08) * (1 + (body.drag - 1) * -0.2) * 10) / 10);
+      const s = clamp((Math.min(held, a.limit / pace(a)) * pace(a)) / FULL), body = a.p.body, metres = Math.max(1, Math.round((2.5 + 21 * s ** 1.15) * (last ? 1.6 : 1) * (windy ? WIND[go]! : 1) * CARRY * (0.96 + body.round * 0.08) * (1 + (body.drag - 1) * -0.2) * 10) / 10);
       a.goes.push(metres); a.total += metres; a.breath += held; a.size = s; a.from = Math.max(s, 0.12); a.phase = 'fly'; a.at = 0; a.stops = []; a.trail = 0; a.screen = a.sky = 0; a.u.mood = 'flail';
       const x1 = Math.min(M.end - 0.5, a.total * M.u), z1 = bed(a, x1), P: THREE.Vector3[] = [], v = (x: number, y: number, z: number) => { const q = new THREE.Vector3(x, y, z); P.push(q); return q; };
       a.to = { x: x1, z: z1 };
@@ -124,7 +132,7 @@ const blow: Round = {
       const boing = (q: THREE.Vector3) => touch(q, 0.8, () => { a.u.punch(-0.35); w.bits.burst('puff', a.x, wy(a.y + 1), a.z, 4); g.play('boing', { vol: 0.45 * vol, pan: pan(a), rate: 1.1 * pitch() }); });
       v(x0, y0, a.z); v(x0 + 0.3, y0 + 1.6 + s, a.z);
       // one flyer in a go is chosen for greatness, and it is somebody in the room
-      const turn = go > 0 && starred < go && !star && s > 0.42 && !famous.has(a) && !a.house && !final ? turns[go - 1]! : ''; if (turn) { starred = go; star = a; famous.add(a); }
+      const turn = go > 0 && starred < go && !star && s > 0.42 && !famous.has(a) && !a.house && !final ? turns[(go - 1) % 2]! : ''; if (turn) { starred = go; star = a; famous.add(a); }
       const boss = stage.judges, visit = !judged && s > 0.4 && x0 < boss.x - 0.5 && x1 > boss.x - 3;
       for (let i = 0; i < loops; i++) {
         const k = (i + 0.6) / (loops + 0.4), cx = x0 + dx * k + R.range(-1.4, 1.4) * s, r = R.range(0.9, 1.5) * (1.25 - k * 0.6), cy = clamp(high * (1 - k * 0.55) * R.range(0.6, 1), r + 0.5, TOP - 1.6), cz = R.range(-1.6, 2.4), sg = R.chance(0.72) ? 1 : -1, tilt = R.range(-0.6, 0.6);
@@ -137,7 +145,7 @@ const blow: Round = {
       const p = POLES.find(q => q > x0 + 1.5 && q < x1 - 0.8);
       if (p && s > 0.5 && R.chance(0.45)) { for (let j = 0; j <= 9; j++) { const an = (j / 4) * Math.PI * 2 + Math.PI / 2; const q = v(p + Math.cos(an) * 1.25, 4.2 - j * 0.16, -4.2 + Math.sin(an) * 1.25); if (j === 1) touch(q, 0.9, () => g.play('squeak', { vol: 0.6 * vol, pan: pan(a) })); } }
       for (const t of stage.targets) if (x0 < t.x - 1 && x1 > t.x + 0.5 && R.chance(n > 12 ? 0.35 : 0.6)) crash(t);
-      if (windy && go === 0) v(x1 + Math.min(4, dx * 0.6), 3.4, z1 * 0.8); // nearly got away, and then the fan won
+      if (against()) v(x1 + Math.min(4, dx * 0.6), 3.4, z1 * 0.8); // nearly got away, and then the fan won
       v(x1 - Math.min(1.6, dx * 0.2) - 0.2, 1.7 + s, z1 * 0.7); v(x1, 0, z1);
       a.path = new THREE.CatmullRomCurve3(P, false, 'centripetal'); a.path.arcLengthDivisions = 160; const L = a.path.getLength(); a.secs = clamp(0.55 + L / 21, 0.9, 3.3); if (turn === 'glass') a.screen = 0.001; else if (turn === 'sky') { a.sky = 0.001; a.left = true; }
       g.play('deflate', { vol: 0.9 * vol, rate: (1.55 - s * 0.85) * pitch(), pan: pan(a) }); g.play('whoosh', { vol: 0.4 * vol, pan: pan(a) });
@@ -148,10 +156,10 @@ const blow: Round = {
 
     // ------------------------------------------------ too much!
     const bang = (a: Act, late: number) => {
-      const s = clamp(a.limit / FULL), was = [...acts].sort((q, r) => r.total - q.total)[0]!, led = was === a && a.total > 0, secs = a.limit / rate, sneezed = a.puff > 0;
-      a.goes.push(0); a.bangs++; a.breath += secs; a.phase = 'flop'; a.since = 0; a.b.pink = 0; a.y += tall(a) * 0.4; a.rag = 1; a.b.rag = 1; a.u.mood = 'float'; burstsNow++;
-      const value = 1 + s + (led ? 1.2 : 0) + (last ? 0.6 : 0) + (sneezed ? 0.7 : 0) + (late > 0 && late < 0.16 ? 0.5 : 0);
-      if (!a.worst || value > a.worst.v) { a.worst = { v: value, why: led ? R.pick(['Was winning. Wanted more. Went bang', 'Had the lead. Needed one more breath']) : sneezed ? R.pick(['Finished off by a stranger\'s sneeze', 'Full already. Then the nose helped']) : late > 0 && late < 0.16 ? 'Let go one blink after the bang' : s > 0.78 ? `Held on for ${secs.toFixed(1)} seconds. Then everywhere` : `Went bang after ${secs.toFixed(1)} seconds` }; g.moment(a.p, value + 1); }
+      const s = clamp(a.limit / FULL), was = [...acts].sort((q, r) => r.total - q.total)[0]!, led = was === a && a.total > 0, secs = a.limit / pace(a), sneezed = a.puff > 0;
+      a.goes.push(0); a.bangs++; a.breath += a.limit / rate; a.phase = 'flop'; a.since = 0; a.b.pink = 0; a.y += tall(a) * 0.4; a.rag = 1; a.b.rag = 1; a.u.mood = 'float'; burstsNow++;
+      const value = 1 + s + (led ? 1.2 : 0) + (last ? 0.6 : 0) + (sneezed ? 0.7 : 0) + (late > 0 && late < SLACK + 0.11 ? 0.5 : 0);
+      if (!a.worst || value > a.worst.v) { a.worst = { v: value, why: led ? R.pick(['Was winning. Wanted more. Went bang', 'Had the lead. Needed one more breath']) : sneezed ? R.pick(['Finished off by a stranger\'s sneeze', 'Full already. Then the nose helped']) : late > 0 && late < SLACK + 0.11 ? 'Let go one blink after the bang' : s > 0.78 ? `Held on for ${secs.toFixed(1)} seconds. Then everywhere` : `Went bang after ${secs.toFixed(1)} seconds` }; g.moment(a.p, value + 1); }
       const y = wy(a.y + 0.4), cols = [a.p.c, a.p.c, '#ffffff', '#ff8fb0', '#ffc61a'], solo = lone === a;
       w.bits.burst('bang', a.x, y, a.z + 0.5, 1, { size: (solo ? 6 : 4.4) * SC, life: 0.22, speed: 0, up: 0, gravity: 0, colours: ['#fff3c4'] });
       w.bits.burst('bang', a.x, y, a.z + 1, 1, { size: (solo ? 3.8 : 2.7) * SC, life: 0.2, speed: 0, up: 0, gravity: 0, colours: ['#ff5a3c', '#ff7f1f', '#f0457c'] });
@@ -159,7 +167,7 @@ const blow: Round = {
       g.play('bang', { vol: solo ? 1 : clamp(0.6 + s * 0.5) * vol, rate: 1.25 - s * 0.4, pan: pan(a) }); w.shake((n > 14 ? 0.16 : 0.32) + s * 0.1 + (solo ? 0.2 : 0)); if (few || solo) w.hitstop(solo ? 0.1 : 0.05); if (solo) g.play('gasp', { vol: 0.8 });
       for (const q of acts) if (q !== a && (solo || Math.hypot(q.x - a.x, q.z - a.z) < 3.4)) { q.u.jolt(q.x > a.x ? 0.4 : -0.4); q.u.punch(0.25); }
       for (const f of stage.fans) if (R.chance(0.4)) f.punch(0.35);
-      g.fx(a.p, { m: 'BANG!', sub: sneezed ? 'Blame the nose.' : late > 0 && late < 0.3 ? 'So close. So very flat.' : 'Too much. You are now flat.', f: '#ff4f7d', v: [160, 50, 60], s: 'hurt', ms: 1600 });
+      g.fx(a.p, { m: 'BANG!', sub: sneezed ? 'Blame the nose.' : late > 0 && late < SLACK + 0.25 ? 'So close. So very flat.' : 'Too much. You are now flat.', f: '#ff4f7d', v: [160, 50, 60], s: 'hurt', ms: 1600 });
       g.pad(a.p, { k: 'btn', mode: 'hold', label: 'PFFFT!', sub: 'Put the others off', tone: '#8a3fd1' });
       say(burstsNow >= 3 ? 'blow.many' : 'blow.burst', a.p, 5);
     };
@@ -172,12 +180,12 @@ const blow: Round = {
       // lost in the crowd? Press, and your name jumps up
       else if (i.v === 1 && !few && !p.bot && !live(a) && !final) { w.tag(a.u, p.name, { c: p.c, secs: 1.3, size: 0.95 }); a.u.punch(0.4); }
     };
-    const start = (a: Act, t: number) => { a.phase = 'blow'; a.t0 = Math.max(goAt, t); a.creak = 0; a.buzzAt = g.now + 0.8; a.panic = R.range(0.8, 0.9); a.u.punch(0.3); g.play('inflate', { vol: 0.5 * vol, pan: pan(a), rate: pitch() }); g.up(a.p, { sub: 'Let go before you burst!' }); };
+    const start = (a: Act, t: number) => { a.phase = 'blow'; a.t0 = Math.max(goAt, t); a.creak = 0; a.buzzAt = g.now + 0.8; a.panic = R.range(0.8, 0.9) + (SIGNS[2]! - 0.9); a.u.punch(0.3); g.play('inflate', { vol: 0.5 * vol, pan: pan(a), rate: pitch() }); g.up(a.p, { sub: 'Let go before you burst!' }); };
     const release = (a: Act, t: number) => {
-      const held = air(a, t), lim = a.limit / rate;
+      const held = air(a, t), lim = a.limit / pace(a);
       // a slip of the thumb is not a go
-      if (held < 0.28) { a.phase = 'ready'; a.b.full = 0; a.b.pink = 0; g.play('squeak', { vol: 0.5, pan: pan(a) }); a.u.punch(0.3); g.up(a.p, { sub: 'Keep holding!' }); return; }
-      if (held > lim + 0.05) bang(a, held - lim); else letGo(a, held);
+      if (held < SLIP) { a.phase = 'ready'; a.b.full = 0; a.b.pink = 0; g.play('squeak', { vol: 0.5, pan: pan(a) }); a.u.punch(0.3); g.up(a.p, { sub: 'Keep holding!' }); return; }
+      if (held > lim + SLACK) bang(a, held - lim); else letGo(a, held);
     };
 
     // ------------------------------------------------ everything that moves
@@ -190,12 +198,12 @@ const blow: Round = {
         if (a.phase === 'ready') {
           u.mood = 'idle'; a.rot = damp(a.rot, wind * -0.1, 8, dt);
           if (g.ms >= goAt && a.p.held) start(a, a.p.heldAt);
-          else if (g.ms > closing + 380) { a.phase = 'doze'; a.goes.push(0); u.mood = 'sad'; w.bits.burst('zed', a.x + 0.3, wy(a.y + tall(a)), a.z, 4, { colours: ['#ffffff'], speed: 0.8, up: 1.4, gravity: 0, life: 2.4, size: 0.5 }); g.play('snore', { vol: 0.4 }); g.fx(a.p, { m: 'Hello?', sub: 'You forgot to hold the button', v: [80, 60, 80], ms: 1800 }); }
+          else if (g.ms > closing + 850) { a.phase = 'doze'; a.goes.push(0); u.mood = 'sad'; w.bits.burst('zed', a.x + 0.3, wy(a.y + tall(a)), a.z, 4, { colours: ['#ffffff'], speed: 0.8, up: 1.4, gravity: 0, life: 2.4, size: 0.5 }); g.play('snore', { vol: 0.4 }); g.fx(a.p, { m: 'Hello?', sub: 'You forgot to hold the button', v: [80, 60, 80], ms: 1800 }); }
         } else if (a.phase === 'blow') {
-          const lim = a.limit / rate, held = air(a, g.ms);
+          const lim = a.limit / pace(a), held = air(a, g.ms);
           // somebody whose phone has gone lets go at the moment it went
-          if (!a.p.bot && !a.p.on) { release(a, Math.max(a.t0 + 300, a.p.offAt * 1000)); continue; }
-          const s = Math.min(held, lim) * rate / FULL, d = clamp(held / lim); a.size = s; a.danger = d;
+          if (!a.p.bot && !a.p.on) { release(a, Math.max(a.t0 + SLIP * 1000 + 20, a.p.offAt * 1000)); continue; }
+          const s = Math.min(held, lim) * pace(a) / FULL, d = clamp(held / lim); a.size = s; a.danger = d;
           a.b.full = damp(a.b.full, s ** 0.8 + Math.sin(t * 9 + a.seed) * 0.012, 14, dt); a.b.pink = smooth((d - 0.25) / 0.75);
           // rude noises nearby make everybody wobble, so the wobble cannot quite be trusted
           const tr = d ** 3 + Math.min(0.28, rude * 0.05) * (0.5 + 0.5 * Math.sin(t * 3 + a.seed));
@@ -205,10 +213,10 @@ const blow: Round = {
           u.mood = hold ? 'freeze' : d > a.panic ? 'flail' : d > 0.22 ? 'float' : 'brace';
           if (last && gas.rise) a.y = damp(a.y, floorOf(a).y + (gas.bit === 'dot' ? Math.abs(Math.sin(t * 5 + a.seed)) * (0.3 + s * gas.rise) : 0.2 + s * gas.rise + Math.sin(t * 1.8 + a.seed) * 0.25), gas.bit === 'dot' ? 9 : 3, dt);
           if (last && !gas.rise && R.chance(dt * 4 * d)) { u.jolt(R.range(-0.3, 0.3)); w.bits.burst('puff', a.x - 0.4 * SC, wy(a.y + 0.7), a.z - 0.1, 2, { colours: gas.trail, speed: 1.2, up: 0.6, size: 0.4 }); if (g.now > noiseAt) { noiseAt = g.now + 0.15; g.play('bubble', { vol: 0.4 * vol, rate: 0.6, pan: pan(a) }); } }
-          const c = d > 0.9 ? 3 : d > 0.72 + (a.seed % 1) * 0.06 ? 2 : d > 0.48 + (a.seed % 1) * 0.1 ? 1 : 0;
+          const c = d > SIGNS[2]! ? 3 : d > SIGNS[1]! + (a.seed % 1) * 0.06 ? 2 : d > SIGNS[0]! + (a.seed % 1) * 0.1 ? 1 : 0;
           if (c > a.creak) { a.creak = c; if (g.now > noiseAt || lone === a) { noiseAt = g.now + 0.07; g.play(c === 3 ? 'stretch' : 'creak', { vol: lone === a ? 0.95 : (0.3 + c * 0.16) * vol, rate: (0.8 + c * 0.2) * pitch(), pan: pan(a) }); } u.punch(-0.12); g.up(a.p, { label: ['HOLD', 'Creak', 'CREAK!', 'EEEEK!'][c]!, tone: ['#2b8c87', '#f56fae', '#f0457c', '#e5342b'][c]! }); if (go === 0 && c === 1) say('blow.hold', undefined, 5); }
           if (g.now > a.buzzAt && !hold) { a.buzzAt = g.now + 0.32; if (d > 0.35) { const k = Math.round(15 + d * d * 150); g.fx(a.p, { v: d > 0.8 ? [k, 20, k] : [k], ...(d > 0.7 ? { s: 'squeak' } : {}) }); } }
-          if (held > lim + GRACE) { bang(a, 0); }
+          if (held > lim + SLACK + (a.p.bot ? 0.33 : GRACE)) { bang(a, 0); }
         } else if (a.phase === 'fly' && a.path) {
           let sp = dt; const k0 = a.at / a.secs;
           if (a.screen > 0 && k0 > 0.42) { glass(a, dt); if (a.screen > 0) sp = 0; }
@@ -250,7 +258,7 @@ const blow: Round = {
     function ease(k: number) { return 1 - (1 - k) ** 1.65; }
     /** One flyer comes straight at the camera and has to be peeled off. */
     function glass(a: Act, dt: number) {
-      const u = a.u; a.screen += dt; const S = a.screen, cam = w.shot, W0 = Math.hypot(cam.x - cam.lx, cam.y - cam.ly, cam.z - cam.lz), dist = 6.2 * SC; V.set((cam.lx - cam.x) / W0, (cam.ly - cam.y) / W0, (cam.lz - cam.z) / W0);
+      const u = a.u; a.screen += dt; const S = a.screen, cam = eye, W0 = Math.hypot(cam.x - cam.lx, cam.y - cam.ly, cam.z - cam.lz), dist = 6.2 * SC; V.set((cam.lx - cam.x) / W0, (cam.ly - cam.y) / W0, (cam.lz - cam.z) / W0);
       const slip = Math.max(0, S - 0.75) * 1.5, gx = cam.x + V.x * dist + 0.5, gy = wy(cam.y + V.y * dist) - tall(a) * 0.62 + (over ? slip : -slip), gz = cam.z + V.z * dist;
       if (S < 0.34) { const k = smooth(S / 0.34); a.path!.getPointAt(ease(0.42), Q); a.x = lerp(Q.x, gx, k); a.y = lerp(Q.y, gy, k); a.z = lerp(Q.z, gz, k); a.rot += dt * 9; }
       else if (S < 1.6) { if (S - dt < 0.34) { u.punch(-0.6); w.shake(0.55); g.play('splat'); g.play('thud', { rate: 0.7 }); g.spot(a.p, a.p.name, 1.6); g.fx(a.p, { m: 'SPLAT!', sub: 'You hit the television', v: [140, 40, 60], s: 'thud', ms: 1500 }); say('blow.screen', a.p, 4, true); u.mood = 'dizzy'; g.moment(a.p, 1); } if (S > 0.75 && S - dt <= 0.75) g.play('squeak', { rate: 0.6, vol: 0.8 }); a.x = gx; a.y = gy; a.z = gz; a.rot = damp(a.rot, 0.24, 14, dt); }
@@ -271,9 +279,9 @@ const blow: Round = {
     function weather(dt: number, t: number) {
       const mid = (view.a + view.b) / 2;
       if (stage.fan) {
-        const f = stage.fan, want = go === 0 ? view.b - 2.1 : view.a + 2.1, dir = go === 0 ? -1 : 1; wind = damp(wind, final ? 0 : dir * (go === 2 ? 1.5 : 1), 1.6, dt);
-        f.o.position.x = damp(f.o.position.x, want, 2.4, dt); f.o.rotation.y = damp(f.o.rotation.y, dir * 0.95, 3, dt); f.blades.rotation.z -= dt * (final ? 2 : 13 + go * 5);
-        if (!final && R.chance(dt * 26)) w.bits.burst(R.pick(['puff', 'puff', 'leaf', 'paper'] as const), dir > 0 ? view.a : view.b, R.range(0.6, 7), R.range(-2, 3), 1, { dx: dir, speed: 13 + go * 4, spread: 0.12, up: 0, gravity: 0, drag: 0.1, life: 1.5, size: 0.26, colours: ['#ffffff', '#d8f3ff', '#ffc61a', '#f56fae'] });
+        const f = stage.fan, dir = against() ? -1 : 1, want = dir < 0 ? view.b - 2.1 : view.a + 2.1; wind = damp(wind, final ? 0 : dir * (last ? 1.5 : 1), 1.6, dt);
+        f.o.position.x = damp(f.o.position.x, want, 2.4, dt); f.o.rotation.y = damp(f.o.rotation.y, dir * 0.95, 3, dt); f.blades.rotation.z -= dt * (final ? 2 : 13 + heat() * 5);
+        if (!final && R.chance(dt * 26)) w.bits.burst(R.pick(['puff', 'puff', 'leaf', 'paper'] as const), dir > 0 ? view.a : view.b, R.range(0.6, 7), R.range(-2, 3), 1, { dx: dir, speed: 13 + heat() * 4, spread: 0.12, up: 0, gravity: 0, drag: 0.1, life: 1.5, size: 0.26, colours: ['#ffffff', '#d8f3ff', '#ffc61a', '#f56fae'] });
       }
       if (stage.nose) {
         const o = stage.nose; o.position.x = damp(o.position.x, clamp(mid + (view.b - view.a) * 0.12, -30, 70), 1.4, dt); blast = damp(blast, 0, 3.4, dt); sniff = damp(sniff, sneezeAt > 0 && g.ms < sneezeAt ? 1 : 0, 3, dt);
@@ -286,13 +294,13 @@ const blow: Round = {
     function achoo() {
       const o = stage.nose!, x = o.position.x; blast = 1; g.play('whoosh', { rate: 0.6 }); g.play('horn', { rate: 0.7, vol: 0.6 }); g.play('splash', { vol: 0.5, rate: 1.3 }); w.shake(0.6); g.hud.prompt(null); void g.hud.big('ACHOO!', { secs: 0.7, c: '#ffd6e6' }).catch(() => {});
       for (const s of [-0.85, 0.85]) { w.bits.burst('drop', x + s, 2.9, -5.6, 26, { colours: ['#d8f3ff', '#ffffff', '#a8e4f5'], speed: 9, up: 3, dz: 1, spread: 0.7, size: 0.3, life: 1.6 }); w.bits.burst('puff', x + s, 2.9, -5.6, 12, { speed: 8, dz: 1, up: 1, size: 0.8, life: 0.9 }); } w.bits.burst('feather', x, 4, -4, 40, { speed: 9, up: 6, dz: 0.6, life: 4, gravity: 2.4, floor: 0.06, size: 0.5, colours: ['#ffffff', '#fff3c4', '#ffd6e6'] });
-      for (const a of acts) { a.u.jolt(R.range(-0.6, 0.6)); a.u.punch(0.4); if (a.phase === 'blow') { a.puff = 0.85 / rate; a.puffAt = g.ms; a.limit += 0.5; g.play('inflate', { vol: 0.5 * vol, rate: 1.3 }); g.fx(a.p, { m: 'PUFF!', sub: 'Free air!', v: [120, 30, 60], ms: 800 }); } else if (a.phase === 'rest' || a.phase === 'doze') { a.u.mood = 'dizzy'; a.since = 0; } }
+      for (const a of acts) { a.u.jolt(R.range(-0.6, 0.6)); a.u.punch(0.4); if (a.phase === 'blow') { a.puff = 0.85 / pace(a); a.puffAt = g.ms; a.limit += g.tough(0.8, 0.5, 0.4); g.play('inflate', { vol: 0.5 * vol, rate: 1.3 }); g.fx(a.p, { m: 'PUFF!', sub: 'Free air!', v: [120, 30, 60], ms: 800 }); } else if (a.phase === 'rest' || a.phase === 'doze') { a.u.mood = 'dizzy'; a.since = 0; } }
       for (const f of stage.fans) f.jolt(R.range(-0.5, 0.5)); say('blow.sneeze', undefined, 4);
     }
     /** When only one person is still holding on, the whole tent shuts up and looks at them. */
     function suspense() {
       const bl = acts.filter(a => a.phase === 'blow'), a = bl[0], ok = !!a && bl.length === 1 && n > 2 && a.danger > 0.3 && !acts.some(q => q.phase === 'ready') && acts.filter(q => q.phase === 'fly' && (q.at / q.secs < 0.22 || q.screen > 0 || q.sky > 0)).length === 0;
-      if (ok && !lone) { lone = a!; beatAt = g.now; g.sound.dip(0.1, 0.25); g.hud.prompt(null); w.tag(a!.u, a!.p.name, { c: a!.p.c, size: 1.1 }); for (const q of acts) if (q !== a) q.face = q.x > a!.x ? -1 : 1; if (hushes++ < 2) say('blow.last', a!.p, 4, true); }
+      if (ok && !lone) { lone = a!; beatAt = g.now; g.sound.dip(0.1, 0.25); g.hud.prompt(null); w.tag(a!.u, a!.p.name, { c: a!.p.c, size: 1.1 }); for (const q of acts) if (q !== a) q.face = q.x > a!.x ? -1 : 1; if (hushes++ < GO - 1) say('blow.last', a!.p, 4, true); }
       else if (lone && lone.phase !== 'blow') { const l = lone; lone = null; rushed = g.now + 1.1; g.sound.dip(1, 0.4); l.tagAt = l.tagAt || g.now + 2; g.later(1.2, () => { for (const q of acts) q.face = 1; }); }
       if (lone && g.now > beatAt) { const d = lone.danger; beatAt = g.now + lerp(0.62, 0.26, d); g.play('drum', { vol: 0.35 + d * 0.45, rate: 0.55 }); w.shake(0.05 + d * 0.06); for (const q of acts) if (!live(q) && R.chance(0.3)) q.u.jolt(R.range(-0.08, 0.08)); }
     }
@@ -307,7 +315,7 @@ const blow: Round = {
       const best = a.total > record, was = leader; if (best) { record = a.total; leader = a; if (was && was !== a && !few) w.untag(was.u); }
       w.bits.burst('puff', a.x, wy(0.2), a.z, 5, { colours: ['#e3a95f', '#f6d594'] }); w.shake(0.07 + a.size * 0.1); g.play('land', { vol: 0.6 * vol, pan: pan(a) }); label(a, m + ' m');
       g.up(a.p, { label: m + ' metres!', sub: few ? 'Hold to put others off' : 'Press to find yourself', note: place(a) }); places(); g.fx(a.p, { v: [70], s: 'thud' });
-      if (best) { flagX = Math.min(M.end, record * M.u); const f = stage.flag; if (!f.o.visible) { f.o.visible = true; f.o.position.x = flagX; } f.cloth.material = [paint(a.p.c), corrugated()]; g.play('ding', { vol: 0.7, rate: 1 + go * 0.12 }); if (a.size > 0.55) say('blow.far', a.p, 5); }
+      if (best) { flagX = Math.min(M.end, record * M.u); const f = stage.flag; if (!f.o.visible) { f.o.visible = true; f.o.position.x = flagX; } f.cloth.material = [paint(a.p.c), corrugated()]; g.play('ding', { vol: 0.7, rate: 1 + heat() * 0.12 }); if (a.size > 0.55) say('blow.far', a.p, 5); }
       else if (a.size < 0.3) say('blow.small', a.p, 5);
     }
     /** Keep everybody who is still in the air, or about to be, in the picture. */
@@ -319,7 +327,9 @@ const blow: Round = {
       const up = list.filter(q => q.phase === 'fly'), lead = up.length ? up.reduce((m, q) => m + q.x, 0) / up.length : (a + b) / 2, mid = (b - a + 1.6 > cap ? clamp(lead, a + cap / 2 - 0.8, b - cap / 2 + 0.8) : (a + b) / 2) + (go === 0 && g.ms < goAt ? 1 : 0); W = Math.min(W, cap);
       // after a hush the flyer is off like a rocket, so the camera is too
       const k = lone ? 3.4 : g.now < rushed ? 9 : W > view.b - view.a + 1 ? 5 : 2.6;
-      view = { a: damp(view.a, mid - W / 2, k, dt), b: damp(view.b, mid + W / 2, k, dt) }; w.chase(frame(view.a, view.b, n), g.now < rushed ? 16 : 9);
+      view = { a: damp(view.a, mid - W / 2, k, dt), b: damp(view.b, mid + W / 2, k, dt) }; const to = frame(view.a, view.b, n), near = g.now < rushed ? 16 : 9; w.chase(to, near);
+      // the same sums that the camera does, but in step with the show: somebody is about to be thrown at that spot
+      for (const q of ['x', 'y', 'z', 'lx', 'ly', 'lz'] as const) eye[q] = damp(eye[q], to[q], near, dt);
     }
 
     // ------------------------------------------------ robots with nerves, or without
@@ -327,7 +337,7 @@ const blow: Round = {
       const a = act.get(p), b = p.bot!; if (!a || p.pad?.k !== 'btn') return false;
       if (b.plan !== p.padId) { b.plan = p.padId; b.t = a.phase === 'ready' ? R.range(0.05, 0.4) + (1 - b.speed) * 0.7 : R.range(0.4, 2.5); b.mood = clamp(0.6 + b.nerve * 0.28 + b.skill * 0.08 + R.bell() * (0.22 + (1 - b.skill) * 0.42), 0.08, 1.3) * (a.house ? 0.88 : 1); }
       if (a.phase === 'ready') { if (g.ms < goAt) return true; b.t -= dt; if (b.t < 0 && !p.held) send({ v: 1, t: g.ms }); }
-      else if (a.phase === 'blow') { if (p.held && air(a, g.ms) > (a.limit / rate) * b.mood) send({ v: 0, t: g.ms }); }
+      else if (a.phase === 'blow') { if (p.held && air(a, g.ms) > Math.max(g.tough(SLIP, 0, 0), (a.limit / pace(a)) * b.mood)) send({ v: 0, t: g.ms }); }
       else { b.t -= dt; if (b.t < 0) { send({ v: p.held ? 0 : 1, t: g.ms }); b.t = p.held ? R.range(0.3, 1.1) : R.range(0.6, 3); } }
       return true;
     };
@@ -336,30 +346,32 @@ const blow: Round = {
     /** In a crowd the names go by from left to right, never all at once. */
     const rollCall = () => { const l = [...acts].sort((a, b) => a.x - b.x); l.forEach((a, i) => g.later((i / l.length) * 1.5, () => { if (a !== leader) w.tag(a.u, a.p.name, { c: a.p.c, secs: 1.25, size: 0.8 }); })); };
     view = frameOf(acts); if (few) for (const a of acts) w.tag(a.u, a.p.name, { c: a.p.c, size: n > 6 ? 0.88 : 1 }); else w.tagAll(g.players);
-    for (go = 0; go < 3; go++) {
-      rate = [1, 1.12, 1.25][go]!; last = go === 2; burstsNow = 0; goAt = Infinity; closing = Infinity; g.sound.hurry([0.88, 0.97, 1.08][go]!);
+    const HURRY = g.span([0.92, 1.08], [0.88, 0.97, 1.08], [0.88, 0.92, 0.97, 1.02, 1.08]);
+    for (go = 0; go < GO; go++) {
+      rate = SPEED[go]! * PUMP; last = go === GO - 1; burstsNow = 0; goAt = Infinity; closing = Infinity; g.sound.hurry(HURRY[go]!);
+      const turned = go > 0 && against() !== against(go - 1);
       for (const a of acts) { a.phase = 'ready'; a.limit = a.lungs[go]!; a.puff = 0; a.since = 0; a.danger = 0; a.size = 0; a.u.mood = 'idle'; a.face = 1; }
-      g.pads(() => ({ k: 'btn', mode: 'hold', label: 'HOLD', sub: go === 2 ? 'Last go!' : go ? 'Fill up again' : 'to blow yourself up', tone: '#2b8c87' }));
+      g.pads(() => ({ k: 'btn', mode: 'hold', label: 'HOLD', sub: last ? 'Last go!' : go ? 'Fill up again' : 'to blow yourself up', tone: '#2b8c87' }));
       if (go) {
         // everybody who went flat gets the bicycle pump
         const flat = acts.filter(a => a.rag > 0); if (flat.length) { g.play('inflate', { vol: 0.7 }); void g.loop((_, t) => { for (const a of flat) { const k = clamp(t / 0.6); a.rag = 1 - k; a.b.rag = 1 - k; } if (t >= 0.6) for (const a of flat) { a.u.punch(0.3); } return t >= 0.6; }).catch(() => {}); }
         if (!few && !last) rollCall();
       }
-      if (windy && go < 2) { g.play('wind', { vol: 0.8 }); w.shake(0.15); }
-      if (last) { g.play('horn'); say('blow.gas', undefined, 4, true); await g.hud.big(gas.word, { sub: gas.sub, secs: 1.7, c: gas.c }); if (!few) rollCall(); }
-      else { g.hud.prompt(go ? 'Go two: hold to inflate!' : 'Hold to inflate!', windy && go ? 'The fan has changed its mind' : 'Let go before you burst', true); await g.wait(go ? 1.5 : 1.9); }
-      goAt = g.ms; closing = goAt + 4200; g.play('go'); g.fx(g.players, { v: [90] }); void g.hud.big('BLOW!', { secs: 0.5, c: '#ffd34d' }).catch(() => {});
-      let nag = false, warned = false; const itch = snotty ? goAt + R.range(1700, 3000) : 0;
+      if (windy && (!go || turned)) { g.play('wind', { vol: 0.8 }); w.shake(0.15); }
+      if (last) { g.play('horn'); say('blow.gas', undefined, 4, true); await g.hud.big(gas.word, { sub: turned ? 'Last go. The fan has changed its mind.' : gas.sub, secs: 1.7, c: gas.c }); if (!few) rollCall(); }
+      else { g.hud.prompt(go ? `Go ${NUM[go + 1]}: hold to inflate!` : 'Hold to inflate!', turned ? 'The fan has changed its mind' : 'Let go before you burst', true); await g.wait(go ? 1.5 : 1.9); }
+      goAt = g.ms; closing = goAt + g.tough(6000, 4200, 4200); g.play('go'); g.fx(g.players, { v: [90] }); void g.hud.big('BLOW!', { secs: 0.5, c: '#ffd34d' }).catch(() => {});
+      let nag = false, warned = false; const tickle = g.tough(1700, 1150, 900), itch = snotty ? goAt + R.range(1700, 3000) + tickle - 1150 : 0;
       await g.loop((_, t) => {
         if (t > 3.2 && !sneezeAt) g.hud.prompt(null);
         // half a second of tickle, a second of warning, and then it is too late
-        if (itch && !warned && g.ms > itch - 1150) { warned = true; sneezeAt = itch; g.hud.prompt('Aah... aaah...', 'Hold on for free air', true); g.play('gasp', { rate: 0.6, vol: 0.9 }); g.play('stretch', { rate: 0.6, vol: 0.5 }); g.fx(acts.filter(a => a.phase === 'blow').map(a => a.p), { v: [20, 60, 20, 60, 20, 60, 20] }); }
+        if (itch && !warned && g.ms > itch - tickle) { warned = true; sneezeAt = itch; g.hud.prompt('Aah... aaah...', 'Hold on for free air', true); g.play('gasp', { rate: 0.6, vol: 0.9 }); g.play('stretch', { rate: 0.6, vol: 0.5 }); g.fx(acts.filter(a => a.phase === 'blow').map(a => a.p), { v: [20, 60, 20, 60, 20, 60, 20] }); }
         if (!nag && t > 1.8) { nag = true; for (const a of acts) if (a.phase === 'ready') { g.fx(a.p, { m: 'HOLD!', sub: 'Press and keep pressing', v: [60, 40, 60], ms: 1000 }); g.up(a.p, { sub: 'Press and keep pressing!' }); } }
-        return !acts.some(live) || t > 19;
+        return !acts.some(live) || t > 28;
       });
       // others have landed since: a phone must not go on saying first when somebody has flown past
       places();
-      sneezeAt = 0; g.hud.prompt(null); if (go < 2) await g.wait(n < 7 ? 2.6 : 2.1);
+      sneezeAt = 0; g.hud.prompt(null); if (!last) await g.wait(g.span(1.5, n < 7 ? 2.6 : 2.1, n < 7 ? 2.7 : 2.3));
     }
 
     // ------------------------------------------------ who went furthest
@@ -410,7 +422,7 @@ const blow: Round = {
     }
 
     const burst = losers.filter(a => a.worst).sort((a, b) => b.bangs - a.bangs + (b.worst!.v - a.worst!.v))[0], splat = losers.find(a => famous.has(a)), small = losers.filter(a => a.total > 0).sort((a, b) => least(a) - least(b))[0], none = losers.find(a => a.total === 0);
-    const worst = burst ? { p: burst.p, why: burst.bangs === 3 ? R.pick(['Burst three times. Travelled nowhere', 'Three goes, three bangs, nought metres']) : burst.bangs === 2 && burst.worst!.v < 2.6 ? R.pick(['Burst twice. Learned nothing', 'Went bang, came back, went bang again', `Two bangs, ${Math.round(burst.total)} metres, no regrets`]) : burst.worst!.why } : splat ? { p: splat.p, why: splat.left ? 'Left the tent. Came back worse' : 'Landed on the television. Left a mark' } : small ? { p: small.p, why: `Flew ${Math.round(least(small))} metres. Sounded like forty` } : none ? { p: none.p, why: 'Refused to be inflated by anybody' } : undefined;
+    const worst = burst ? { p: burst.p, why: burst.bangs === GO ? R.pick([`Burst ${times(GO)}. Travelled nowhere`, `${big(NUM[GO]!)} goes, ${NUM[GO]} bangs, nought metres`]) : burst.bangs > 1 && burst.worst!.v < 2.6 ? R.pick([`Burst ${times(burst.bangs)}. Learned nothing`, 'Went bang, came back, went bang again', `${big(NUM[burst.bangs]!)} bangs, ${Math.round(burst.total)} metres, no regrets`]) : burst.worst!.why } : splat ? { p: splat.p, why: splat.left ? 'Left the tent. Came back worse' : 'Landed on the television. Left a mark' } : small ? { p: small.p, why: `Flew ${Math.round(least(small))} metres. Sounded like forty` } : none ? { p: none.p, why: 'Refused to be inflated by anybody' } : undefined;
     g.finish({ order, worst, best: !any ? (acts.some(a => a.bangs) ? 'Exploded more slowly than anybody else' : 'Nobody took a single breath') : champ.bangs ? `Flew ${far} metres, despite exploding` : R.pick([`Flew ${far} metres on hot air`, `${far} metres, every one of them rude`, `Made one noise for ${far} metres`]), marks: any ? { of: new Map(acts.filter(a => a.total > 0).map(a => [a.p, Math.round(a.total * 10) / 10])), say: v => `${v.toFixed(1)} metres` } : undefined });
   },
 };

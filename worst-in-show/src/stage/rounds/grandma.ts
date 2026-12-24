@@ -63,7 +63,11 @@ const grandma: Round = {
   },
 
   async play(g) {
-    const w = g.world, r = g.rng, n = g.players.length, sc = n > 22 ? 1.1 : n > 14 ? 1.2 : n > 7 ? 1.45 : n > 4 ? 1.6 : 1.8, folk = new Set(g.cast), two = stage.grans.length > 1, coffee = g.edition === 'coffee', brisk = coffee ? 0.55 : 1;
+    const w = g.world, r = g.rng, n = g.players.length, sc = n > 22 ? 1.1 : n > 14 ? 1.2 : n > 7 ? 1.45 : n > 4 ? 1.6 : 1.8, folk = new Set(g.cast), two = stage.grans.length > 1, coffee = g.edition === 'coffee', brisk = (coffee ? 0.55 : 1) * g.span(0.85, 1, 1) * g.tough(1.2, 1, coffee ? 1.05 : 0.85);
+    /** the carpet is always the same length, so a long night means shorter steps. `ramp` stretches whatever builds up */
+    const PACE = g.span(2, 1, 0.6), ramp = g.span(0.5, 1, 1.7), said = new Set<string>();
+    /** milliseconds between her eyes opening and the moment every thumb has to be off the glass */
+    const grace = (c: Creeper) => g.tough(600, 350, 300) + g.kind(c.p, 0, 250);
     let phase: Phase = 'sleep', lookAt = 0, warnAt = 0, warnFor = 1, judged = false, seq = 0, tEnd = 1e9, poke: { why: 'duck' | 'cat' | 'wool' | 'clock'; c?: Creeper; p?: Player } | null = null, wake = 0, slept = 0, fake = false, looks = 0, started = false, half = false, quiet = false, closeUp = false, follow = false, swelling = false, saidAt = -9, birdAt = 0, birdHit = 0, birdV = { x: 0, y: 0 };
     const cs: Creeper[] = [], balls: Ball[] = [], queue: Creeper[] = [], toys: { o: THREE.Group; x: number; c: Creeper; gone: number; vx: number; vy: number }[] = [];
     const lanes = r.shuffle(g.players.map((_, i) => i)), z0 = two ? -2.3 : n > 7 ? -4.7 : -3.4, z1 = n > 7 ? 4.2 : 3.6;
@@ -78,6 +82,8 @@ const grandma: Round = {
       cs.push({ p, u, sx: x + off, off, row, glow: 0, x, y: 0, z, vx: 0, vy: 0, spinV: 0, st: 'creep', daze: 0, ramp: 0, hops: 0, hist: [], busted: false, hits: 0, lost: 0, closest: 0, crime: '', home: 0, walked: 0, hat, hatK: 0, from: null, seat: { x: 0, z: 0 }, shown: -1 });
     });
     const of = (p: Player) => cs.find(c => c.p === p)!;
+    /** something she has not said tonight */
+    const remark = (l: string[]) => { let i = l.indexOf(r.pick(l)); for (let k = 1; k < l.length && said.has(l[i]!); k++) i = (i + 1) % l.length; said.add(l[i]!); return l[i]!; };
     const prog = (c: Creeper) => clamp((c.x - START) / LONG), steps = (d: number) => Math.max(1, Math.round(d * 1.6));
     const drawX = (c: Creeper, x: number) => x + c.off * (1 - clamp((x - START) / LONG) ** 2), drawZ = (c: Creeper, x: number) => lerp(c.row, c.z, smooth(clamp(((x - START) / LONG) * 1.7)));
     const real = cs.filter(c => folk.has(c.p));
@@ -103,31 +109,38 @@ const grandma: Round = {
 
     // ---- the crime
     const heldAt = (c: Creeper, t: number) => { let v = false; for (const q of c.hist) if (q.t <= t) v = q.v; return v; };
+    const budged = (c: Creeper) => heldAt(c, lookAt + grace(c)) || c.p.held;
+    /** She looks for this long before she decides. If a thumb still seems to be down after that, the news that it is not may be on its way */
+    const freeze = async (secs: number) => { const on = cs.filter(c => c.st === 'creep'), late = () => cs.some(c => c.st === 'creep' && c.p.on && !c.p.bot && c.p.held && g.now * 1000 < lookAt + grace(c) + 520); await g.wait(Math.max(secs, ...on.map(c => grace(c) / 1000 + 0.1))); if (late()) await g.loop(() => !late()); };
     const bust = (c: Creeper) => { if (c.busted || c.st !== 'creep') return; c.busted = true; queue.push(c); };
     g.onInput = (p, i) => {
       const c = of(p); if (!c || typeof i.v !== 'number' || c.st === 'home') return;
       c.hist.push({ t: i.t!, v: i.v === 1 }); if (c.hist.length > 12) c.hist.shift();
-      if (phase === 'stare' && judged && !half && i.v === 1 && i.t! >= lookAt + 350) bust(c);
+      if (phase === 'stare' && judged && !half && i.v === 1 && i.t! >= lookAt + grace(c)) bust(c);
     };
+    /** how many metres a mishap costs: more, the closer they were. In a long night, where every metre takes longer, a little less */
+    const cost = (c: Creeper, least: number, more: number) => (least + (c.x - START) * more) * g.span(1, 1, 0.75) * g.kind(c.p, 1, 0.67);
     const knock = (c: Creeper, back: number, how: number, up = 8.5) => {
       const d = Math.min(back / Math.sqrt(c.p.body.heft), c.x - START + 0.3), T = (2 * up) / G; c.st = 'fly'; c.busted = false; c.hops = 0; c.ramp = 0; c.vy = up; c.vx = -Math.max(1.2, d) / (T * 1.62); c.spinV = 9 + r.range(0, 4) + c.p.body.round * 3; c.u.mood = 'flail'; c.u.punch(-0.4); c.hatK = 0; if (phase === 'end') return; c.lost += Math.max(0, d);
       // it comes off in the air, like dignity
       g.moment(c.p, how + d);
     };
     const throwAt = (c: Creeper | 'bird') => {
-      const s = shoes.filter(q => !q.to).sort((a, b) => b.live - a.live)[0]; if (!s) return; gran.hand(V); s.x = V.x; s.y = V.y; s.z = V.z; s.to = c; s.t = 0; s.live = 0; s.T = clamp(Math.hypot(V.x - (c === 'bird' ? tick.x : c.sx), V.y) / 34, 0.24, 0.42); s.m.place(s.x, s.y, s.z); s.vx = s.x; s.vy = s.y; s.vz = s.z; gran.a.spin = 1.7; swing = 1; g.play('whoosh', { pan: 0.5, vol: 0.8 });
+      const s = shoes.filter(q => !q.to).sort((a, b) => b.live - a.live)[0]; if (!s) return; gran.hand(V, arm.get(gran)!); s.x = V.x; s.y = V.y; s.z = V.z; s.to = c; s.t = 0; s.live = 0; s.T = clamp(Math.hypot(V.x - (c === 'bird' ? tick.x : c.sx), V.y) / 34, 0.24, 0.42); s.m.place(s.x, s.y, s.z); s.vx = s.x; s.vy = s.y; s.vz = s.z; gran.a.spin = 1.7; swing = 1; g.play('whoosh', { pan: 0.5, vol: 0.8 });
     };
     const tick = stage.cuckoo;
+    /** how the ladies' arms stood when this moment began */
+    const arm = new Map(stage.grans.map(q => [q, q.a.spin]));
     let stunned = false, ticking = false, rang = false, nagged = false, swing = 0, headTo = 0, tiltTo = 0, madTo = 0, armTo = REST;
 
     // ---- everything that moves
     g.during(dt => {
-      const now = g.now; let walking = 0;
+      const now = g.now; let walking = 0; for (const q of stage.grans) arm.set(q, q.a.spin);
       for (const c of cs) {
         const u = c.u, on = c.p.on || !!c.p.bot;
         if (c.st === 'creep') {
           const go = started && phase !== 'end' && c.p.held && on && !c.busted; if (go) { walking++; c.ramp = Math.min(1, c.ramp + dt / 2.4); } else c.ramp = Math.max(0, c.ramp - dt * 5);
-          const sp = go ? (0.58 + 0.82 * smooth(c.ramp)) * (n > 6 ? 1 : 0.88) * lerp(1, c.p.body.stride, 0.35) : 0; c.x += sp * dt; c.walked += sp * dt; c.closest = Math.max(c.closest, c.x);
+          const sp = go ? (0.58 + 0.82 * smooth(c.ramp)) * (n > 6 ? 1 : 0.88) * lerp(1, c.p.body.stride, 0.35) * PACE : 0; c.x += sp * dt; c.walked += sp * dt; c.closest = Math.max(c.closest, c.x);
           u.vx = sp * 2.7; u.vz = 0; u.vy = 0; u.face = 1; u.spin = damp(u.spin, 0, 12, dt); u.z = damp(u.z, drawZ(c, c.x), 8, dt); c.y = 0;
           const danger = phase === 'stare' || phase === 'warn'; u.mood = go ? 'run' : c.shown > now ? 'cheer' : danger ? (c.busted ? 'brace' : 'freeze') : 'idle';
           if (go && c.x >= GOAL) arrive(c);
@@ -158,7 +171,7 @@ const grandma: Round = {
       if (birdAt && !birdHit) { const t = now - birdAt, k = smooth(clamp(t / 0.16)); tick.x = lerp(-8.4, -6.9, k); tick.z = lerp(-6.2, -5.1, k); tick.y = 6.2 + Math.sin(t * 24) * 0.28 * Math.max(0, 1 - t * 0.6); tick.spin = Math.sin(t * 24) * 0.14 * Math.max(0, 1 - t * 0.6); }
       else if (birdHit === 1) { birdV.y -= G * dt; tick.x += birdV.x * dt; tick.y += birdV.y * dt; tick.spin += dt * 11; if (tick.y < 0.1) { tick.y = 0.1; birdHit = 2; tick.spin = 0; tick.punch(-0.6); tick.mood = 'dizzy'; g.play('thud'); w.bits.burst('feather', tick.x, 0.5, tick.z, 10, { colours: ['#1fa7c9', '#ffffff'], speed: 4 }); } }
       if (walking && nagged) { nagged = false; g.hud.prompt(null); }
-      if (started && !ticking && phase !== 'end' && tEnd - now < 10) { ticking = true; g.hud.timer(tEnd); }
+      if (started && !ticking && phase !== 'end' && tEnd - now < g.span(6, 10, 10)) { ticking = true; g.hud.timer(tEnd); }
       if (ticking && !rang && now > tEnd) { rang = true; g.hud.timer(null); }
       if (walking && r.chance(dt * Math.min(5, 1 + walking * 0.4))) g.play(r.chance(0.22) ? 'creak' : 'step', { vol: 0.16, rate: r.range(0.8, 1.3), pan: r.range(-0.6, 0.4) });
       // the cat goes where cats go: the highest warm place in the room
@@ -167,12 +180,12 @@ const grandma: Round = {
       // slippers
       for (const s of shoes) {
         if (s.to) { s.t += dt; const k = clamp(s.t / s.T), c = s.to; if (c === 'bird') { s.x = lerp(s.vx, tick.x, k); s.y = lerp(s.vy, tick.y + 1.2, k); s.z = lerp(s.vz, tick.z + 0.3, k); s.m.spin += dt * 24; s.m.scale = 1.7; if (k >= 1) { s.to = null; s.live = 0.01; s.vx = 2; s.vy = 6; s.vz = 2; birdHit = 1; birdV = { x: 1.2, y: 6 }; tick.mood = 'flail'; w.untag(tick); g.hit({ x: tick.x, y: tick.y, z: tick.z, tall: 2 }, 2, '#1fa7c9'); g.play('splat', { rate: 0.8 }); g.play('squeak', { rate: 0.7 }); } } else { s.x = lerp(s.vx, c.sx + 0.3, k); s.y = lerp(s.vy, 1.25 * sc, k) + Math.sin(k * Math.PI) * 0.7; s.z = lerp(s.vz, c.u.z + 0.25, k); s.m.spin += dt * 24; s.m.scale = sc * 1.25;
-          if (k >= 1) { s.to = null; s.live = 0.01; s.vx = r.range(1, 4); s.vy = r.range(6, 9); s.vz = r.range(1, 2.4); const at = { x: c.sx, y: 0.5, z: c.u.z, tall: 1.5 * sc }; g.hit(at, n > 12 ? 1 : 2, c.p.c); g.play('splat', { rate: 0.7, pan: c.x / 12 }); w.bits.burst('bang', c.sx + 0.2, 1.4 * sc, c.u.z + 0.5, 1, { colours: ['#ffffff'], speed: 0.1, up: 0, gravity: 0, life: 0.35, size: 1.7 * sc }); if (phase !== 'end') c.hits++; const back = 2.2 + (c.x - START) * 0.42; const b4 = c.x; knock(c, phase === 'end' ? 20 : back, phase === 'end' ? 0 : c.hits, phase === 'end' ? r.range(8, 13) : 8.5); if (phase !== 'end') g.fx(c.p, { m: 'SLIPPER!', sub: `Back ${plural(steps(Math.min(back, Math.max(0.6, b4 - START))), 'step')}`, f: '#d8392f', s: 'hurt', v: [140, 40, 60], ms: 1300 }); } } }
+          if (k >= 1) { s.to = null; s.live = 0.01; s.vx = r.range(1, 4); s.vy = r.range(6, 9); s.vz = r.range(1, 2.4); const at = { x: c.sx, y: 0.5, z: c.u.z, tall: 1.5 * sc }; g.hit(at, n > 12 ? 1 : 2, c.p.c); g.play('splat', { rate: 0.7, pan: c.x / 12 }); w.bits.burst('bang', c.sx + 0.2, 1.4 * sc, c.u.z + 0.5, 1, { colours: ['#ffffff'], speed: 0.1, up: 0, gravity: 0, life: 0.35, size: 1.7 * sc }); if (phase !== 'end') c.hits++; const back = cost(c, g.tough(1.2, 2.2, coffee ? 2.2 : 2.6), g.tough(0.25, 0.42, coffee ? 0.42 : 0.55)), b4 = c.x; knock(c, phase === 'end' ? 20 : back, phase === 'end' ? 0 : c.hits, phase === 'end' ? r.range(8, 13) : 8.5); if (phase !== 'end') g.fx(c.p, { m: 'SLIPPER!', sub: `Back ${plural(steps(Math.min(back, Math.max(0.6, b4 - START))), 'step')}`, f: '#d8392f', s: 'hurt', v: [140, 40, 60], ms: 1300 }); } } }
         else if (s.live) { s.live += dt; s.vy -= G * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.m.spin += dt * (s.y > 0.45 ? 11 : 0); if (s.y < 0.38) { s.y = 0.38; s.vy = Math.abs(s.vy) > 3 ? -s.vy * 0.35 : 0; s.vx *= 0.5; s.vz *= 0.4; if (!s.vy) s.m.spin = damp(s.m.spin, Math.round(s.m.spin / (Math.PI * 2)) * Math.PI * 2, 14, dt); } if (s.live > 2.4) { s.m.scale = Math.max(0, s.m.scale - dt * 5); if (!s.m.scale) { s.live = 0; s.y = -20; } } }
         s.m.x = s.x; s.m.y = s.y; s.m.z = s.z;
       }
       // wool
-      for (const b of [...balls]) { b.t += dt; if (!b.hit) { const k = clamp(b.t / 0.6); stage.grans[0]!.top(V); b.o.position.set(lerp(b.x, V.x + 1.1, k) + Math.sin(k * Math.PI) * 1.9, lerp(b.y, V.y - 0.9, k) + Math.sin(k * Math.PI) * 2.6, lerp(b.z, V.z - 0.5, k)); if (k >= 1) { b.hit = true; b.t = 0; b.o.position.z = V.z - 0.9; b.vx = r.range(3, 7); b.vy = r.range(3, 6); stage.grans[0]!.bonk(); g.play('boing', { vol: 0.3, rate: 1.4, pan: 0.6 }); if (phase === 'sleep') { wake++; if (wake > 7 + homeN * 3 && now - slept > 1.3 && !poke) { poke = { why: 'wool', p: b.by }; wake = 0; } } } } else { b.vy -= G * dt; b.o.position.x += b.vx * dt; b.o.position.y += b.vy * dt; if (b.o.position.y < 0) { b.o.removeFromParent(); balls.splice(balls.indexOf(b), 1); } } b.o.rotation.z -= dt * 9; }
+      for (const b of [...balls]) { b.t += dt; if (!b.hit) { const k = clamp(b.t / 0.6); stage.grans[0]!.top(V); b.o.position.set(lerp(b.x, V.x + 1.1, k) + Math.sin(k * Math.PI) * 1.9, lerp(b.y, V.y - 0.9, k) + Math.sin(k * Math.PI) * 2.6, lerp(b.z, V.z - 0.5, k)); if (k >= 1) { b.hit = true; b.t = 0; b.o.position.z = V.z - 0.9; b.o.position.y = stage.grans[0]!.crown - 0.9; /* not where her hair is drawn: how long this one falls decides when the next one may fly */ b.vx = r.range(3, 7); b.vy = r.range(3, 6); stage.grans[0]!.bonk(); g.play('boing', { vol: 0.3, rate: 1.4, pan: 0.6 }); if (phase === 'sleep') { wake++; if (wake > 7 + homeN * 3 && now - slept > 1.3 && !poke) { poke = { why: 'wool', p: b.by }; wake = 0; } } } } else { b.vy -= G * dt; b.o.position.x += b.vx * dt; b.o.position.y += b.vy * dt; if (b.o.position.y < 0) { b.o.removeFromParent(); balls.splice(balls.indexOf(b), 1); } } b.o.rotation.z -= dt * 9; }
       // her
       swing = Math.max(0, swing - dt * 5); const a = gran.a, b = gran.b; a.spin = swing > 0 ? damp(a.spin, THROWN, 26, dt) : damp(a.spin, armTo, 11, dt); gran.holding = armTo === COCK && swing < 0.25; for (const q of stage.grans) if (q !== gran) { q.holding = false; q.a.spin = damp(q.a.spin, REST, 9, dt); q.a.z = damp(q.a.z, phase === 'end' && madTo > 0.9 ? 1 : 0, 9, dt); q.b.z = damp(q.b.z, 0, 9, dt); q.b.spin = damp(q.b.spin, 0.1, 9, dt); }
       a.z = damp(a.z, madTo, 12, dt); b.z = damp(b.z, headTo, 11, dt); b.spin = damp(b.spin, tiltTo, 9, dt);
@@ -183,7 +196,7 @@ const grandma: Round = {
     const arrive = (c: Creeper) => {
       c.st = 'home'; c.home = g.now; c.from = { x: c.x, y: c.y, z: c.u.z }; const i = homeN++; c.seat = { x: 5.95 + (i % 5) * 0.86, z: 3.6 + Math.floor(i / 5) * 0.75 + (i % 2) * 0.35 }; c.x = Math.min(c.x, GOAL);
       g.sound.ladder(i, 0.7); g.play('ding'); g.pad(c.p, { k: 'btn', mode: 'tap', label: 'Throw wool!', sub: 'Wake her up. Be mean.', tone: c.p.c, note: i ? `You came ${['', 'second', 'third'][i] ?? 'number ' + (i + 1)}` : 'First to the tin!' }); g.fx(c.p, { m: i ? 'Made it!' : 'FIRST!', sub: 'You touched the tin', s: 'win', v: [60, 40, 60, 40, 160], ms: 1500 }); if (i < 3 || n <= 12) g.spot(c.p, i ? c.p.name : `${c.p.name} is first!`, i ? 1.4 : 2.4);
-      if (!i) { w.slow = 0.35; g.later(0.8, () => { w.slow = 1; }); g.play('cheer'); g.hit({ x: TIN, y: 1.6, z: TIN_Z, tall: 1 }, 2, c.p.c); if (folk.has(c.p)) { saidAt = g.now; void g.say('grandma.first', { p: c.p, now: true }).catch(() => {}); } if (n > 1) { tEnd = Math.min(tEnd, g.now + (n > 6 ? 12 : 15)); ticking = true; g.hud.timer(tEnd); g.hud.prompt('Last chance to reach the tin!', undefined, true); g.sound.hurry(1.15); g.later(3, () => { if (phase !== 'end') g.hud.prompt(null); }); } }
+      if (!i) { w.slow = 0.35; g.later(0.8, () => { w.slow = 1; }); g.play('cheer'); g.hit({ x: TIN, y: 1.6, z: TIN_Z, tall: 1 }, 2, c.p.c); if (folk.has(c.p)) { saidAt = g.now; void g.say('grandma.first', { p: c.p, now: true }).catch(() => {}); } if (n > 1) { tEnd = Math.min(tEnd, g.now + (n > 6 ? g.span(6, 12, 19) : g.span(7, 15, 23))); ticking = true; g.hud.timer(tEnd); g.hud.prompt('Last chance to reach the tin!', undefined, true); g.sound.hurry(1.15); g.later(3, () => { if (phase !== 'end') g.hud.prompt(null); }); } }
     };
     const over = () => g.now >= tEnd || cs.every(c => c.st === 'home' || (!c.p.bot && !c.p.on));
 
@@ -191,7 +204,7 @@ const grandma: Round = {
     const mind = new Map<Player, { seq: number; at: number; up: number; again: number }>();
     g.botPlay = (p, dt, send) => {
       const c = of(p), b = p.bot!; if (!c || p.pad?.k !== 'btn') return false;
-      if (c.st === 'home') { b.t -= dt; if (b.t <= 0) { b.t = r.range(0.16, 0.4); send({ n: 1, t: g.ms }); } return true; }
+      if (c.st === 'home') { b.t -= dt; if (b.t <= 0) { b.t = r.range(0.16, 0.4); send({ n: 1, t: g.now * 1000 }); } return true; }
       let m = mind.get(p); if (!m) mind.set(p, (m = { seq: -1, at: 0, up: 1e9, again: 1e9 }));
       if (m.seq !== seq) {
         m.seq = seq; m.at = 1e9; m.up = 1e9; m.again = 1e9;
@@ -199,10 +212,10 @@ const grandma: Round = {
         else if (phase === 'warn') { m.up = g.now + 0.24 + r.next() * 0.3 + (1 - b.skill) * r.next() * 0.75; if (r.chance(b.nerve * 0.3)) m.up = g.now + warnFor + r.range(-0.2, 0.75); else if (r.chance((1 - b.skill) * 0.16)) m.up = 1e9; if (swelling) m.up = g.now + warnFor * r.range(0.3, 0.92) + (1 - b.skill) * r.next() * 0.8; if (half && r.chance((1 - b.skill) * 0.7)) m.again = g.now + r.range(0.1, 0.5); }
         else if (phase === 'stare' && r.chance((1 - b.skill) * 0.09)) m.again = g.now + r.range(0.6, 1.5);
       }
-      if (phase === 'sleep' && !p.held && c.st === 'creep' && g.now > m.at) send({ v: 1, t: g.ms });
-      if (p.held && g.now > m.up) { m.up = 1e9; send({ v: 0, t: g.ms }); }
-      if (!p.held && g.now > m.again) { m.again = 1e9; send({ v: 1, t: g.ms }); }
-      if (phase === 'stare' && c.st !== 'creep' && p.held) send({ v: 0, t: g.ms });
+      if (phase === 'sleep' && !p.held && c.st === 'creep' && g.now > m.at) send({ v: 1, t: g.now * 1000 });
+      if (p.held && g.now > m.up) { m.up = 1e9; send({ v: 0, t: g.now * 1000 }); }
+      if (!p.held && g.now > m.again) { m.again = 1e9; send({ v: 1, t: g.now * 1000 }); }
+      if (phase === 'stare' && c.st !== 'creep' && p.held) send({ v: 0, t: g.now * 1000 });
       return true;
     };
 
@@ -219,24 +232,24 @@ const grandma: Round = {
       turn(); phase = 'warn'; seq++; warnAt = g.now; warnFor = secs; judged = false; g.sound.dip(0.06, 0.08); gran.a.scale = 2; gran.pop(); headTo = 0.3; tiltTo = -0.12; armTo = REST - 0.5; gran.bonk(); g.play('pop', { rate: 0.7 }); g.play('snore', { rate: 1.9, pan: 0.5 });
       const why = poke; poke = null; speak(why?.why === 'duck' ? 'A duck?' : why?.why === 'cat' ? 'Colin?' : why?.why === 'wool' ? 'Ow!' : why?.why === 'clock' ? r.pick(['Derek! The clock!', 'Not that bird.']) : r.pick(['Hm?', 'Wha?', 'Hrmf?', 'Eh?'])); eyes(0.14, 0, 0.3);
       if (why?.why === 'duck') { g.spot(why.c!.p, why.c!.p.name, 1.5); say('duck', why.c!.p); } else if (why?.why === 'clock') say('clock'); else if (why?.why === 'wool') g.bonus(why.p!, 20, 'You woke her up');
-      if (pretend) { await g.wait(secs * r.range(0.65, 0.95)); speak(r.pick(['Mm. Trifle.', 'Not now, Derek.', 'More gravy.', 'Bingo.', 'Is it Tuesday?', 'Two sugars.', 'Mind the vicar.'])); gran.a.scale = 5; eyes(0, 0, 0.1); await g.wait(0.45); calm(); return; }
+      if (pretend) { await g.wait(secs * r.range(0.65, 0.95)); speak(remark(['Mm. Trifle.', 'Not now, Derek.', 'More gravy.', 'Bingo.', 'Is it Tuesday?', 'Two sugars.', 'Mind the vicar.'])); gran.a.scale = 5; eyes(0, 0, 0.1); await g.wait(0.45); calm(); return; }
       await g.wait(secs);
     };
     const stare = async (sweep: number) => {
-      phase = 'stare'; half = false; seq++; looks++; lookAt = g.ms; judged = false; queue.length = 0; for (const c of cs) c.busted = false;
-      const J = lookAt + 350, a = gran.a, b = gran.b; eyes(1, looks === 1 && !two ? 0.12 : 1, 0.07); a.scale = 2; madTo = 0.55; headTo = 1; tiltTo = 0; armTo = COCK; b.x = 4.8; speak(''); g.play('sting'); w.punch(0.8); w.shake(0.12);
+      phase = 'stare'; half = false; seq++; looks++; lookAt = g.now * 1000; judged = false; queue.length = 0; for (const c of cs) c.busted = false;
+      const a = gran.a, b = gran.b; eyes(1, looks === 1 && !two ? 0.12 : 1, 0.07); a.scale = 2; madTo = 0.55; headTo = 1; tiltTo = 0; armTo = COCK; b.x = 4.8; speak(''); g.play('sting'); w.punch(0.8); w.shake(0.12);
       if (birdAt && !birdHit) g.later(0.95, () => { if (phase === 'stare' && !birdHit) throwAt('bird'); });
       const lit = g.now; g.during(() => { b.y = Math.min(1, (g.now - lit) * 6); return phase !== 'stare' || b.y >= 1; });
       if (started) tell('Freeze!', 'She is looking', true);
-      await g.wait(0.72);
+      await freeze(0.72);
       // the verdict: only the moment the thumb left the glass counts, not when we heard about it
-      for (const c of cs) if (c.st === 'creep' && (c.p.on || c.p.bot) && (heldAt(c, J) || c.p.held)) bust(c);
+      for (const c of cs) if (c.st === 'creep' && (c.p.on || c.p.bot) && budged(c)) bust(c);
       judged = true; const guilty = queue.length; let caught = 0; const seen: Creeper[] = [];
-      if (guilty) { madTo = 1; a.scale = 4; speak(guilty > 3 ? r.pick(['ALL OF YOU!', 'EVERYBODY OUT!', 'I CAN COUNT!', 'SHOES OFF!', 'IN MY DAY!']) : r.pick(['OI!', 'I SAW THAT!', 'HANDS OFF!', 'BED! NOW!', 'GOTCHA!']), true); g.play('gasp'); }
+      if (guilty) { madTo = 1; a.scale = 4; speak(guilty > 3 ? remark(['ALL OF YOU!', 'EVERYBODY OUT!', 'I CAN COUNT!', 'SHOES OFF!', 'IN MY DAY!']) : remark(['OI!', 'I SAW THAT!', 'HANDS OFF!', 'BED! NOW!', 'GOTCHA!']), true); g.play('gasp'); }
       // somebody innocent gets a very long look
       const clean = real.filter(c => c.st === 'creep' && !c.busted), sus = clean.length && !guilty && looks > 1 ? of(g.leastSeen(clean.map(c => c.p))) : null; let held = 0, next = 0; const x0 = 4.8, x1 = Math.max(START - 2.4, Math.min(TIN - 4, ...cs.filter(c => c.st !== 'home').map(c => c.sx - 0.9))), speed = (x0 - x1) / sweep;
       await g.loop((dt, t) => {
-        if (sus && b.x <= sus.sx && held < 0.85) { if (!held) { g.spot(sus.p, sus.p.name + '?', 1.1); speak(r.pick(['Hmmm.', 'Is that a lamp?', 'I know those shoes.', 'Did I buy that?', 'That was not there.', 'Needs watering.'])); tiltTo = 0.22; headTo = 1.4; } held += dt; b.x = damp(b.x, sus.sx, 9, dt); }
+        if (sus && b.x <= sus.sx && held < 0.85) { if (!held) { g.spot(sus.p, sus.p.name + '?', 1.1); speak(remark(['Hmmm.', 'Is that a lamp?', 'I know those shoes.', 'Did I buy that?', 'That was not there.', 'Needs watering.'])); tiltTo = 0.22; headTo = 1.4; } held += dt; b.x = damp(b.x, sus.sx, 9, dt); }
         else { if (held >= 0.85 && tiltTo) { tiltTo = 0; headTo = 1; speak(''); } b.x = Math.max(x1, b.x - speed * dt); }
         // she gets them as the light passes, and anybody who twitches behind it as well
         queue.sort((p, q) => q.sx - p.sx); const c = queue.find(q => b.x <= q.sx + 0.3);
@@ -253,10 +266,10 @@ const grandma: Round = {
       g.during((dt, t) => { for (const c of cs) if (c.st === 'creep') { c.x = Math.max(c.x, Math.min(GOAL - 0.4, c.x + dt * 0.55)); c.u.jolt(dt * 1.2); } if (r.chance(dt * 24)) w.bits.burst('paper', r.range(-9, 2), r.range(0.3, 4), r.range(-2, 5), 1, { colours: ['#ffffff', '#cfd8ff', '#f3a5b5'], dx: 1, speed: 6, up: 0.4, gravity: 0, life: 0.9, size: 0.16 }); return t > 1.75; });
       g.later(0.65, () => { speak('Aah...'); g.play('stretch', { rate: 0.8 }); tiltTo = -0.42; }); g.later(1.3, () => { speak('AAAH...', true); g.play('stretch', { rate: 1.3 }); headTo = -1.1; });
       await g.wait(1.95);
-      phase = 'stare'; seq++; lookAt = g.ms; judged = false; const J = lookAt + 350; speak('CHOOOO!', true); gran.a.scale = 3; eyes(0, 0, 0.03); headTo = 1.9; tiltTo = 0.25; g.play('bang'); g.play('wind', { vol: 1 }); g.play('crash', { delay: 0.1, vol: 0.5 }); w.shake(0.6); gran.mouth(V);
+      phase = 'stare'; seq++; lookAt = g.now * 1000; judged = false; speak('CHOOOO!', true); gran.a.scale = 3; eyes(0, 0, 0.03); headTo = 1.9; tiltTo = 0.25; g.play('bang'); g.play('wind', { vol: 1 }); g.play('crash', { delay: 0.1, vol: 0.5 }); w.shake(0.6); gran.mouth(V);
       const mx = V.x, my = V.y, mz = V.z; g.during((_, t) => { w.bits.burst('puff', mx - 1, my, mz + 0.6, 2, { dx: -1.7, dy: -0.5, dz: 0.15, speed: 13, spread: 0.3, up: 1.2, size: 0.85, life: 0.8, drag: 0.9 }); w.bits.burst('drop', mx - 1, my, mz + 0.6, 2, { dx: -1.4, dy: -0.35, speed: 12, spread: 0.4, up: 2, size: 0.3, life: 1.2, colours: ['#c9f0ff', '#e6fbff'], gravity: 7 }); return t > 0.7; });
-      await g.wait(0.7); judged = true; let blown = 0;
-      for (const c of cs) if (c.st === 'creep') { if ((c.p.on || c.p.bot) && (heldAt(c, J) || c.p.held)) { blown++; const back = 3 + (c.x - START) * 0.5; c.crime = 'sneeze'; knock(c, back, 2, r.range(9, 12)); c.u.y = 0.1; g.fx(c.p, { m: 'ACHOO!', sub: 'You are over there now', f: '#c9f0ff', s: 'hurt', v: [200], ms: 1300 }); if (blown <= 4) g.spot(c.p, c.p.name, 1.6); } else { const to = Math.max(START, c.x - 0.7), f = c.x; c.u.jolt(-0.6); g.during((_, t) => { if (c.st !== 'creep') return true; c.x = lerp(f, to, smooth(t / 0.4)); return t > 0.4; }); } }
+      await freeze(0.7); judged = true; let blown = 0;
+      for (const c of cs) if (c.st === 'creep') { if ((c.p.on || c.p.bot) && budged(c)) { blown++; const back = cost(c, g.tough(1.8, 3, 3.4), g.tough(0.3, 0.5, 0.62)); c.crime = 'sneeze'; knock(c, back, 2, r.range(9, 12)); c.u.y = 0.1; g.fx(c.p, { m: 'ACHOO!', sub: 'You are over there now', f: '#c9f0ff', s: 'hurt', v: [200], ms: 1300 }); if (blown <= 4) g.spot(c.p, c.p.name, 1.6); } else { const to = Math.max(START, c.x - 0.7), f = c.x; c.u.jolt(-0.6); g.during((_, t) => { if (c.st !== 'creep') return true; c.x = lerp(f, to, smooth(t / 0.4)); return t > 0.4; }); } }
       await g.wait(0.5); say('sneeze'); follow = true; w.chase({ fov: 30.5 }, 1.3); headTo = 0; await g.wait(0.7); speak('Pardon me.'); gran.a.scale = 5; await g.wait(0.7);
     };
 
@@ -274,19 +287,19 @@ const grandma: Round = {
     calm(); gran.a.x = gran.a.y = 0; let need0 = 12; for (const c of cs) need0 = Math.max(need0, (EDGE - c.sx + 0.9 * sc) / (2 - 0.033 * c.row)); const wide = sofa(Math.min(14.2, need0));
     g.play('snore', { vol: 1, pan: 0.4 }); await g.wait(1.1); g.play('bell'); w.look(wide, 1.4); await g.wait(0.75); quiet = true; g.hud.prompt('Creep to the biscuit tin!', 'Hold to creep. Let go when she stirs.'); await g.wait(0.45); if (n <= 12) w.tagAll(g.players, 6); else { // too many names for one look: every other one, then the rest
       const wave = (k: number, secs: number) => { cs.forEach((c, i) => { const q = lanes[i]!; if (((q % cols) + Math.floor(q / cols)) % 2 === k) w.tag(c.u, c.p.name, { c: c.p.c, secs, size: 0.9 }); }); }; wave(0, 2.5); g.later(2.4, () => wave(1, 2.7)); }
-    await g.wait(0.4); started = true; const t0 = g.now; tEnd = t0 + (n > 14 || n <= 6 ? 38 : 41); g.play('go', { vol: 0.4 }); calm(); follow = true; g.later(2.6, () => { quiet = false; g.hud.prompt(null); });
-    g.later(9, () => { if (cs.every(c => c.walked < 0.2)) nagged = true; if (nagged) g.hud.prompt('Keep your thumb on the button!', undefined, true); });
+    await g.wait(0.4); started = true; const t0 = g.now; tEnd = t0 + (n > 14 || n <= 6 ? g.span(18, 38, 67) : g.span(19, 41, 72)); g.play('go', { vol: 0.4 }); calm(); follow = true; g.later(2.6, () => { quiet = false; g.hud.prompt(null); });
+    g.later(g.span(5, 9, 9), () => { if (cs.every(c => c.walked < 0.2)) nagged = true; if (nagged) g.hud.prompt('Keep your thumb on the button!', undefined, true); });
 
-    let k = 0, wasFake = false; const gags = r.shuffle(['sneeze', 'bubble', 'clock'] as const), due = [r.range(9, 12), r.range(20, 24), 34]; let gag = 0;
+    let k = 0, wasFake = false; const gags = r.shuffle(['sneeze', 'bubble', 'clock'] as const), due = [r.range(9, 12), r.range(20, 24), 34].map(t => t * ramp); let gag = 0;
     while (!over()) {
-      const late = clamp((g.now - t0) / 40), len = k === 0 ? (coffee ? 2.4 : 3.4) : brisk * r.range(lerp(2.8, 1.6, late), lerp(4.4, 2.9, late));
+      const late = clamp((g.now - t0) / (40 * ramp)), len = k === 0 ? (coffee ? 2.4 : 3.4) * g.span(0.85, 1, 1) : brisk * r.range(lerp(2.8, 1.6, late), lerp(4.4, 2.9, late));
       await sleep(wasFake ? len * 0.6 : len); if (over()) break;
-      if (gag < 3 && !poke && g.now - t0 > due[gag]! && tEnd - g.now > 7) { const what = gags[gag++]!; if (what === 'clock') { strike(); await sleep(g.now - slept + 2.6); if (over()) break; } else { await (what === 'sneeze' ? sneeze() : bubbly()); calm(); k++; wasFake = false; continue; } }
-      fake = !poke && k > 0 && !wasFake && r.chance(0.32); wasFake = fake;
-      await stir(k === 0 ? 1.1 : lerp(1, coffee ? 0.66 : 0.72, late), fake); if (fake) continue;
+      if (gag < g.span(2, 3, 3) && !poke && g.now - t0 > due[gag]! && tEnd - g.now > g.span(4.6, 7, 7)) { const what = gags[gag++]!; if (what === 'clock') { strike(); await sleep(g.now - slept + 2.6); if (over()) break; } else { await (what === 'sneeze' ? sneeze() : bubbly()); calm(); k++; wasFake = false; continue; } }
+      fake = !poke && k > 0 && !wasFake && r.chance(g.tough(0.2, 0.32, 0.42)); wasFake = fake;
+      await stir(k === 0 ? g.tough(1.7, 1.1, 0.85) : lerp(g.tough(1.55, 1, 0.72), coffee ? g.tough(1.05, 0.66, 0.52) : g.tough(1.15, 0.72, 0.46), late), fake); if (fake) continue;
       await stare(lerp(1.35, 0.9, late) * (coffee ? 0.7 : 1));
       // the eyes close. Nearly.
-      if (k > 1 && !over() && r.chance(0.42)) { half = true; phase = 'warn'; seq++; warnFor = 0.95; gran.a.scale = 2; madTo = 0.2; headTo = 0.25; armTo = REST; eyes(0.2, 0.26, 0.2); speak('...'); await g.wait(0.95); await stare(0.85); }
+      if (k > g.span(0, 1, 1) && !over() && r.chance(g.tough(0.12, 0.42, 0.65))) { half = true; phase = 'warn'; seq++; warnFor = 0.95; gran.a.scale = 2; madTo = 0.2; headTo = 0.25; armTo = REST; eyes(0.2, 0.26, 0.2); speak('...'); await g.wait(0.95); await stare(0.85); }
       calm(); k++;
     }
 

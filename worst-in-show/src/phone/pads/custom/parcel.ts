@@ -81,7 +81,7 @@ const parcel: Make = (raw, ctx) => {
   const face = (dt: number) => {
     const now = ctx.now();
     if (mode === 'hold' && pad.box) {
-      const b = pad.box, t = Math.min(13, Math.max(0, (now - b.at) / 1000)), sw = Math.min(1, b.s0 + b.s1 * t);
+      const b = pad.box, t = Math.min(30, Math.max(0, (now - b.at) / 1000)), sw = Math.min(1, b.s0 + b.s1 * t);
       say(sum, '+' + haul(t, b.mult)); say(ask, names.classList.contains('gone') ? 'Off it goes!' : b.n > 1 ? `You have ${b.n}! Pass one!` : 'Pass it to...');
       if (names.classList.contains('gone') && performance.now() - thrownAt > 900) { names.classList.remove('gone'); for (const o of names.children) o.classList.remove('dn'); }
       const j = 1 + sw * 7; box.style.transform = `translate(${Math.sin(now / 21) * j * 0.7}px,${Math.cos(now / 17) * j * 0.5}px) rotate(${Math.sin(now / 43) * j * 0.5}deg) scale(${0.82 + sw * 0.24})`;

@@ -14,6 +14,8 @@ export interface Plat {
   trick: Trick | ''; tilt: number; tiltV: number; /** carries people along, units per second */ belt: number; /** the trick's own clock */ t: number; /** nobody can stand on it now */ shut: boolean;
 }
 export interface Past { t: number; x: number; y: number; dir: number; on: Plat | null; run: boolean }
+/** Taps arrive late. One that is older than the mishap undoes it, as long as it came before `by`, because a jump would have helped */
+export interface Before { at: number; by: number; lives: number; dips: number; knocks: number; how: number; why: string; from: Climber | null; fromAt: number; perk: string | undefined }
 /** somebody is being carried: by a balloon, a rope, a cannon or the custard */
 export interface Ride { t: number; secs: number; at: (k: number) => { x: number; y: number }; end: () => void; hide?: boolean; mood?: Puppet['mood']; spin?: number }
 export interface Climber {
@@ -23,14 +25,15 @@ export interface Climber {
   t: number; drop: number; skip: Plat | null; safe: number; slip: number; buf: number; past: Past[]; ox: number; oy: number;
   lives: number; dips: number; out: number; how: number; why: string; by: Climber | null; byAt: number; reload: number; paid: number; named: number; knocks: number; coat: number; falls: number; note: string; spin: number;
   /** time of the last tap that counted */ tapAt: number; /** ledges climbed on their own feet */ up: number; /** when they reached the last ledge by themselves, or 0 */ arr: number; /** in the air because of their own thumb */ own: boolean;
+  /** how far beside a ledge the feet still find it */ grip: number; /** how things stood before the last mishap */ was: Before | null;
   ride: Ride | null; /** seconds of being enormous left */ big: number; /** seconds of striking a pose left */ pose: number; posed: number; chute: boolean; /** arrow over their head jumps when they tap */ ping: number;
   /** robots only */ think: number; err: number;
 }
 /** sizes and strengths for this many players and this place, set while the curtain is closed */
-export const D = { STEP: 3.3, SC: 1, VIEW: 20, G: 36, VJ: 18, AIR: 0.76, /** how much of the running speed is kept in the air */ GLIDE: 1, FALL: 21, venue: 0 };
+export const D = { STEP: 3.3, SC: 1, VIEW: 20, G: 36, VJ: 18, AIR: 0.76, /** how much of the running speed is kept in the air */ GLIDE: 1, FALL: 21, venue: 0, /** level of the last ledge */ LAST: 20, /** which title the next pile of books wears */ books: { n: 0 } };
 export const levelY = (lv: number) => 1.6 + lv * D.STEP;
 export const top = (p: Plat, x: number) => p.y + p.tilt * (x - p.x);
-export interface Knock { vx: number; vy: number; drop: number; by?: Climber; how: number; why: string; word: string; sub: string }
+export interface Knock { vx: number; vy: number; drop: number; by?: Climber; how: number; why: string; word: string; sub: string; /** whoever jumped this many milliseconds before it is out of its way */ dodge?: number }
 export interface Ctx {
   g: Game; fs: Climber[]; plats: Plat[]; of: Map<Player, Climber>;
   clock(): number; goo(): number; /** the race is on: after the start, before somebody sits down */ on(): boolean; leader(): Climber | null; /** half the width of the picture */ half(): number;

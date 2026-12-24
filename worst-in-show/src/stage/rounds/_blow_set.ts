@@ -29,7 +29,6 @@ const BATH: Doodle = new Pen(7, 64).scrub(11, 90, 260, 560, 740, 740, 5).line(0,
 const NOSE: Doodle = new Pen(9, 65).scrub(8, 130, 380, 250, 620, 560, 5).scrub(8, 120, 250, 560, 750, 720, 4).line(0, 26, 400, 80, 385, 330, 330, 500, 215, 580, 205, 720, 300, 790, 400, 740, 500, 800, 600, 740, 700, 790, 795, 720, 785, 580, 670, 500, 615, 330, 600, 80).oval(0, 60, 345, 690, 46, 34).oval(0, 60, 655, 690, 46, 34).line(9, 70, 480, 870, 330, 850, 170, 930).line(9, 70, 520, 870, 670, 850, 830, 930).done();
 
 export interface Tent { reg: Puppet; dot: Puppet; band: Puppet[]; fans: Puppet[]; drum: THREE.Group; bulbs: THREE.Group[]; flag: { o: THREE.Group; cloth: THREE.Mesh }; targets: Target[]; judges: Target; lamp: THREE.SpotLight; beam: THREE.Mesh; fan: { o: THREE.Group; blades: THREE.Group } | null; nose: THREE.Mesh | null }
-let lately: string[] = [];
 
 export function tent(g: Game, stand: { x0: number; rows: number; deep: number; step: number }, odd: string): Tent {
   const roof = odd === 'roof';
@@ -78,7 +77,7 @@ export function tent(g: Game, stand: { x0: number; rows: number; deep: number; s
   // the people who have to sit through it
   const n = g.players.length, big = n > 20, fans = ([[11.8, 15.8, 7], [20.4, 24.4, 8], [27.4, 30.2, 5], [36.2, 39, 5], [42, 44.2, 4], [50.4, 53.2, 5]] as const).flatMap(([x0, x1, k]) => crowd(w, big ? Math.ceil(k * 0.6) : k, { x0, x1, z: -5.4, rows: 1, scale: 0.85 }));
   // the attractions. The judges are always near the start, because that is where the danger is
-  const rng = g.rng, spare = ['cake', 'gong', 'bath'], fresh = rng.shuffle(spare.filter(q => !lately.includes(q))), pick = [...fresh, ...rng.shuffle(spare.filter(q => lately.includes(q)))].slice(0, 2); lately = pick;
+  const rng = g.rng, spare = ['cake', 'gong', 'bath'], old = g.memo('blow.lately', () => ({ l: [] as string[] })), fresh = rng.shuffle(spare.filter(q => !old.l.includes(q))), pick = [...fresh, ...rng.shuffle(spare.filter(q => old.l.includes(q)))].slice(0, 2); old.l = pick;
   const rest = rng.shuffle(['band', ...pick]), first = rng.int(0, 1), plan = [...rest]; plan.splice(first, 0, 'judges'); const at = (id: string) => SLOTS[plan.indexOf(id)]!, JUDGES = at('judges'), DRUM = at('band');
   const targets: Target[] = [], pan = () => 0;
   judges(w, JUDGES, -3.7);

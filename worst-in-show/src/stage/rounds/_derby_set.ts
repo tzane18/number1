@@ -9,19 +9,26 @@ import type { Puppet } from '../world/puppet';
 import { crowd } from '../world/sets';
 
 type Span = [number, number];
-/** Things that may stand in the road. Two of the three turn up on any one visit. */
+/** Things that may stand in the road. Two of the three turn up on any one visit, one in a short street and all of them in a very long one. */
 export type Gag = 'bed' | 'wash' | 'cheese';
 /** Where everything is along the high street, in world units from the start line. A new street every time. */
-export interface Course { mud: Span; shop: Span; pond: Span; cake: number; crate: number; end: number; /** where each gag waits. The ones that stayed at home are missing */ gags: Partial<Record<Gag, number>> }
-export function makeCourse(r: Rng, first?: 'pond'): Course {
-  const wide = { mud: 18, shop: 22, pond: 18 }, all = r.shuffle(['mud', 'shop', 'pond'] as const), order = first ? [first, ...all.filter(k => k !== first)] : all, end = 134;
-  const s = r.range(16, 21), last = r.range(25, 28), room = end - 58 - s - last, k = r.range(0.42, 0.58), gaps = [s, room * k, room * (1 - k)], c = { end, gags: {} } as unknown as Course, free: number[] = [11.5];
-  let x = 0; order.forEach((z, i) => { x += gaps[i]!; c[z] = [x, x + wide[z]]; x += wide[z]; const g = gaps[i + 1]; if (g) free.push(x + g / 2); }); free.push(x + 7.5);
-  c.cake = c.shop[1] - r.range(-1.5, 9);
-  const spots = Array.from({ length: 34 }, (_, i) => 59 + i).filter(q => Math.abs(q - c.cake) > 13 && (q < c.pond[0] - 2.4 || q > c.pond[1] + 2.4) && Math.abs(q - c.shop[0]) > 3 && Math.abs(q - c.shop[1]) > 3);
+export interface Course { mud: Span[]; shop: Span; pond: Span[]; cake: number; crate: number; end: number; /** where each gag waits. The ones that stayed at home are missing */ gags: Partial<Record<Gag, number>> }
+export const within = (l: Span[], x: number, a = 0, b = a) => l.some(q => x > q[0] - a && x < q[1] + b);
+/** `size` is -1 for a street that is over in a moment, 0 for the usual one and 1 for one that goes on and on. */
+export function makeCourse(r: Rng, first?: 'pond', size = 0): Course {
+  const wide = size < 0 ? { mud: 12, shop: 16, pond: 12 } : { mud: 18, shop: 22, pond: 18 }, all = r.shuffle(['mud', 'shop', 'pond'] as const), usual = first ? [first, ...all.filter(k => k !== first)] : [...all], end = size < 0 ? 68 : size ? 254 : 134;
+  // a short street has the bakery and either mud or water. A long one has a second helping of both, never two of a kind in a row
+  const wet = usual.find(z => z !== 'shop')!, tail = usual[2] === 'mud' ? ['pond', 'mud'] as const : ['mud', 'pond'] as const, order = size < 0 ? usual.filter(z => z === 'shop' || z === wet) : size ? [...usual, ...tail] : usual;
+  const s = size < 0 ? r.range(10.5, 12.5) : r.range(16, 21), last = size < 0 ? r.range(17, 19) : r.range(25, 28), room = end - order.reduce((q, z) => q + wide[z], 0) - s - last;
+  let gaps: number[]; if (size) { const k = order.slice(1).map(() => r.range(0.8, 1.2)), sum = k.reduce((a, b) => a + b, 0); gaps = [s, ...k.map(q => (room * q) / sum)]; } else { const k = r.range(0.42, 0.58); gaps = [s, room * k, room * (1 - k)]; }
+  const c = { end, gags: {}, mud: [], pond: [] } as unknown as Course, free: number[] = size < 0 ? [] : [11.5];
+  let x = 0; order.forEach((z, i) => { x += gaps[i]!; const q: Span = [x, x + wide[z]]; if (z === 'shop') c.shop = q; else c[z].push(q); x += wide[z]; const g = gaps[i + 1]; if (g) free.push(x + g / 2); }); free.push(x + 7.5);
+  c.cake = c.shop[1] - r.range(-1.5, size < 0 ? 5 : 9);
+  // somewhere around the middle, and not where something else is going on
+  const [from, long] = size < 0 ? [25, 20] : size ? [108, 42] : [59, 34], clear = (far: number) => Array.from({ length: long }, (_, i) => from + i).filter(q => Math.abs(q - c.cake) > far && !within(c.pond, q, 2.4) && Math.abs(q - c.shop[0]) > 3 && Math.abs(q - c.shop[1]) > 3), wish = clear(size < 0 ? 9 : 13), spots = wish.length || !size ? wish : clear(3.5);
   c.crate = spots.length ? r.pick(spots) : c.cake > 74 ? 58 : 92;
   const slots = r.shuffle(free.filter(q => Math.abs(q - c.crate) > 3.5 && Math.abs(q - c.cake) > 6)), gags = r.shuffle(['bed', 'wash', 'cheese'] as const);
-  gags.slice(0, 2).forEach((q, i) => { if (slots[i] !== undefined) c.gags[q] = slots[i]; });
+  gags.slice(0, 2 + size).forEach((q, i) => { if (slots[i] !== undefined) c.gags[q] = slots[i]; });
   return c;
 }
 export const LANE = 4.2;
@@ -51,6 +58,8 @@ const SOCK = new Pen(6, 61).scrub(1, 90, 420, 240, 560, 640, 4).scrub(1, 90, 480
 
 const HOUSE = ['#f2b8a0', '#f6d58a', '#9fd3c7', '#c3b1e1', '#f4a8b8', '#a9c9ea', '#f1e2c4', '#e8956d'];
 const SHOPS = ['Fish and Slips', 'Knit Wits', 'Second Hand Hats', 'Soup', 'More Soup', 'Lost Property', 'Big Teapots', 'Left Shoes Only', 'Cheese, Probably', 'Quiet Trumpets', 'Used Candles', 'The Damp Otter', 'Ointments', 'Almost Bread', 'Hats for Cats', 'Loose Buttons', 'String'];
+/** for the far end of a very long street, so that no shop is ever passed twice */
+const MORE = ['Yet More Soup', 'Third Hand Hats', 'Odd Socks', 'Umbrella Repairs', 'Boats for Ducks', 'The Cold Kettle', 'Doorknobs', 'Wigs', 'Bigger Wigs', 'Half a Bicycle', 'Old Newspapers', 'Curtains, Mostly', 'Spare Lids', 'Rather Old Eggs', 'Gravel'];
 
 /** One paper house with a painted front and a card roof. */
 function house(i: number, r: Rng, SHOPS: string[]): { o: THREE.Group; w: number } {
@@ -70,7 +79,7 @@ function house(i: number, r: Rng, SHOPS: string[]): { o: THREE.Group; w: number 
 }
 
 export interface Set {
-  goose: Puppet; snail: Puppet; bakers: Puppet[]; pigs: Puppet[]; reg: Puppet; dot: Puppet; cake: THREE.Group; crate: THREE.Group;
+  goose: Puppet; snail: Puppet; bakers: Puppet[]; reg: Puppet; dot: Puppet; cake: THREE.Group; crate: THREE.Group;
   /** the finish line and everything that belongs to it, so that it can be carried */ line: THREE.Group;
   /** gags that came along today */ pants: THREE.Mesh | null; cheese: THREE.Group | null;
   /** ribbons for the three legged */ ties: THREE.Mesh[];
@@ -80,20 +89,20 @@ export interface Set {
 
 /** The high street in the morning, from the start line to the winning post. */
 export function buildStreet(g: Game, favs: Player[], C: Course): Set {
-  const w = g.world, r = new Rng(g.rng.int(1, 1e6)), names = r.shuffle(SHOPS), x0 = -34, x1 = C.end + 38, mid = (x0 + x1) / 2, len = x1 - x0;
+  const w = g.world, r = new Rng(g.rng.int(1, 1e6)), x0 = -34, x1 = C.end + 38, mid = (x0 + x1) / 2, len = x1 - x0, /** as many of everything as the street is long */ much = (k: number) => Math.round(k * (C.end / 134)), names = r.shuffle(much(2) > 2 ? [...SHOPS, ...MORE] : SHOPS);
   // hills and sky, warm and far away
-  for (let i = 0; i < 4; i++) { const x = x0 + (i + 0.5) * (len / 4); w.add(hill(80, 15, '#c9cdee', i + 2, 2), x, -1, -46 - i * 0.3); w.add(hill(70, 10, '#a9b8e2', i + 6, 3), x + 12, -1, -34 - i * 0.3); }
-  for (let i = 0; i < 9; i++) { const c = w.prop(CLOUD, r.range(3, 5), r.range(x0, x1), r.range(10.5, 13), -30 - i * 0.2, { still: true }); c.mesh.castShadow = false; }
-  // ground: a pale road between two pavements, with two holes left for the pond
+  const hills = Math.max(3, much(4)); for (let i = 0; i < hills; i++) { const x = x0 + (i + 0.5) * (len / hills); w.add(hill(80, 15, '#c9cdee', i + 2, 2), x, -1, -46 - i * 0.3); w.add(hill(70, 10, '#a9b8e2', i + 6, 3), x + 12, -1, -34 - i * 0.3); }
+  for (let i = 0; i < much(9); i++) { const c = w.prop(CLOUD, r.range(3, 5), r.range(x0, x1), r.range(10.5, 13), -30 - i * 0.2, { still: true }); c.mesh.castShadow = false; }
+  // ground: a pale road between two pavements, with a hole left for every pond
   const strip = (a: number, b: number, z0: number, z1: number, hex: string, y = 0) => { const m = slab(b - a, 0.6, z1 - z0, hex, { raw: true }); m.castShadow = false; return w.add(m, (a + b) / 2, y - 0.6, (z0 + z1) / 2); };
-  strip(x0, x1, -60, -6, '#c5bbd8', 0.14); strip(x0, C.pond[0], -6, 6.4, '#f7e2b4'); strip(C.pond[1], x1, -6, 6.4, '#f7e2b4'); strip(x0, x1, 6.4, 30, '#b9aed0', 0.1);
-  strip(C.pond[0] - 0.2, C.pond[1] + 0.2, -6, 6.4, '#4b8fae', -1.4);
+  strip(x0, x1, -60, -6, '#c5bbd8', 0.14); strip(x0, x1, 6.4, 30, '#b9aed0', 0.1);
+  { let a = x0; for (const [p0, p1] of C.pond) { strip(a, p0, -6, 6.4, '#f7e2b4'); strip(p0 - 0.2, p1 + 0.2, -6, 6.4, '#4b8fae', -1.4); a = p1; } strip(a, x1, -6, 6.4, '#f7e2b4'); }
   // cobbles, painted on
-  { const geo = new THREE.CircleGeometry(0.34, 7), m = new THREE.InstancedMesh(geo, paint('#ecd09a'), 420), o = new THREE.Object3D(); for (let i = 0; i < 420; i++) { let x = r.range(-20, x1); const wet = (x > C.pond[0] - 1 && x < C.pond[1] + 1) || (x > C.shop[0] && x < C.shop[1]); if (wet) x = -8; o.position.set(x, 0.012, r.range(-5.6, 6)); o.rotation.set(-Math.PI / 2, 0, r.range(0, 6)); o.scale.set(r.range(0.6, 1.3), r.range(0.5, 0.9), 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.receiveShadow = true; m.frustumCulled = false; w.set.add(m); }
+  { const geo = new THREE.CircleGeometry(0.34, 7), m = new THREE.InstancedMesh(geo, paint('#ecd09a'), much(420)), o = new THREE.Object3D(); for (let i = 0; i < much(420); i++) { let x = r.range(-20, x1); const wet = within(C.pond, x, 1) || (x > C.shop[0] && x < C.shop[1]); if (wet) x = -8; o.position.set(x, 0.012, r.range(-5.6, 6)); o.rotation.set(-Math.PI / 2, 0, r.range(0, 6)); o.scale.set(r.range(0.6, 1.3), r.range(0.5, 0.9), 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.receiveShadow = true; m.frustumCulled = false; w.set.add(m); }
   // terraces, leaving gaps for the board, the bakery, the pond and the grandstand
-  let x = x0; for (let i = 0; x < x1; i++) { const h = house(i, r, names), a = x, b = x + h.w; const gap = (a < 5 && b > -14) || (b > C.shop[0] - 1 && a < C.shop[1] + 1) || (b > C.pond[0] - 2 && a < C.pond[1] + 2) || false; if (!gap) w.add(h.o, x + h.w / 2, 0.14, -9.2 - (i % 3) * 0.35 - (b > C.end - 10 && a < C.end + 13 ? 3 : 0)); x += h.w + 0.1; }
-  for (let i = 0; i < 12; i++) { const px = -20 + i * 15; const post = slab(0.18, 7.6, 0.18, '#3c4a63', { raw: true }); w.add(post, px, 0.14, -7); if (i) w.add(bunting([px - 15, 7.6, -7], [px, 7.6, -7], 18)); }
-  for (let i = 0; i < 16; i++) { const px = r.range(-12, C.end + 14); if ((px > C.pond[0] - 2 && px < C.pond[1] + 2) || Math.abs(px - C.end) < 9) continue; w.prop(FLOWER, r.range(0.7, 1), px, 0.1, 7.4 + r.range(0, 1)); }
+  let x = x0; for (let i = 0; x < x1; i++) { const h = house(i, r, names), a = x, b = x + h.w; const gap = (a < 5 && b > -14) || (b > C.shop[0] - 1 && a < C.shop[1] + 1) || C.pond.some(q => b > q[0] - 2 && a < q[1] + 2); if (!gap) w.add(h.o, x + h.w / 2, 0.14, -9.2 - (i % 3) * 0.35 - (b > C.end - 10 && a < C.end + 13 ? 3 : 0)); x += h.w + 0.1; }
+  for (let i = 0; i < Math.round((C.end + 46) / 15); i++) { const px = -20 + i * 15; const post = slab(0.18, 7.6, 0.18, '#3c4a63', { raw: true }); w.add(post, px, 0.14, -7); if (i) w.add(bunting([px - 15, 7.6, -7], [px, 7.6, -7], 18)); }
+  for (let i = 0; i < much(16); i++) { const px = r.range(-12, C.end + 14); if (within(C.pond, px, 2) || Math.abs(px - C.end) < 9) continue; w.prop(FLOWER, r.range(0.7, 1), px, 0.1, 7.4 + r.range(0, 1)); }
 
   // the start: a chalk board with the form guide
   const cols = favs.length > 6 ? 4 : favs.length > 4 ? 3 : Math.max(2, Math.ceil(favs.length / 2)), rows = Math.ceil(favs.length / cols), BW = 17.5, BH = 5.9;
@@ -116,9 +125,11 @@ export function buildStreet(g: Game, favs: Player[], C: Course): Set {
 
   // the mud, and those who like it
   const blob = (cx: number, cz: number, rx: number, rz: number, hex: string, y: number, seed: number) => { const s = new THREE.Shape(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2, k = 1 + 0.09 * Math.sin(a * 5 + seed) + 0.06 * Math.sin(a * 9 + seed * 2); const X = Math.cos(a) * rx * k, Y = Math.sin(a) * rz * k; if (i) s.lineTo(X, Y); else s.moveTo(X, Y); } const m = new THREE.Mesh(new THREE.ShapeGeometry(s), paint(hex, 0.5)); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; return w.add(m, cx, y, cz); };
-  const mm = (C.mud[0] + C.mud[1]) / 2, mw = (C.mud[1] - C.mud[0]) / 2; blob(mm, 0.2, mw + 1, 6, '#7d4f30', 0.02, 1); blob(mm - 3, 1.5, 3, 1.4, '#93613c', 0.03, 3); blob(mm + 4, -1.5, 3.6, 1.3, '#93613c', 0.03, 5); blob(mm + 1, 4, 2.4, 0.9, '#6a4127', 0.03, 7);
-  w.add(sign('MUD', 2.6, 1.3, { bg: '#7d4f30', colour: '#fffaf0' }), C.mud[0] - 1.6, 0.9, -6.2); w.add(slab(0.2, 1, 0.12, '#8a6238', { raw: true }), C.mud[0] - 1.6, 0, -6.3);
-  const pigs = [0, 1].map(i => { const u = w.extra(PIG, '#7d4f30', 192); u.scale = 1; u.place(mm - 4 + i * 8, -0.2, -5.4); u.mood = 'sit'; u.face = i ? -1 : 1; return u; });
+  C.mud.forEach(([m0, m1], k) => {
+    const mm = (m0 + m1) / 2, mw = (m1 - m0) / 2; blob(mm, 0.2, mw + 1, 6, '#7d4f30', 0.02, 1 + k); blob(mm - 3, 1.5, 3, 1.4, '#93613c', 0.03, 3); blob(mm + 4, -1.5, 3.6, 1.3, '#93613c', 0.03, 5); blob(mm + 1, 4, 2.4, 0.9, '#6a4127', 0.03, 7);
+    w.add(sign(k ? 'MORE MUD' : 'MUD', 2.6, 1.3, { bg: '#7d4f30', colour: '#fffaf0' }), m0 - 1.6, 0.9, -6.2); w.add(slab(0.2, 1, 0.12, '#8a6238', { raw: true }), m0 - 1.6, 0, -6.3);
+    for (const i of [0, 1]) { const u = w.extra(PIG, '#7d4f30', 192); u.scale = 1; u.place(mm - 4 + i * 8, -0.2, -5.4); u.mood = 'sit'; u.face = i ? -1 : 1; }
+  });
 
   // the bakery, cut open like a doll's house
   const [s0, s1] = C.shop, sw = s1 - s0, sx = (s0 + s1) / 2;
@@ -142,13 +153,15 @@ export function buildStreet(g: Game, favs: Player[], C: Course): Set {
   const crate = new THREE.Group(); { const b = slab(3.2, 3, 2.4, '#c4935a', { raw: true }); crate.add(b); const l = poster(3, 1.9, (c, W, H) => { c.fillStyle = '#c4935a'; c.fillRect(0, 0, W, H); letter(c, label[0]!, W / 2, H * 0.28, W * 0.86, H * 0.46, { colour: '#a3201c' }); letter(c, label[1]!, W / 2, H * 0.74, W * 0.86, H * 0.52, { colour: '#a3201c' }); }, { depth: 0.05 }); l.position.set(0, 0.5, 1.23); crate.add(l); } w.add(crate, C.crate, 0, -5.4); const cy = r.range(-0.14, 0.14); crate.rotation.y = cy;
 
   // the duck pond
-  const [p0, p1] = C.pond, water = slab(p1 - p0 + 0.3, 0.2, 12.4, '#5cc0dc', { raw: true }); water.castShadow = false; w.add(water, (p0 + p1) / 2, -0.3, 0.2);
-  const rip: THREE.Mesh[] = []; for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(r.range(0.5, 1.1), 0.035, 5, 28), paint('#d9f4fb')); m.rotation.x = -Math.PI / 2; m.scale.y = 0.5; rip.push(w.add(m, r.range(p0 + 1.4, p1 - 1.4), -0.09, r.range(-5, 5.4))); }
-  w.every((_, t) => { rip.forEach((m, i) => { const k = (t * 0.35 + i * 0.37) % 1; m.scale.set(0.3 + k, (0.3 + k) * 0.5, 1); }); });
-  for (let i = 0; i < 7; i++) { const l = disc(r.range(0.4, 0.7), 0.05, '#5fae5a', 14); l.castShadow = false; w.add(l, r.range(p0 + 1, p1 - 1), -0.06, i % 2 ? r.range(4.4, 6) : r.range(-5.6, -4.6)); }
-  for (let i = 0; i < 5; i++) { const d = w.prop(DUCK, r.range(0.9, 1.3), p0 + 2 + i * 3.4, -0.25, i % 2 ? 5.4 : -5, { res: 128 }), dx = d.mesh.position.x; w.every((_, t) => { d.mesh.position.y = -0.3 + Math.sin(t * 2.2 + i * 2) * 0.09; d.mesh.position.x = dx + Math.sin(t * 0.5 + i) * 0.8; d.mesh.rotation.z = Math.sin(t * 2.2 + i) * 0.08; }); }
-  for (let i = 0; i < 6; i++) w.prop(REED, r.range(1.8, 2.8), i < 3 ? p0 - 0.5 - i * 0.5 : p1 + 0.5 + (i - 3) * 0.5, 0, -6.3 - (i % 3) * 0.4).sway = 0.05;
-  for (let i = 0; i < 4; i++) w.prop(TREE, r.range(4.6, 6.4), p0 + 1 + i * 5.4, 0.1, -9 - (i % 2) * 1.4).sway = 0.02;
+  for (const [p0, p1] of C.pond) {
+    const water = slab(p1 - p0 + 0.3, 0.2, 12.4, '#5cc0dc', { raw: true }); water.castShadow = false; w.add(water, (p0 + p1) / 2, -0.3, 0.2);
+    const rip: THREE.Mesh[] = []; for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(r.range(0.5, 1.1), 0.035, 5, 28), paint('#d9f4fb')); m.rotation.x = -Math.PI / 2; m.scale.y = 0.5; rip.push(w.add(m, r.range(p0 + 1.4, p1 - 1.4), -0.09, r.range(-5, 5.4))); }
+    w.every((_, t) => { rip.forEach((m, i) => { const k = (t * 0.35 + i * 0.37) % 1; m.scale.set(0.3 + k, (0.3 + k) * 0.5, 1); }); });
+    for (let i = 0; i < 7; i++) { const l = disc(r.range(0.4, 0.7), 0.05, '#5fae5a', 14); l.castShadow = false; w.add(l, r.range(p0 + 1, p1 - 1), -0.06, i % 2 ? r.range(4.4, 6) : r.range(-5.6, -4.6)); }
+    for (let i = 0; i < 5; i++) { const d = w.prop(DUCK, r.range(0.9, 1.3), p0 + 2 + i * (p1 - p0) * 0.189, -0.25, i % 2 ? 5.4 : -5, { res: 128 }), dx = d.mesh.position.x; w.every((_, t) => { d.mesh.position.y = -0.3 + Math.sin(t * 2.2 + i * 2) * 0.09; d.mesh.position.x = dx + Math.sin(t * 0.5 + i) * 0.8; d.mesh.rotation.z = Math.sin(t * 2.2 + i) * 0.08; }); }
+    for (let i = 0; i < 6; i++) w.prop(REED, r.range(1.8, 2.8), i < 3 ? p0 - 0.5 - i * 0.5 : p1 + 0.5 + (i - 3) * 0.5, 0, -6.3 - (i % 3) * 0.4).sway = 0.05;
+    for (let i = 0; i < 4; i++) w.prop(TREE, r.range(4.6, 6.4), p0 + 1 + i * (p1 - p0) * 0.3, 0.1, -9 - (i % 2) * 1.4).sway = 0.02;
+  }
 
   // the winning post, the judges and a grandstand
   const line = new THREE.Group(); line.add(chk(0)); { const post = slab(0.3, 5.4, 0.3, '#fffaf0', { raw: true }); post.position.set(0, 0, -6.1); line.add(post); for (let i = 0; i < 4; i++) { const b = slab(0.33, 0.6, 0.33, '#d8392f', { raw: true }); b.position.set(0, 0.5 + i * 1.25, -6.1); line.add(b); } const ring = disc(1.15, 0.2, '#d8392f', 32); ring.rotation.x = Math.PI / 2; ring.position.set(0, 6.2, -5.95); line.add(ring); const inn = disc(0.72, 0.1, '#fffaf0', 32); inn.rotation.x = Math.PI / 2; inn.position.set(0, 6.2, -5.88); line.add(inn); } w.add(line, C.end, 0, 0);
@@ -162,5 +175,5 @@ export function buildStreet(g: Game, favs: Player[], C: Course): Set {
   w.film(line, cake, crate, ...(pants ? [pants] : []), ...(cheese ? [cheese] : []), ...ties.slice(0, 12));
   // birds for the dizzy
   const proto = w.prop(BIRD, 0.42, 0, -20, 0, { res: 96 }), birds = Array.from({ length: 7 }, () => [0, 1, 2].map(() => { const m = new THREE.Mesh(proto.mesh.geometry, proto.mesh.material); m.visible = false; w.set.add(m); return m; }));
-  return { pants, cheese, ties, goose, snail, bakers, pigs, reg, dot, cake, crate, line, birds, board };
+  return { pants, cheese, ties, goose, snail, bakers, reg, dot, cake, crate, line, birds, board };
 }

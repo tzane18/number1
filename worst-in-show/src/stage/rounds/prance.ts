@@ -21,13 +21,17 @@ interface Dancer {
 }
 interface Beat { t: number; i: number; m: Move; side: number; star: number; res: Map<Dancer, number | null>; closed: boolean }
 
-const WINDOW = 320, SHUT = 390, OFF = 140, FINE = 70;
+const WINDOW = 320;
+/** Which taps make a bar: easy ones first, then trickier ones. */
 const PATTERNS: number[][][] = [[[0, 2], [0, 1, 2]], [[0, 1, 2], [0, 1.5, 3], [0, 2, 3]], [[0, 1, 1.5, 2], [0, 0.5, 1, 2], [0, 1, 2, 2.5]]];
-const used = new Set<string>();
+const SIMPLE: number[][][] = [[[0, 2]], [[0, 1, 2], [0, 2, 3]], [[0, 1, 3], [0, 1, 2, 3]]];
+const BUSY: number[][][] = [[[0, 1.5, 3], [0, 2, 3]], [[0, 1, 1.5, 2], [0, 0.5, 1, 2], [0, 1, 2, 2.5]], [[0, 0.5, 1.5, 2, 3], [0, 1, 1.5, 2.5, 3], [0, 0.5, 1, 2, 2.5]]];
+/** how fast the band plays, before it gets excited */
+const tempo = (g: Game) => g.tough(0.9, 1, 1.12);
 /** The last dance, three jokes for whoever caused the pile, and what goes wrong with the teachers: taken from a drawer, and never the same twice until the drawer is empty. */
 const FINALS: { name: string; mv: Move[] }[] = [{ name: 'Kick, kick, DUCK!', mv: ['kick', 'kick', 'duck'] }, { name: 'Bump, bump, DUCK!', mv: ['bump', 'bump', 'duck'] }, { name: 'Twirl, kick, DUCK!', mv: ['twirl', 'kick', 'duck'] }, { name: 'Jazz, jazz, DUCK!', mv: ['jazz', 'jazz', 'duck'] }];
-const drawers: Record<string, unknown[]> = {};
-const draw = <T,>(g: Game, name: string, all: readonly T[]): T => { let l = drawers[name] as T[] | undefined; if (!l?.length) l = drawers[name] = g.rng.shuffle([...all]); return l.shift() as T; };
+const drawers = (g: Game) => g.memo('prance.drawers', () => ({} as Record<string, number[]>));
+const draw = <T,>(g: Game, name: string, all: readonly T[]): T => { const d = drawers(g); let l = d[name]; if (!l?.length) l = d[name] = g.rng.shuffle(all.map((_, i) => i)); return all[l.shift()!]!; };
 let P: Plan, S: Hall, hats: Hats, placed: { p: Player; row: number; col: number; x: number }[] = [];
 
 const prance: Round = {
@@ -49,6 +53,8 @@ const prance: Round = {
   set(g) {
     P = plan(g.players.length, g.edition); S = ballroom(g, P); hats = new Hats(g, g.players.length + 2); S.lamps('lit'); S.hang(0, S.top + S.R + P.d * 0.2, -1);
     S.sign('Watch, then dance', [], 4, '#7c1f45');
+    // a band with another tempo starts again behind the curtain, so that it has settled when everybody can see it
+    if (tempo(g) !== 1) { g.sound.hurry(tempo(g)); g.sound.music(null, 0.12); g.sound.music('dance', 0.04); }
     // the people who are really here stand in front and in the middle
     const n = g.players.length, slots = Array.from({ length: n }, (_, i) => { const row = Math.floor(i / P.per), inRow = Math.min(P.per, n - row * P.per); return { row, col: i % P.per, x: (i % P.per - (inRow - 1) / 2 + (P.rows > 1 && inRow === P.per ? (row % 2 ? 0.25 : -0.25) : 0)) * P.gap }; }).sort((a, b) => a.row - b.row || Math.abs(a.x) - Math.abs(b.x));
     placed = g.rng.shuffle(g.players).sort((a, b) => Number(!!a.bot) - Number(!!b.bot)).map((p, i) => ({ p, ...slots[i]! }));
@@ -61,7 +67,15 @@ const prance: Round = {
 };
 
 async function evening(g: Game) {
-    const w = g.world, n = g.players.length, { sc } = P, ice = g.edition === 'ice', dark = g.edition === 'dark', stilts = P.lift > 0, base = 1;
+    const w = g.world, n = g.players.length, { sc } = P, ice = g.edition === 'ice', dark = g.edition === 'dark', stilts = P.lift > 0, base = tempo(g);
+    /** Phones that run this show in step cannot ask the band for the beat: each of them hears its own, or none at all. Then the clock of the show beats time, and the band follows. */
+    const clocked = !!(g as unknown as { steady?: boolean }).steady;
+    /** Milliseconds from the beat that still count as on it, as good, and as a duck. The first dance is there to get to know every thumb and every phone, so nobody is strict yet. */
+    let OFF = g.tough(230, 140, 120); const FINE = g.tough(115, 70, 50), DUCK = g.tough(260, 170, 120), [TOP, NIL] = g.tough([70, 330], [38, 230], [26, 170]) as [number, number];
+    /** when a beat is over for good, and how long the ball waits: a tap that was in time may still be in the post */
+    const SHUT = clocked ? 560 : g.tough(460, 390, 390), SLOW = clocked ? 0.25 : g.tough(0.12, 0, 0);
+    /** how long each dance goes on, in bars, and the same for the one with the ball */
+    const BARS = g.span([3], [2, 2, 3], [2, 2, 3, 3, 4]), D = BARS.length, ENCORE = g.span(4, 4, 6), WAYS = g.tough(SIMPLE, PATTERNS, BUSY), /* the house tries harder when nobody is generous */ AIM = g.tough(1, 1, 0.64);
     const ds: Dancer[] = placed.map(s => { const p = s.p, u = w.puppet(p); return { p, u, l: new Limbs(u), row: s.row, col: s.col, x: s.x, y: P.step * s.row + 0.03, z: -P.deep * s.row, st: 'line', t: 0, th: 0, om: 0, dir: 1, passed: false, chain: null, until: 0, hop: 0, errs: [], e: 0, side: 1, felled: 0, best: 0, falls: 0, stuck: 0, rides: 0, ang: 0, plan: [], late: null, fx: 0, fy: 0, fz: 0, tx: 0, ty: 0, tz: 0, T: 1, spin: 0, good: 0, held: 0, pct: 0, quiet: 0, mood: 'sad', own: 0, lean: p.bot ? g.rng.bell() * (1 - p.bot.skill) * 90 : 0, slip: 0, sv: 0 }; });
     const of = new Map(ds.map(d => [d.p, d])), grid = Array.from({ length: P.rows }, (_, r) => ds.filter(d => d.row === r).sort((a, b) => a.col - b.col)), next = (d: Dancer, dir: number) => grid[d.row]![grid[d.row]!.indexOf(d) + dir];
     const teach = [S.reg, S.dot].map(u => new Limbs(u)); 
@@ -74,11 +88,16 @@ async function evening(g: Game) {
     // ------------------------------------------------ the band
     /** the first downbeat after a moment. Without a band we count for ourselves */
     const downbeat = (after: number): number => {
-      const b = g.sound.beat(); if (!b) return after; gap = b.gap;
+      const b = clocked ? null : g.sound.beat(); if (!b) return after; gap = b.gap;
       const s = g.sound as unknown as { cur?: { at: number } | null; ctx?: { currentTime: number } | null }, played = s.cur && s.ctx ? ((s.ctx.currentTime - s.cur.at) * 1000) / gap : 0, k = Math.floor(played + 0.02) + 1;
       let t = g.ms + b.next + ((4 - (k % 4)) % 4) * gap; while (t < after - gap * 0.3) t += gap * 4; return t;
     };
-    const band = async (rate: number) => { g.sound.hurry(rate); g.sound.music(null, 0.12); g.sound.music('dance', 0.04); gap = 588 / rate; const end = g.now + 0.9; await g.loop(() => !!g.sound.beat() || g.now > end); };
+    const band = async (rate: number) => { g.sound.hurry(rate); g.sound.music(null, 0.12); gap = 588 / rate; if (clocked) return; g.sound.music('dance', 0.04); const end = g.now + 0.9; await g.loop(() => !!g.sound.beat() || g.now > end); };
+    /** A band that follows the clock starts again on the first beat of the first dance, and later whenever it is out of time. That is only for the ears: nothing in the show may depend on it */
+    let tune = 0, joined = false; const follow = () => {
+      const c = g.sound.ctx, away = tune - g.ms; if (!tune || away > (c?.outputLatency || c?.baseLatency || 0) * 1000 + 8) return; tune = 0;
+      const b = g.sound.beat(), off = b ? (((b.next - away) % b.gap) + b.gap) % b.gap : 0; if (b && joined && Math.min(off, b.gap - off) < 45) return; joined = true; g.sound.music(null, 0.05); g.sound.music('dance', 0.02);
+    };
 
     // ------------------------------------------------ falling over
     const fall = (d: Dancer, dir: number, c: Chain) => { if (d.st !== 'line') return; d.st = 'fall'; d.dir = dir; d.th = -dir * 0.08; d.om = -dir * 1.7; d.passed = false; d.chain = c; d.falls++; d.late = null; d.l.hold = 0; d.u.mood = 'flail'; g.play('squeak', { vol: 0.4 }); };
@@ -104,18 +123,21 @@ async function evening(g: Game) {
     };
 
     // ------------------------------------------------ a tap
-    const pose = (d: Dancer, b: Beat, off: number) => { if (d.st === 'stuck' || d.st === 'fly' || d.st === 'star') return; d.l.strike(b.m, b.side, (gap / 1000) * (b.m === 'duck' ? 1.55 : 0.5), off); if (b.m !== 'duck') d.hop = 0.12; if (ice) d.sv += b.side * (off ? 4.6 : 3) * sc; };
+    /** how far from the beat, after taking off what is only the room, the phone or a habit. For somebody with a helping hand it counts a little less */
+    const miss = (d: Dancer, e: number) => Math.abs(e - lag - d.own) * g.kind(d.p, 1, 0.72);
+    const pose = (d: Dancer, b: Beat, off: number) => { if (d.st === 'stuck' || d.st === 'fly' || d.st === 'star') return; d.l.strike(b.m, b.side, b.m === 'duck' ? (gap / 1000) * 1.55 + SLOW : (gap / 1000) * 0.5, off); if (b.m !== 'duck') d.hop = 0.12; if (ice) d.sv += b.side * (off ? 4.6 : 3) * sc; };
     const judge = (d: Dancer, t: number) => {
-      let b: Beat | null = null, e = 1e9; for (const q of beats) { const x = t - q.t; if (Math.abs(x) < Math.abs(e) && Math.abs(x) < WINDOW && (q.res.get(d) ?? null) === null) { e = x; b = q; } }
+      const c = g.level > 0 ? lag + d.own : 0; // where the beats are close together, a slow phone must not hit the next one
+      let b: Beat | null = null, e = 1e9; for (const q of beats) { const x = t - q.t; if (Math.abs(x - c) < Math.abs(e - c) && Math.abs(x - c) < WINDOW && (q.res.get(d) ?? null) === null) { e = x; b = q; } }
       if (!b) { d.hop = 0.16; if (d.st === 'star') solo(d); return; }
-      b.res.set(d, e); d.errs[b.i] = e; const c = e - lag - d.own, a = Math.abs(c); d.e = c; d.late = null;
+      b.res.set(d, e); d.errs[b.i] = e; const a = miss(d, e); d.e = a; d.late = null;
       if (a <= OFF) { d.good++; pose(d, b, 0); if (a <= FINE) { d.u.punch(0.12); if (n <= 12 || g.rng.chance(0.3)) w.bits.burst('star', d.u.x, d.y + d.u.tall + 0.3, d.z + 0.2, 2, { colours: ['#ffd034'], speed: 1.5, up: 3, size: 0.3, life: 0.6 }); } }
       else { d.good = 0; if (b.m === 'duck') pose(d, b, 0.6); else { pose(d, b, 1); boot(d, b.side); } }
     };
     /** nothing came: they notice, late, and panic */
     const close = (b: Beat) => {
       b.closed = true; let ok = 0, here = 0;
-      for (const d of ds) { const r = b.res.get(d) ?? null; if (d.p.bot || d.p.on) here++; if (r === null) { b.res.set(d, null); d.errs[b.i] = null; d.e = 999; d.good = 0; if (d.st === 'line' && b.m !== 'duck') { d.late = { at: g.now + g.rng.range(0, 0.12), m: b.m }; } } else if (Math.abs(r - lag - d.own) <= OFF) ok++; }
+      for (const d of ds) { const r = b.res.get(d) ?? null; if (d.p.bot || d.p.on) here++; if (r === null) { b.res.set(d, null); d.errs[b.i] = null; d.e = 999; d.good = 0; if (d.st === 'line' && b.m !== 'duck') { d.late = { at: g.now + g.rng.range(0, 0.12), m: b.m }; } } else if (miss(d, r) <= OFF) ok++; }
       const k = ok / Math.max(1, here); together += k; counted++; if (b.star >= 0 && k > 0.7) S.star(b.star, 2); if (k > 0.8 && n > 3) g.play('clap', { vol: 0.45 });
     };
     g.onInput = (p, i: Input) => { const d = of.get(p); if (!d) return; if (i.w === 'hit' && p.pad?.k === 'beat') judge(d, i.t as number); else if (d.st === 'star' && typeof i.n === 'number') solo(d); else if (p.pad?.k === 'throw' && (i.w === 'rose' || i.w === 'tomato')) toss(i.w, (i.x as number) || 0); };
@@ -123,7 +145,7 @@ async function evening(g: Game) {
 
     // ------------------------------------------------ roses and showing off
     const toss = (what: string, x: number) => { const d = starNow; if (!d || g.now < tossed) return; tossed = g.now + 0.11; x = (x < 0 ? -1 : 1) * (0.42 + Math.abs(x) * 0.6); const rose = what === 'rose'; w.bits.burst(rose ? 'petal' : 'splat', d.u.x + x * 2.4, d.y + 3.2 * sc, d.u.z + 1, rose ? 6 : 3, { colours: rose ? ['#e5342b', '#f56fae'] : ['#d8392f', '#ff6b4a'], speed: 1.6, up: 1, size: 0.34, life: 1.8, floor: 0.08 }); g.play(rose ? 'paper' : 'splat', { vol: 0.3 }); };
-    const JOKES = ['revenge', 'proud', 'hat'] as const, BLUNDERS = ['boot', 'up', 'splits', 'spin'] as const;
+    const JOKES = ['revenge', 'proud', 'hat'] as const, MORE = [...JOKES, 'hide', 'dizzy'] as const, BLUNDERS = ['boot', 'up', 'splits', 'spin'] as const, endless = g.length > 0; if (endless) for (const k of ['jokes', 'blunder']) delete drawers(g)[k]; // full drawers, so that nothing comes twice in one long evening
     const SHOW: Move[] = ['kick', 'jazz', 'splits', 'chicken', 'bump'];
     const solo = (d: Dancer) => { d.side = -d.side; d.l.strike(g.rng.pick(SHOW), d.side, 0.34); g.play('step', { vol: 0.5 }); };
 
@@ -133,7 +155,7 @@ async function evening(g: Game) {
     w.film(S.ball, S.rope);
     let landed: ((d: Dancer) => void) | null = null;
     g.during(dt => {
-      while (cues.length && cues[0]!.t <= g.ms) cues.shift()!.fn();
+      while (cues.length && cues[0]!.t <= g.ms) cues.shift()!.fn(); if (clocked) follow();
       for (const b of beats) if (!b.closed && g.ms > b.t + SHUT) close(b);
       while (nextPulse && g.ms >= nextPulse) { pulse++; S.beat((phase === 'dance' || phase === 'ball') && pulse % 4 === 1); nextPulse += gap; for (const d of ds) if (d.st === 'line') d.hop = Math.max(d.hop, 0.05); }
       if (headOn) S.head((((g.ms - t0) / gap) % span + span) % span / span); else S.head(null);
@@ -144,17 +166,17 @@ async function evening(g: Game) {
       if (ballT >= 0 && phase === 'ball') {
         const G = gap / 1000; if (g.now !== lastTick) { lastTick = g.now; ticks++; } ballT += dt; // a machine that stumbles must not sweep up people whose tap is still in the post
         if (ticks < 4) ballT = Math.min(ballT, 0.4 * G);
-        const A = P.wide / 2 + S.R + 5, k = clamp((ballT - 0.3 * G) / (1.45 * G)), x = lerp(-A, A, k) * ballDir, low = (1.55 + P.lift * 0.55) * sc + S.R + (P.rows - 1) * P.step * 0.2, z = 0.75 * sc;
+        const A = P.wide / 2 + S.R + 5, k = clamp((ballT - 0.3 * G - SLOW) / (1.45 * G)), x = lerp(-A, A, k) * ballDir, low = (1.55 + P.lift * 0.55) * sc + S.R + (P.rows - 1) * P.step * 0.2, z = 0.75 * sc;
         const y = low + (x / A) ** 2 * 4.2; S.hang(x, y, z); S.ball.rotation.z -= (dt * ballDir * 9) / S.R;
         if (k > 0 && k < 1) for (const d of ds) {
           if (d.st === 'stuck') continue; if ((x - d.x) * ballDir < -S.R * 0.55 || (x - d.x) * ballDir > S.R * 1.6) continue;
           if (d.stuck === ballN) continue; const b = duck, r = b ? b.res.get(d) ?? null : null;
-          if (r !== null && Math.abs(r - lag - d.own) <= 170) continue; d.stuck = ballN; if (d.st !== 'line') continue;
+          if (r !== null && miss(d, r) <= DUCK) continue; d.stuck = ballN; if (d.st !== 'line') continue;
           d.st = 'stuck'; d.rides++; d.l.release(); d.ang = Math.atan2(d.u.y + 1 - y, d.x - x) - S.ball.rotation.z; d.u.mood = 'flail'; hats.toss(d.u, ballDir * 5); d.falls++; g.moment(d.p, d.rides > 1 ? 9 + d.rides : 3); g.play('splat', { vol: 0.7 }); g.play('squeak'); w.shake(0.16); g.fx(d.p, { m: 'STUCK!', sub: 'Duck to get off', v: [80, 40, 80], s: 'hurt', ms: 1100 });
           if (d.p.on && g.now - shout > 0.5) { shout = g.now; g.spot(d.p, undefined, 1.8); } else w.tag(d.u, d.p.name, { c: d.p.c, secs: 1.8, size: n > 16 ? 0.86 : 1 });
         }
         // a good duck shakes you loose on the way past your own place
-        for (const d of ds) if (d.st === 'stuck' && d.stuck !== ballN && k > 0 && (x - d.x) * ballDir > 0) { const r = duck?.res.get(d) ?? null; if (r !== null && Math.abs(r - lag - d.own) <= 170) { fly(d, d.x, d.y, d.z, 0.5, ballDir * 6.3); g.play('pop'); } d.stuck = ballN; }
+        for (const d of ds) if (d.st === 'stuck' && d.stuck !== ballN && k > 0 && (x - d.x) * ballDir > 0) { const r = duck?.res.get(d) ?? null; if (r !== null && miss(d, r) <= DUCK) { fly(d, d.x, d.y, d.z, 0.5, ballDir * 6.3); g.play('pop'); } d.stuck = ballN; }
       }
       const sb = S.ball.position; for (const d of ds) if (d.st === 'stuck') { const a = d.ang + S.ball.rotation.z, R = S.R * 0.9; d.u.x = sb.x + Math.cos(a) * R; d.u.y = sb.y + Math.sin(a) * R - 1.2 * sc; d.u.z = sb.z + S.R * 0.55 + (d.ang % 1) * 0.3; d.u.spin = a - Math.PI / 2; d.u.vx = ballDir * 6; }
       for (const d of ds) {
@@ -180,13 +202,13 @@ async function evening(g: Game) {
     const rest0 = () => (S.top + S.R) * 0.5 + 0.4;
     // ------------------------------------------------ one dance
     const swing = g.rng.chance(0.5) ? 1 : -1; let ballN = 0, duck: Beat | null = null, index = 0;
-    const perform = (moves: Move[], pattern: number[], bars: number, start: number, at: number): Beat[] => {
+    const perform = (moves: Move[], pattern: number[], bars: number, start: number, label: string): Beat[] => {
       const made: Beat[] = [];
       for (let b = 0; b < bars; b++) pattern.forEach((x, k) => { const bt: Beat = { t: start + (b * 4 + x) * gap, i: index++, m: moves[k % moves.length]!, side: (k + b) % 2 ? -1 : 1, star: k, res: new Map(), closed: false }; made.push(bt); beats.push(bt); onBeat(bt.t, bt.m === 'duck' ? 'whoosh' : 'stamp', { vol: 0.8 }); onBeat(bt.t, 'clap', { vol: 0.35 }); cue(bt.t, () => S.star(k, 1)); });
       for (let b = 0; b < bars; b++) cue(start + (b * 4 - 0.35) * gap, () => pattern.forEach((_, k) => S.star(k, 0)));
-      for (const d of ds) if (d.p.bot) { const q = d.p.bot; d.plan = made.filter(b => !g.rng.chance(0.015 + (1 - q.skill) * 0.15 + (b.m === 'duck' ? 0.05 + (1 - q.nerve) * 0.14 : 0))).map(b => ({ t: b.t + d.lean + g.rng.bell() * (55 + (1 - q.skill) * 380) })).sort((a, b) => a.t - b.t); }
+      for (const d of ds) if (d.p.bot) { const q = d.p.bot; d.plan = made.filter(b => !g.rng.chance(0.015 + (1 - q.skill) * 0.15 + (b.m === 'duck' ? 0.05 + (1 - q.nerve) * 0.14 : 0))).map(b => ({ t: b.t + d.lean + g.rng.bell() * (55 + (1 - q.skill) * 380) * AIM })).sort((a, b) => a.t - b.t); }
       const own = new Map(ds.map(d => [d.p, Math.round(lag + d.own)])), beats1 = [...pattern.map(x => x - 4), ...made.map(b => (b.t - start) / gap)];
-      g.pads(p => ({ k: 'beat', label: at === 0 ? 'Tap when the rings meet!' : at < 3 ? NAMES[moves[0]!] : last.name, t0: start, gap, beats: beats1, lean: own.get(p) ?? 0 })); // the rings meet during the demonstration too: practice that nobody marks
+      g.pads(p => ({ k: 'beat', label, t0: start, gap, beats: beats1, lean: own.get(p) ?? 0 })); // the rings meet during the demonstration too: practice that nobody marks
       return made;
     };
     const show = (moves: Move[], pattern: number[], start: number) => { pattern.forEach((x, k) => { const t = start + x * gap, m = moves[k % moves.length]!; onBeat(t, 'drum', { vol: 0.9 }); onBeat(t, 'clap', { vol: 0.5 }); cue(t, () => { S.star(k, 1); teach.forEach((l, i) => l.strike(m, (k % 2 ? -1 : 1) * (i ? -1 : 1), (gap / 1000) * 0.6)); }); }); };
@@ -194,7 +216,7 @@ async function evening(g: Game) {
       // somebody who is always a little late is a dancer with a style, not a bad dancer: most of a steady habit is forgiven
       for (const d of ds) { const l = d.errs.filter((e): e is number => typeof e === 'number').map(e => e - lag).sort((a, b) => a - b); if (l.length > 3) d.own = clamp(l[l.length >> 1]! * 0.75, -110, 110); } };
     /** 0..100, how much of the dance they were in step for */
-    const mark = (d: Dancer, from = 0) => { let s = 0, k = 0; for (let i = from; i < index; i++) { const e = d.errs[i]; k++; if (typeof e === 'number') { const a = Math.abs(e - lag - d.own); s += a <= 38 ? 1 : a >= 230 ? 0 : 1 - (a - 38) / 192; } } return k ? (s / k) * 100 : 0; };
+    const mark = (d: Dancer, from = 0) => { let s = 0, k = 0; for (let i = from; i < index; i++) { const e = d.errs[i]; k++; if (typeof e === 'number') { const a = miss(d, e); s += a <= TOP ? 1 : a >= NIL ? 0 : 1 - (a - TOP) / (NIL - TOP); } } return k ? (s / k) * 100 : 0; };
     const W = wide(), tutor = { x: S.podX + 0.8, y: 3.6 + P.lift, z: S.podZ + 11 + P.lift * 2, lx: S.podX, ly: 2.95 + P.lift * 0.55, lz: S.podZ, fov: 30 };
 
     // ------------------------------------------------ who did that?
@@ -207,9 +229,11 @@ async function evening(g: Game) {
       w.look({ x: d.x * 0.94, y: d.y + (2.5 + P.lift) * sc, z: d.z + (8.4 + P.lift * 2.6) * sc * big, lx: d.x, ly: d.y + (1.12 + P.lift * 0.85) * sc, lz: d.z, fov: 30 }, 0.32); g.play('whoosh', { vol: 0.4, rate: 1.3 });
       if (!c) { g.spot(d.p, d === wall ? `${d.p.name} stands firm!` : `${d.p.name}: perfect!`, secs); if (d !== wall && mark(d, from) < 80) w.tag(d.u, `${d.p.name} was closest`, { c: d.p.c, secs }); d.l.strike('twirl', 1, 0.5); mourn(d, 'cheer', secs); for (const q of by) mourn(q, 'cheer', secs); w.bits.burst('petal', d.x, d.y + 3 * sc, d.z + 0.6, 14, { colours: ['#e5342b', '#f56fae'], speed: 2, up: 2, size: 0.34, life: 1.6 }); return; }
       g.spot(d.p, `${d.p.name} flattened ${c.n}!`, secs); mourn(d, 'sad', secs); if (!fits(d)) { g.play('laugh', { vol: 0.7 }); return; }
-      const up = by.filter(q => q.st === 'line'), joke = draw(g, 'joke', JOKES);
+      const up = by.filter(q => q.st === 'line'), joke = endless ? draw(g, 'jokes', MORE) : draw(g, 'joke', JOKES);
       if (joke === 'revenge' && up.length) g.later(0.55, () => { const q = up[0]!; if (d.st !== 'line' || phase !== 'react') return; const k = Math.sign(d.x - q.x) || 1; q.l.strike('kick', k, 0.4); g.play('boing', { vol: 0.8 }); g.hit({ x: (d.x + q.x) / 2, y: d.y, z: d.z, tall: d.u.tall }, 1); fall(d, k, { by: q, n: 0, last: g.now, done: true }); d.passed = true; d.falls--; g.later(0.4, () => { if (phase === 'react') w.look({ x: d.u.x, lx: d.u.x + (d.x - d.u.x) * 0.3 }, 0.3); }); });
       else if (joke === 'proud') { mourn(d, 'cheer', secs); for (const k of [0.35, 0.75, 1.15]) g.later(k, () => { if (d.st === 'line' && phase === 'react') { d.side = -d.side; d.l.strike('jazz', d.side, 0.3); g.play('squeak', { vol: 0.5 }); } }); for (const q of up) mourn(q, 'sad', secs); }
+      else if (joke === 'hide') g.later(0.45, () => { if (d.st !== 'line' || phase !== 'react') return; mourn(d, 'brace', secs); d.l.strike('duck', d.side, 1.1); g.play('squeak', { vol: 0.5 }); for (const q of up) q.u.jolt(q.x > d.x ? -0.3 : 0.3); }); // nobody can see me
+      else if (joke === 'dizzy') g.later(0.4, () => { if (d.st !== 'line' || phase !== 'react') return; d.l.strike('twirl', 1, 0.45, 1); mourn(d, 'dizzy', secs); g.play('whoosh'); }); // it was all part of the dance
       else g.later(0.5, () => { if (phase !== 'react') return; hats.toss(d.u, 1.4, 9); g.play('pop'); g.later(0.8, () => { hats.back(d.u); d.u.punch(-0.35); g.play('land', { vol: 0.6 }); }); });
     };
     /** the teachers are only human, and one of them is a walrus. It happens as the camera leaves, and nobody ever mentions it */
@@ -222,11 +246,12 @@ async function evening(g: Game) {
     const NTH = ['the left end', '2nd from the left', '3rd from the left', '4th from the left'], ROW = ['Front row', 'Second row', 'Third row', 'Back row'];
     if (n > 7) for (const d of ds) if (!d.p.bot) { const l = grid[d.row]!, i = l.indexOf(d), j = l.length - 1 - i; g.fx(d.p, { m: d.row && d.row === P.rows - 1 ? 'Back row' : ROW[d.row]!, sub: i === j ? 'Right in the middle' : i < j ? NTH[i] ?? `${i + 1}th from the left` : (NTH[j] ?? `${j + 1}th from the left`).replace('left', 'right'), f: d.p.c, ms: 2400 }); }
     names(3.4); for (const d of ds) { d.u.mood = 'cheer'; d.hop = 0.2; } g.play('cheer', { vol: 0.6 });
-    const first: Move = 'kick', rest = g.rng.shuffle((['twirl', 'bump', 'jazz', 'chicken', 'splits'] as Move[])).sort((a, b) => Number(used.has(a)) - Number(used.has(b))), moves: Move[] = g.edition ? [rest[0]!, first, rest[1]!] : [first, rest[0]!, rest[1]!]; if (used.size >= 4) used.clear(); used.add(rest[0]!); used.add(rest[1]!);
-    const COL = ['#c03262', '#1f7f8c', '#6a3fa8']; let start = downbeat(g.ms + 1300); t0 = start; nextPulse = start;
-    for (let i = 0; i < 3; i++) {
-      const m = moves[i]!, pat = g.rng.pick(PATTERNS[i]!), bars = i === 2 ? 3 : 2, from = index, go = start + 4 * gap, end = go + bars * 4 * gap;
-      t0 = start; nextPulse = start; perform([m], pat, bars, go, i); show([m], pat, start);
+    const used = g.memo('prance.used', () => ({ list: [] as Move[] })), first: Move = 'kick', rest = g.rng.shuffle((['twirl', 'bump', 'jazz', 'chicken', 'splits'] as Move[])).sort((a, b) => Number(used.list.includes(a)) - Number(used.list.includes(b))), later = !!g.edition || (D === 1 && used.list.includes(first)); // with a single dance the kick has to take turns as well
+    const moves: Move[] = (later ? [rest[0]!, first, ...rest.slice(1)] : [first, ...rest]).slice(0, D), danced: number[][] = []; if (used.list.length >= 4) used.list = []; for (const m of moves) if ((m !== first || D === 1) && !used.list.includes(m)) used.list.push(m);
+    const COL = ['#c03262', '#1f7f8c', '#6a3fa8', '#2f7d4a', '#b3541e']; let start = downbeat(g.ms + 1300); t0 = start; nextPulse = start;
+    for (let i = 0; i < D; i++) {
+      const ways = WAYS[D > 1 ? Math.round((i * 2) / (D - 1)) : 0]!, m = moves[i]!, pat = g.rng.pick(endless ? ways.filter(q => !danced.some(p => p.join() === q.join())) : ways), bars = BARS[i]!, closing = i === D - 1, from = index, go = start + 4 * gap, end = go + bars * 4 * gap; danced.push(pat);
+      t0 = start; tune = start; nextPulse = start; perform([m], pat, bars, go, i ? NAMES[m] : 'Tap when the rings meet!'); show([m], pat, start);
       cue(start - 420, () => { phase = 'demo'; S.sign(NAMES[m], pat, 4, COL[i]!); headOn = true; w.look(tutor, 0.45); g.play('whoosh', { vol: 0.5 }); });
       cue(start - 380, () => { void g.say('prance.show').catch(() => {}); });
       cue(start + (pat[pat.length - 1]! + 0.3) * gap, () => { if (i) blunder(draw(g, 'blunder', BLUNDERS)); }); cue(go - 1.35 * gap, () => { w.look(W, 0.5); if (!i && n > 7) names(3); }); cue(go - 1.15 * gap, () => { void g.hud.big('Now you!', { secs: i ? 0.45 : 0.6, c: '#ffd34d', sub: i ? undefined : 'Tap on the beat, all together' }).catch(() => {}); }); cue(go - gap * 0.4, () => { phase = 'dance'; if (dark) { S.lamps('glow'); g.play('thud', { rate: 1.5 }); g.play('gasp', { vol: 0.6 }); if (!i) void g.say('prance.dark').catch(() => {}); } });
@@ -234,13 +259,13 @@ async function evening(g: Game) {
       await until(end - gap * 0.25); learn(); await until(end + 40); phase = 'react'; headOn = false; if (dark) { S.lamps('lit'); g.play('thud', { rate: 1.5 }); }
       shout = g.now; for (const c of chains) if (!c.done) settle(c);
       const all = ds.reduce((s, d) => s + mark(d, from), 0) / n, worstC = chains.filter(c => c.n > 1).sort((a, b) => b.n + care(b.by) - a.n - care(a.by))[0]; chains.length = 0;
-      const extra = i === 2 ? 0.7 : 0; closeUp(worstC, from, 1.55 + extra);
+      const extra = closing ? 0.7 : 0; closeUp(worstC, from, 1.55 + extra);
       cue(end + 4 * gap, () => { wall = null; });
-      for (const d of ds) if (!d.p.bot) { const l = d.errs.slice(from), k = l.filter(e => typeof e === 'number' && Math.abs(e - lag - d.own) <= OFF).length; g.fx(d.p, { m: `${k} of ${l.length}`, sub: k === l.length ? 'Flawless!' : k > l.length / 2 ? 'Rather good!' : 'So brave!', s: k > l.length / 2 ? 'win' : 'hurt', ms: 1300 }); }
+      for (const d of ds) if (!d.p.bot) { const l = d.errs.slice(from), k = l.filter(e => typeof e === 'number' && miss(d, e) <= OFF).length; g.fx(d.p, { m: `${k} of ${l.length}`, sub: k === l.length ? 'Flawless!' : k > l.length / 2 ? 'Rather good!' : 'So brave!', s: k > l.length / 2 ? 'win' : 'hurt', ms: 1300 }); }
       if (all > 68) { g.play('cheer'); w.bits.confetti(0, S.top + 4, 1, P.wide, 60); } else g.play(all > 45 ? 'clap' : 'laugh');
       if (worstC) void g.say('prance.domino', { p: worstC.by.p }).catch(() => {}); else if (wall) void g.say('prance.wall', { p: (wall as Dancer).p }).catch(() => {}); else void g.say(all > 62 ? 'prance.good' : 'prance.bad').catch(() => {});
-      start = downbeat(end + 4 * gap);
-      if (i === 2) await until(end + gap * 3);
+      OFF = g.tough(230, 140, 90); start = downbeat(end + 4 * gap);
+      if (closing) await until(end + gap * 3);
     }
 
     // ------------------------------------------------ the mirror ball comes loose
@@ -250,8 +275,8 @@ async function evening(g: Game) {
     g.play('gasp'); g.play('crack'); void g.say('prance.ball', { now: true }).catch(() => {}); y0 = S.ball.position.y; names(3); const A = P.wide / 2 + S.R + 5;
     await g.loop((_, t) => { const k = smooth(t / 0.9); S.hang(-A * k * swing, lerp(y0, (1.62 + P.lift) * sc + S.R + 5, k), ballZ); return k >= 1; });
     w.look(W, 0.6); g.sound.dip(1, 0.1); await band(base * 1.17); start = downbeat(g.ms + 900);
-    { const pat = [0, 1, 2], mv = last.mv, bars = 4, go = start + 4 * gap, end = go + bars * 4 * gap; t0 = start; nextPulse = start; phase = 'ball'; S.sign(last.name, pat, 4, '#d8392f'); headOn = true;
-      const made = perform(mv, pat, bars, go, 3); show(mv, pat, start); for (const x of [0, 1, 2, 3]) onBeat(start + x * gap, 'drum', { vol: 0.8 });
+    { const pat = [0, 1, 2], mv = last.mv, bars = ENCORE, go = start + 4 * gap, end = go + bars * 4 * gap; t0 = start; tune = start; nextPulse = start; phase = 'ball'; S.sign(last.name, pat, 4, '#d8392f'); headOn = true;
+      const made = perform(mv, pat, bars, go, last.name); show(mv, pat, start); for (const x of [0, 1, 2, 3]) onBeat(start + x * gap, 'drum', { vol: 0.8 });
       for (let b = 0; b < bars; b++) { const q = made[b * 3 + 2]!; cue(q.t, () => { duck = q; ballN = b + 1; ballDir = b % 2 ? -swing : swing; ballT = 0; ticks = 0; g.play('whoosh', { rate: 0.55, delay: 0.15 }); }); }
       cue(go - gap * 1.1, () => { void g.hud.big('Now you!', { secs: 0.45, c: '#ffd34d' }).catch(() => {}); });
       cue(go + 7 * gap, () => { const s = ds.filter(d => d.st === 'stuck' && d.p.on); if (s.length) void g.say('prance.stuck', { p: (s.find(d => !d.p.bot) ?? s[0]!).p }).catch(() => {}); });
@@ -271,7 +296,7 @@ async function evening(g: Game) {
 
     // ------------------------------------------------ the best three get the floor
     for (const d of ds) { d.pct = mark(d); d.u.mood = d.st === 'down' ? 'dizzy' : 'idle'; }
-    const order = g.rank(p => Math.round(of.get(p)!.pct * 10) - of.get(p)!.falls * 0.001), flat = order.flat().map(p => of.get(p)!), stars = [...flat.filter(d => g.cast.includes(d.p)), ...flat.filter(d => !g.cast.includes(d.p))].slice(0, Math.min(3, n));
+    const order = g.rank(p => Math.round(of.get(p)!.pct * 10) - of.get(p)!.falls * 0.001), flat = order.flat().map(p => of.get(p)!), stars = [...flat.filter(d => g.cast.includes(d.p)), ...flat.filter(d => !g.cast.includes(d.p))].slice(0, Math.min(g.span(2, 3, 3), n));
     /** when two stars would show the same number, the decimals say who won */ const percent = (d: Dancer) => (stars.some(q => q !== d && Math.round(q.pct) === Math.round(d.pct)) ? d.pct.toFixed(1) : `${Math.round(d.pct)}`);
     g.pads(p => (stars.some(d => d.p === p) ? { k: 'btn', mode: 'tap', label: 'SHOW OFF!', sub: 'The spotlight is yours', tone: '#d79a1c' } : { k: 'throw', ask: 'Throw something at the stars!', things: ['rose', 'tomato'] }));
     if (n <= 7) for (const d of ds) w.untag(d.u); // from here on only the stars carry a label

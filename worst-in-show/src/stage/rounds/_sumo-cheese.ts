@@ -13,6 +13,8 @@ export const CHEESES: Sort[] = [
   { top: '#f7c93f', side: '#e8a92c', rind: '#fff0b8', hole: '#dd9f22', inside: '#ffe58c' },
   { top: '#ffd766', side: '#d2312e', rind: '#e8453c', hole: '#f0bd45', inside: '#ffe9a3', waxed: true },
   { top: '#ff9d3a', side: '#8d5a33', rind: '#c39561', hole: '#ea7f1e', inside: '#ffb765', waxed: true },
+  { top: '#fff1cf', side: '#3f7fc4', rind: '#6ea6e0', hole: '#f3dfae', inside: '#fff8e6', waxed: true },
+  { top: '#e6e39c', side: '#4f8f4a', rind: '#7db36a', hole: '#d2d082', inside: '#f3f0bd', waxed: true },
 ];
 export const SPECIAL: Record<string, Sort> = {
   swiss: { top: '#ffe272', side: '#f2bd3c', rind: '#fff3bd', hole: '#efc94e', inside: '#fff0a8' },

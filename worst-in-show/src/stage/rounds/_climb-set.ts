@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Pen } from '../../content/sketch';
 import type { Rng } from '../../shared/rng';
 import { bunting, corrugated, cutShape, FONT, letter, paint, poster, rope, sign, slab, TINT } from '../world/kit';
+import { D } from './_climb-core';
 
 /**
  * Furniture for The Climb: every ledge is something you should not be standing on.
@@ -59,11 +60,10 @@ function sofa(w: number, hex: string, dark: string) {
   for (const s of [-1, 1]) { const a = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 16), paint(hex)); a.rotation.x = Math.PI / 2; part(g, a, s * (w / 2 - 0.05), 0.12, -0.85, true); const f = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.08, 0.34, 10), paint('#7a5230')); part(g, f, s * (w / 2 - 0.4), -1.02, DEPTH / 2 - 0.5); }
   return g;
 }
-let title = 0;
 function books(w: number, r: Rng) {
   const g = new THREE.Group(), cols = r.shuffle(['#4f7fa8', '#b85a4a', '#5d8f63', '#8a6aa0', '#c79a45']); let y = 0;
   const T = ['HOW TO FALL', 'CUSTARD: A LIFE', 'GEESE AND WHY', 'STAIRS FOR BEGINNERS', 'MY YEARS AS A HAT', 'SIT DOWN', 'WHO MOVED MY SOFA', 'A SHORT BOOK, LONG'];
-  for (let i = 0; i < 2; i++) { const h = i ? 0.5 : 0.52, q = w - i * 0.35, o = (i ? 1 : 0) * r.range(-0.12, 0.12); part(g, box(q, h - 0.02, DEPTH - 0.1, cols[i]!), o, y - h, 0, true); const s = poster(q - 0.1, h - 0.1, (c, W, H) => { c.fillStyle = cols[i]!; c.fillRect(0, 0, W, H); c.fillStyle = TINT.cream; c.fillRect(H * 0.5, 0, H * 0.14, H); c.fillRect(W - H * 0.64, 0, H * 0.14, H); letter(c, T[title++ % T.length]!, W / 2, H * 0.55, W * 0.76, H * 0.72, { colour: TINT.cream }); }, { px: 70, depth: 0.04 }); part(g, s, o, y - h + 0.04, DEPTH / 2 - 0.03); y -= h; }
+  for (let i = 0; i < 2; i++) { const h = i ? 0.5 : 0.52, q = w - i * 0.35, o = (i ? 1 : 0) * r.range(-0.12, 0.12), title = T[D.books.n++ % T.length]!; part(g, box(q, h - 0.02, DEPTH - 0.1, cols[i]!), o, y - h, 0, true); const s = poster(q - 0.1, h - 0.1, (c, W, H) => { c.fillStyle = cols[i]!; c.fillRect(0, 0, W, H); c.fillStyle = TINT.cream; c.fillRect(H * 0.5, 0, H * 0.14, H); c.fillRect(W - H * 0.64, 0, H * 0.14, H); letter(c, title, W / 2, H * 0.55, W * 0.76, H * 0.72, { colour: TINT.cream }); }, { px: 70, depth: 0.04 }); part(g, s, o, y - h + 0.04, DEPTH / 2 - 0.03); y -= h; }
   return g;
 }
 function table(w: number) {

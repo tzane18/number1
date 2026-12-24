@@ -101,7 +101,9 @@ export function disguise(kind: number): THREE.Group {
 export interface Gran {
   /** x left eye open, y right eye open, z crossness, spin arm angle, scale mouth: 1 snore, 2 tight, 3 aaah, 4 teeth, 5 smile */ a: Puppet;
   /** x where she looks on the carpet, y beam 0..1, z head push, spin head tilt */ b: Puppet;
-  mouth(out: THREE.Vector3): THREE.Vector3; hand(out: THREE.Vector3): THREE.Vector3; top(out: THREE.Vector3): THREE.Vector3;
+  mouth(out: THREE.Vector3): THREE.Vector3; top(out: THREE.Vector3): THREE.Vector3;
+  /** where her throwing hand is when her arm stands like that. Worked out, not measured, because it decides how long a slipper is in the air */ hand(out: THREE.Vector3, spin: number): THREE.Vector3;
+  /** about how high her hair is */ crown: number;
   /** a poke in the head */ bonk(): void; pop(): void; holding: boolean; breath: number;
   /** her nose bubble, blown up to this size instead of the usual one */ bub: number;
 }
@@ -229,7 +231,7 @@ function lady(g: Game, L: Look): Gran {
   // ---- bringing her to life
   const a = w.extra(REGINALD, '#000', 64), b = w.extra(REGINALD, '#000', 64); a.visible = b.visible = false; a.place(0, 0, 0); a.spin = REST; a.scale = 1; b.place(0, 0, 0);
   const V = new THREE.Vector3(), T = new THREE.Vector3(); let hop = 0, shake = 0, drew = 9, blown = 0, px = 0;
-  const gran: Gran = { a, b, holding: false, breath: 0, bub: 0, mouth: o => mask.localToWorld(o.set(0, -0.75, 0.2)), hand: o => arm.localToWorld(o.set(3, 0.3, 0.6)), top: o => neck.localToWorld(o.set(0, 3.8, 0)), bonk() { shake = 1; }, pop() { blown = 0; } };
+  const gran: Gran = { a, b, holding: false, breath: 0, bub: 0, mouth: o => mask.localToWorld(o.set(0, -0.75, 0.2)), hand: (o, q) => o.set(L.x + L.k * (-2.35 + 3 * Math.cos(q) - 0.3 * Math.sin(q)), L.k * (5.2 + 3 * Math.sin(q) + 0.3 * Math.cos(q)), L.z + L.k * 2.5), crown: 9.85 * L.k, top: o => neck.localToWorld(o.set(0, 3.8, 0)), bonk() { shake = 1; }, pop() { blown = 0; } };
   w.every((dt, t) => {
     const [oL, oR, mad] = [a.x, a.y, a.z], m = Math.round(a.scale), asleep = m === 1; gran.breath = asleep ? (Math.sin(t * 2.6) + 1) / 2 : gran.breath * Math.max(0, 1 - dt * 6); shake = Math.max(0, shake - dt * 3);
     const br = gran.breath; frock.mesh.scale.set(1 + br * 0.03, 1 + br * 0.05, 1); neck.position.y = 6.05 + br * 0.22 + Math.min(0, b.z) * 0.5; neck.position.x = -b.z * 0.9; neck.position.z = 1.55 + b.z * 0.9; neck.rotation.z = b.spin + (asleep ? Math.sin(t * 1.3) * 0.035 : Math.sin(t * 31) * mad * 0.012) + Math.sin(t * 40) * shake * 0.09; neck.scale.setScalar(1 + b.z * 0.12);

@@ -14,7 +14,7 @@ import type { Puppet } from '../world/puppet';
  * pink face) is worked out from it every time the puppet is drawn, so a replay swells and bursts as well.
  */
 export const GROW = 0.24;
-const RAG = 0.44;
+const RAG = 0.44, LEGS = 0.62;
 
 interface P3 { x: number; y: number; z: number }
 interface Guts { bodyPoint(nx: number, ny: number, out: P3): P3; hip: number; yaw: number }
@@ -47,6 +47,15 @@ export class Balloon {
   /** what is left after a bang. 1 is a complete rag */
   set rag(k: number) { this.u.scale = this.sc * lerp(1, RAG, clamp(k)); }
 
+  private get limp() { return clamp((1 - this.u.scale / this.sc) / (1 - RAG)); }
+  /** long thin drawings blow up towards round ones */
+  private grow(size: number, to: number, f: number) { return lerp(1, (lerp(size, Math.max(this.w0, this.h0), 0.45) * to) / size, f); }
+  private high(f: number) { return this.grow(this.h0, 1.62, f) * (1 - 0.42 * this.limp); }
+  /** How tall they stand, and how high up the middle is that they turn around. From the numbers alone: the puppet only hears about it when it is drawn, and no two phones draw equally often. */
+  get tall() { return this.reach(1); }
+  get waist() { return this.reach(0.42); }
+  private reach(k: number) { const f = this.full; return (LEGS * (1 + 0.3 * f) * 0.86 + this.h0 * this.high(f) * k) * this.u.scale; }
+
   private fx = 1; private fy = 1; private f = 0;
   /** push the middle of the drawing outwards, like a face painted on a balloon */
   private bulge(x: number, y: number): [number, number] {
@@ -55,11 +64,8 @@ export class Balloon {
     return [x * mag * (1 + 0.34 * f * Math.cos(Math.PI * v)), 0.5 + v * mag * (1 + 0.2 * f * Math.cos(Math.PI * x))];
   }
   private swell() {
-    const u = this.u, f = this.full, q = clamp((1 - u.scale / this.sc) / (1 - RAG)); this.f = f;
-    // long thin drawings blow up towards round ones
-    const w = this.w0, h = this.h0, big = Math.max(w, h), W = lerp(w, big, 0.45), H = lerp(h, big, 0.45);
-    this.fx = lerp(1, (W * 1.9) / w, f) * (1 + 0.3 * q); this.fy = lerp(1, (H * 1.62) / h, f) * (1 - 0.42 * q);
-    u.w = w * this.fx; u.h = h * this.fy; u.legLen = 0.62 * (1 + 0.3 * f);
+    const u = this.u, f = this.full; this.f = f; this.fx = this.grow(this.w0, 1.9, f) * (1 + 0.3 * this.limp); this.fy = this.high(f);
+    u.w = this.w0 * this.fx; u.h = this.h0 * this.fy; u.legLen = LEGS * (1 + 0.3 * f);
     u.flash = clamp((this.g.world.replaying ? f * 0.8 : this.pink) * 0.42);
     for (let i = 0; i < this.eyes.length; i++) u.cut.eyes[i]!.r = this.eyes[i]!.r * (1 + 0.22 * f);
     if (Math.abs(f - this.drawn) > 0.004) {

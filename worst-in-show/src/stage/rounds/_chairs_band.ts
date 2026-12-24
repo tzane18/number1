@@ -23,7 +23,7 @@ export function makeBand(g: Game): Band {
     for (let ch = 0; ch < disc.numberOfChannels; ch++) { const x = disc.getChannelData(ch), y = out.getChannelData(ch); for (let i = 0; i < n; i++) y[i] = x[a + (back ? n - 1 - i : i)]! * (soft ? Math.min(1, i / f, (n - i) / f) : 1); }
     return out;
   };
-  if (recorded && c) void g.sound.load('/audio/music/waltz.mp3').then(b => { disc = b; if (b) wrong = slice(8 + g.rng.range(0, 14), 16, true); }).catch(() => {});
+  if (recorded && c) void g.sound.load('/audio/music/waltz.mp3').then(b => { disc = b; if (b) wrong = slice(8 + Math.random() * 14, 16, true); }).catch(() => {});
   const desk = (g.sound as unknown as { musicBus?: AudioNode }).musicBus;
   const unwind = () => { if (!rev) return; try { rev.v.gain.value = 0; rev.s.stop(); } catch { /* never started */ } rev = null; g.sound.music(TRACK, 0.05); };
   const make = (secs: number, fn: (t: number, k: number) => number): AudioBuffer | null => { if (!c) return null; const n = Math.floor(c.sampleRate * secs), b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = fn(i / c.sampleRate, i / n); return b; };
@@ -35,7 +35,8 @@ export function makeBand(g: Game): Band {
   let ph = 0, y = 0; const raspberry = make(1.15, (t, k) => { const f = 92 - 46 * k + Math.sin(t * 47) * 9; ph += f / (c?.sampleRate ?? 48000); const s = (ph % 1) * 2 - 1, gate = Math.sin(t * (128 - 60 * k)) > -0.35 ? 1 : 0.12; y += ((s + (Math.random() - 0.5) * 0.7) * gate - y) * 0.3; return y * 0.95 * Math.min(1, t / 0.012) * (1 - k ** 5); });
   let z = 0; const needle = make(0.26, (t, k) => { z += ((Math.random() * 2 - 1) - z) * (0.1 + 0.75 * Math.abs(Math.sin(k * 5.2))); return z * 0.9 * (1 - k) ** 0.7 * Math.min(1, t / 0.003); });
   let u1 = 0, u2 = 0; const water = make(1.7, (t, k) => { u1 += ((Math.random() * 2 - 1) - u1) * (0.05 + 0.3 * Math.sin(Math.min(1, k * 1.15) * Math.PI)); u2 += (u1 - u2) * 0.6; return u2 * 2.6 * Math.min(1, t / 0.05) * (1 - k) ** 0.8 * (1 + 0.45 * Math.sin(t * (30 + 50 * k)) * k); });
-  let step = 0, acc = 0, hush = 0, look = 0;
+  /** seconds in a note. The dancers hop to it, so it is the same with and without the recording */
+  const NOTE = 0.168; let step = 0, acc = 0, hush = 0, look = 0;
   const B: Band = {
     on: false, tempo: 1, beat: 0,
     start(tempo, back = false) {
@@ -56,9 +57,9 @@ export function makeBand(g: Game): Band {
       if (!B.on) return false;
       if (hush > 0) { hush -= dt; if (hush <= 0) g.sound.dip(1, 0.02); return false; }
       look += dt; if (look > 0.4) { look = 0; if (!g.talk.busy) g.sound.dip(1, 0.05); }
-      acc += dt * B.tempo; let hit = false; const len = recorded ? 0.168 : 0.176;
-      while (acc >= len) {
-        acc -= len; const s = step++; if (s % 2 === 0) hit = true; B.beat = s;
+      acc += dt * B.tempo; let hit = false;
+      while (acc >= NOTE) {
+        acc -= NOTE; const s = step++; if (s % 2 === 0) hit = true; B.beat = s;
         if (recorded) continue;
         const r = B.tempo ** 0.55, q = (n: number) => 2 ** (n / 12) * r, m = TUNE[s % TUNE.length];
         if (m !== null && m !== undefined) g.sound.noise(lead, { rate: q(m), vol: 0.3 });

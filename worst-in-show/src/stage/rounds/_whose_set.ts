@@ -71,6 +71,6 @@ export class Bag {
     const texture = new THREE.CanvasTexture(sheet); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4; texture.repeat.set(1 / FRAMES, 1); this.cut = { ...base, sheet, texture };
   }
   private each(f: (c: CanvasRenderingContext2D, x: number) => void) { for (let i = 0; i < FRAMES; i++) f(this.c, (i + 0.5) * this.fw); }
-  /** a gold star for knowing your relatives */
-  star() { const i = this.n++, H = this.c.canvas.height, r = this.fw * 0.075; this.each((c, x) => { const X = x + (i - 2.5) * this.fw * 0.135, Y = H * 0.89; c.fillStyle = '#ffc61a'; c.strokeStyle = '#1d1a26'; c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2 - Math.PI / 2, q = k % 2 ? r * 0.48 : r; c.lineTo(X + Math.cos(a) * q, Y + Math.sin(a) * q); } c.closePath(); c.stroke(); c.fill(); }); this.cut.texture.needsUpdate = true; }
+  /** a gold star for knowing your relatives. There has to be room for as many as there are pictures */
+  star(all: number) { const i = this.n++, m = Math.max(6, all), H = this.c.canvas.height, r = (this.fw * 0.45) / m; this.each((c, x) => { const X = x + ((i - (m - 1) / 2) * this.fw * 0.81) / m, Y = H * 0.89; c.fillStyle = '#ffc61a'; c.strokeStyle = '#1d1a26'; c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2 - Math.PI / 2, q = k % 2 ? r * 0.48 : r; c.lineTo(X + Math.cos(a) * q, Y + Math.sin(a) * q); } c.closePath(); c.stroke(); c.fill(); }); this.cut.texture.needsUpdate = true; }
 }

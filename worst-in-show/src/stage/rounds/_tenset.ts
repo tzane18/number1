@@ -36,6 +36,10 @@ const G = '#e9a92c';
 export const BX = 170;
 /** how far above the ruler the clouds are */
 export const UP = 26;
+/** how many seconds out still rings the bell. The green part of the ruler is exactly that wide */
+export const bellFor = (g: Game) => g.tough(0.3, 0.15, 0.1);
+/** the numbers on the big clock, the way somebody in a hurry would do it. In order for the little ones, and for the old hands, who ought to know better than to look */
+const DIAL = ['12', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'], MUDDLE = ['12', '1', '2', '4', '3', '5', '9', '7', '8', '6', '10', '11'];
 
 /** A row of crooked houses, cut from card, windows lit. */
 function roofs(g: Game, cx: number, W: number, z: number, base: number, high: number, hex: string, seed: number, lit = 0) {
@@ -96,7 +100,7 @@ export function roofSet(g: Game): Roof {
   const cap = cutShape([-10.6 * k, 0, 10.6 * k, 0, 8.8 * k, 1.3 * k, 1.8 * k, 1.5 * k, 0, 3.6 * k, -1.8 * k, 1.5 * k, -8.8 * k, 1.3 * k], 1.9, '#c65a4e'); cap.position.set(0, tall + 0.3, -0.8); T.add(cap);
   for (let i = 0; i < 4; i++) { const s = slab(0.5 * k, tall, 0.35, '#fff0d0', { raw: true }); s.position.set([-9.1, -5.15, 5.15, 9.1][i]! * k, 0, 0.72); T.add(s); }
   const R = 2.25 * k, face = new THREE.Group(), rim = disc(R * 1.13, 0.24, G); rim.rotation.x = Math.PI / 2; face.add(rim);
-  const dial = poster(R * 2, R * 2, (c, W, H) => { c.fillStyle = TINT.paper; c.fillRect(0, 0, W, H); const nums = ['12', '1', '2', '4', '3', '5', '9', '7', '8', '6', '10', '11']; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; c.save(); c.translate(W / 2 + Math.sin(a) * W * 0.36, H / 2 - Math.cos(a) * W * 0.36); c.rotate(Math.sin(i * 7) * 0.25); letter(c, nums[i]!, 0, 0, W * 0.2, W * 0.15, { font: FONT.show, weight: 400 }); c.restore(); } }, { px: 130 / k });
+  const dial = poster(R * 2, R * 2, (c, W, H) => { c.fillStyle = TINT.paper; c.fillRect(0, 0, W, H); const nums = g.tough(DIAL, MUDDLE, DIAL); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; c.save(); c.translate(W / 2 + Math.sin(a) * W * 0.36, H / 2 - Math.cos(a) * W * 0.36); c.rotate(Math.sin(i * 7) * 0.25); letter(c, nums[i]!, 0, 0, W * 0.2, W * 0.15, { font: FONT.show, weight: 400 }); c.restore(); } }, { px: 130 / k });
   const dm = new THREE.Mesh(new THREE.CircleGeometry(R, 48), (dial.material as THREE.Material[])[4]!); dial.geometry.dispose(); dm.position.z = 0.03; dm.receiveShadow = true; face.add(dm);
   const hand = new THREE.Group(), ar = cutShape([-0.1, -0.5, 0.1, -0.5, 0.08, 1.15, 0.3, 1.05, 0, 1.72, -0.3, 1.05, -0.08, 1.15].map(v => v * k * 1.1), 0.08, '#d8392f'); hand.add(ar); hand.position.z = 0.1; face.add(hand);
   const hub = disc(0.2 * k, 0.2, TINT.ink, 20); hub.rotation.x = Math.PI / 2; hub.position.z = 0.26; face.add(hub);
@@ -125,11 +129,11 @@ export function rulerSet(g: Game): Truth {
   skyline(g, BX + mid, span + 2, 1.5);
   // lane by lane, a flight of giant rulers
   for (let k = 0; k < lanes; k++) { const y = top + k * step, last = k === lanes - 1, b = slab(span - 0.05 * k, y + 3, last ? deep + 1.5 : deep, k % 2 ? '#dfa33a' : '#f3c258', { raw: true }); w.add(b, BX + mid, -3, 0.95 - k * deep - (last ? deep + 1.5 : deep) / 2); }
-  const H = 1.9;
+  const H = 1.9, near = bellFor(g);
   const r = poster(span, H, (c, PW, PH) => {
     const u = PW / span, X = (e: number) => (along(e, W) - left) * u; c.fillStyle = '#ffd66b'; c.fillRect(0, 0, PW, PH);
     const z = c.createLinearGradient(X(-5), 0, X(3), 0); z.addColorStop(0, 'rgba(47,111,200,.6)'); z.addColorStop(0.5, 'rgba(47,111,200,0)'); z.addColorStop(0.66, 'rgba(216,57,47,0)'); z.addColorStop(1, 'rgba(216,57,47,.6)'); c.fillStyle = z; c.fillRect(0, 0, PW, PH);
-    c.fillStyle = '#23994a'; c.fillRect(X(-0.15), 0, X(0.15) - X(-0.15), PH);
+    c.fillStyle = '#23994a'; c.fillRect(X(-near), 0, X(near) - X(-near), PH);
     c.fillStyle = TINT.ink; for (let e = -50; e <= 30; e++) { const q = Math.abs(e) % 10 === 0 ? 0.36 : Math.abs(e) % 5 === 0 ? 0.24 : Math.abs(e) < 20 ? 0.13 : 0; if (q && e) c.fillRect(X(e / 10) - 0.03 * u, 0, 0.06 * u, PH * q); }
     for (const e of [-5, -3, -2, -1, 1, 2, 3]) letter(c, String(Math.abs(e)), X(e), PH * 0.59, u * 1.2, u * 0.72, { font: FONT.show, weight: 400 });
     letter(c, '0', X(0), PH * 0.46, u * 1.4, u * 1.15, { font: FONT.show, weight: 400, colour: '#fff' });

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { Rng } from '../../shared/rng';
+import type { Game } from '../game';
 import { cutShape, FONT, letter, paint, poster, rope, slab, TINT } from '../world/kit';
 import { ledge, type Kind } from './_climb-set';
 import type { Trick } from './_climb-core';
 
 /**
  * The drawer the tower is built from. A block is three rungs of one silly thing, and the venue puts a wide floor
- * on top that catches everybody who falls. Five blocks a night, and no block twice in an evening until all have been used.
+ * on top that catches everybody who falls. Five blocks on an ordinary night, and no block twice in an evening until all have been used.
  */
 export interface Spot { k: string; x: number; w: number; amp?: number; per?: number; ph?: number; trick?: Trick; belt?: number }
 export interface Block { id: string; /** calm enough to be the first one */ easy?: boolean; signs: string[]; rows: [Spot[], Spot[], Spot[]]; /** painted on the wall behind, three storeys tall */ wall?: { w: number; draw: Draw } }
@@ -123,10 +124,10 @@ export function rung(k: string, w: number, r: Rng, venue: number, step: number, 
 /** The painted wall behind a block. Origin at the centre of its base. */
 export function wall(b: NonNullable<Block['wall']>, h: number, r: Rng): THREE.Mesh { const m = poster(b.w, h, (c, W, H) => { b.draw(c, W, H, r); const q = c.createLinearGradient(0, 0, W, 0); q.addColorStop(0, 'rgba(40,20,60,.28)'); q.addColorStop(0.12, 'rgba(40,20,60,.05)'); q.addColorStop(0.88, 'rgba(40,20,60,.05)'); q.addColorStop(1, 'rgba(40,20,60,.28)'); c.fillStyle = q; c.fillRect(0, 0, W, H); bar(c, 'rgba(70,60,110,.13)', 0, 0, W, H); }, { px: 52, depth: 0.5 }); m.castShadow = false; return m; }
 
-const used = new Set<string>();
-/** Five blocks for tonight. The first is always a calm one, and nothing comes back before everything has been out. */
-export function pickBlocks(r: Rng, n: number): Block[] {
-  const fresh = () => BLOCKS.filter(b => !used.has(b.id)); if (fresh().length < n) used.clear();
-  let l = r.shuffle(fresh()); const i = l.findIndex(b => b.easy); if (i > 0) l = [l[i]!, ...l.filter((_, k) => k !== i)]; l = l.slice(0, n);
-  for (const b of l) used.add(b.id); return l;
+/** The blocks for tonight. The first is always a calm one, and nothing comes back before everything has been out. */
+export function pickBlocks(g: Game, n: number): Block[] {
+  const r = g.rng, m = g.memo('climb.blocks', () => ({ used: [] as string[] })), rest = r.shuffle(BLOCKS.filter(b => !m.used.includes(b.id)));
+  // too few left for a tower: those come first, and then it begins again
+  let l = rest; if (rest.length < n) { l = [...rest, ...r.shuffle(BLOCKS.filter(b => !rest.includes(b)))]; m.used = []; }
+  const i = l.findIndex(b => b.easy); if (i > 0) l = [l[i]!, ...l.filter((_, k) => k !== i)]; l = l.slice(0, n); m.used.push(...l.map(b => b.id)); return l;
 }

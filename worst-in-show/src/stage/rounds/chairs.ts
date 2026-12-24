@@ -20,18 +20,23 @@ interface Sitter {
   early: number; blown: number; seats: number; sum: number; best: number; slow: number; out: number; seat: number; think: number; pop: number; /** their quickest honest reaction, in milliseconds */ quick: number; shown: number; dizzy: number; alive: boolean; /** who hid the cushion */ foe: string; was: number; /** the furniture at their worst moment, put back for the replay */ how: number; then: { q: Chair; x: number; z: number }[]; sc: number; plat: number;
 }
 
-const GRACE = 385; // how late a tap may arrive and still count
+const GRACE = 385, POST = 500; // how long a chair waits for a quicker tap, and how long while somebody's tap may still be in the post
 let S: Stage, pools: THREE.Object3D[] = [], chairs: Chair[] = [], throne: Chair, sc0 = 1, lane0 = 4;
 
 const scaleFor = (n: number) => (n > 22 ? 0.82 : n > 14 ? 0.92 : n > 9 ? 1.02 : n > 5 ? 1.14 : 1.26);
 const ringFor = (c: number, s: number) => (c <= 1 ? 0 : c === 2 ? 0.95 * s : Math.max(1.35 * s, (c * 1.5 * s) / (Math.PI * 2)));
 const laneFor = (n: number, c: number, s: number) => Math.max(3.1 * s, ringFor(c, s) + 2 * s, (n * 1.3 * s) / (Math.PI * 2));
 /** a few people in the room: nobody goes out, whatever the house contestants do */
-const small = (g: Game) => g.players.length <= 5 || (g.people.length <= 4 && g.players.length <= 8);
-/** how many chairs in each go */
-function plan(n: number, cosy: boolean): number[] {
-  if (cosy) return n === 2 ? [1, 1, 1, 1] : n === 3 ? [2, 2, 2, 1] : [n - 1, n - 2, Math.max(2, n - 3), 1];
-  const K = n <= 14 ? 4 : 5; return Array.from({ length: K }, (_, i) => Math.max(1, Math.ceil(n ** (1 - (i + 1) / K) - 0.001)));
+const few = (g: Game) => g.players.length <= 5 || (g.people.length <= 4 && g.players.length <= 8);
+/** the same for a larger family when there is a lot of time, because nobody wants to watch for a whole minute */
+const small = (g: Game) => few(g) || g.players.length <= g.span(0, 0, 8);
+/** goes in a game of the usual length */
+const usual = (g: Game) => (g.players.length <= 14 ? 4 : 5);
+/** how many chairs in each go: one too few at first, three too few before the throne. In a crowd fewer and fewer, and always at least two people for the last one */
+function plan(g: Game): number[] {
+  const n = g.players.length, K = g.span(3, usual(g), few(g) ? 7 : n <= 14 ? 6 : 8), more = g.tough(0, 0, 1), grow = g.tough(2, 3, 3), bend = g.tough(1.45, 1, 0.8);
+  if (small(g)) return Array.from({ length: K }, (_, i) => (i === K - 1 ? 1 : Math.max(Math.min(2, n - 1), n - 1 - Math.floor(((i + more) * grow) / (K - 1)))));
+  const l = Array.from({ length: K }, (_, i) => Math.max(1, Math.ceil(n ** (1 - ((i + 1) / K) ** bend) - 0.001))); for (let i = K - 2; i >= 0; i--) l[i] = Math.max(l[i]!, l[i + 1]! + 1); return l;
 }
 
 const chairsRound: Round = {
@@ -50,7 +55,7 @@ const chairsRound: Round = {
   },
 
   set(g) {
-    const n = g.players.length, cosy = small(g), c = plan(n, cosy)[0]!; sc0 = scaleFor(n); lane0 = laneFor(n, c, sc0);
+    const n = g.players.length, cosy = small(g), c = plan(g)[0]!; sc0 = scaleFor(n); lane0 = laneFor(n, c, sc0);
     S = build(g, lane0 + 1.15 * sc0, cosy ? 0 : n, benchScale(n));
     // a different suite of furniture every time: always one toilet, never the same neighbours
     const all = g.edition === 'loos' ? 'loo' : g.edition === 'hop' ? 'hop' : null, m = Math.max(c, 2), paints = g.rng.shuffle(SEATS), kinds: Kind[] = g.rng.shuffle<Kind>(['wood', 'arm', 'hop', 'cake', 'wood', 'arm']).slice(0, Math.max(1, Math.min(m, 5) - 1)); if (n > 2) kinds.push('loo'); const mix = g.rng.shuffle(kinds);
@@ -62,10 +67,10 @@ const chairsRound: Round = {
   },
 
   async play(g) {
-    const w = g.world, n = g.players.length, cosy = small(g), goes = plan(n, cosy), band = makeBand(g), crowd = n > 12;
+    const w = g.world, n = g.players.length, cosy = small(g), goes = plan(g), step = (usual(g) - 1) / (goes.length - 1), band = makeBand(g), crowd = n > 12, lost = new Set<Sitter>(), snug = g.level < 0;
     const fs: Sitter[] = g.players.map((p, i) => ({ p, u: w.puppet(p), st: 'prance', a: (i / n) * Math.PI * 2, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, sp: 0, arc: null, T: null, until: 0, armed: 0, at: null, side: 0, granted: false, bounced: false, early: 0, blown: 0, seats: 0, sum: 0, best: Infinity, slow: 0, out: 0, seat: -1, think: 0, pop: 0, quick: Infinity, shown: 0, dizzy: 0, alive: true, foe: '', was: 0, how: 0, then: [], sc: 1, plat: 1 }));
     const of = new Map(fs.map(f => [f.p, f])), living = () => fs.filter(f => f.alive), sittable = () => live;
-    let live: Chair[] = [], sc = sc0, lane = lane0, dir = 1, omega = 0, wantOmega = 0, playing = false, stop = 0, open = false, spinUp = 0, plat = 1, wantPlat = 1, benched = 0, go = 0, shared = 0, honk = 0, stopped = 0, beatPop = 0, over = false;
+    let live: Chair[] = [], sc = sc0, lane = lane0, dir = 1, omega = 0, wantOmega = 0, playing = false, stop = 0, open = false, spinUp = 0, plat = 1, wantPlat = 1, benched = 0, go = 0, shared = 0, honk = 0, stopped = 0, began = 0, beatPop = 0, over = false;
     const peak = new THREE.Vector3(); let sign: { m: THREE.Mesh; t: number; T: number } | null = null, spokeEarly = 0, last = false, warp = 0, wantWarp = 0;
     // the lamps, for the evening when they go out with the music. Only the whites of the eyes are left
     const dark = g.edition === 'dark', sky = w.scene.children.find((o): o is THREE.HemisphereLight => (o as THREE.HemisphereLight).isHemisphereLight), sky0 = sky?.intensity ?? 1, sun0 = w.sun.intensity; let glow = 1, wantGlow = 1;
@@ -109,8 +114,9 @@ const chairsRound: Round = {
       f.at = null; g.play('boing', { pan: f.x / 9, vol: 0.8 }); g.hit({ x: f.x, y: f.y, z: f.z, tall: 1.4 * sc }, 1); knock(f, q, g.rng.range(4.5, 7)); oops(f, 1);
       g.fx(f.p, { m: 'No chair!', sub: 'Somebody was quicker', v: [90, 40, 40], s: 'hurt', ms: 1400 }); g.up(f.p, { lock: true, label: 'No chair!', sub: 'Too many bottoms', note: '' });
     };
-    const early = (f: Sitter) => {
-      f.early++; f.st = 'fallen'; f.arc = null; f.until = g.now + 1.35; f.pop = 0; f.u.punch(-0.5); f.dizzy = 0; w.bits.burst('puff', f.x, 0.3, f.z + 0.2, 7, { speed: 3 }); w.bits.burst('star', f.x, 1.6 * sc, f.z + 0.3, 5, { speed: 3 });
+    /** `at` is when they tapped: a slow phone does not make anybody lie on the floor for longer */
+    const early = (f: Sitter, at: number) => {
+      f.early++; f.st = 'fallen'; f.arc = null; f.until = at + g.tough(0.8, 1.35, 1.9) * g.kind(f.p, 1, 0.66); f.pop = 0; f.u.punch(-0.5); f.dizzy = 0; w.bits.burst('puff', f.x, 0.3, f.z + 0.2, 7, { speed: 3 }); w.bits.burst('star', f.x, 1.6 * sc, f.z + 0.3, 5, { speed: 3 });
       g.play('thud', { pan: f.x / 9 }); g.play('squeak', { rate: 0.7, vol: 0.6 }); w.shake(0.08); oops(f, 1 + f.early * 0.5);
       g.fx(f.p, { m: 'Too soon!', sub: 'The music is still playing', f: '#e5342b', v: [120, 50, 60], s: 'hurt', ms: 1200 }); g.up(f.p, { lock: true, label: 'Ouch!', sub: 'Getting up again', note: '' }); if (crowd) w.tag(f.u, f.p.name, { c: f.p.c, secs: 1.6 });
       if (g.now - spokeEarly > 9) { spokeEarly = g.now; g.play('laugh', { vol: 0.6 }); }
@@ -120,19 +126,20 @@ const chairsRound: Round = {
     g.onInput = (p: Player, i: Input) => {
       const f = of.get(p); if (!f || p.pad?.k !== 'btn') return;
       if (p.pad.mode === 'tap') { if (i.n && f.pop < 0.25) { f.pop = 0.6; if (f.st === 'bench') { f.u.punch(0.16); g.play('squeak', { vol: 0.16, rate: 0.9 + (p.slot % 7) * 0.12, pan: f.x / 9 }); } } return; }
-      if (i.v !== 1) return; const t = i.t ?? g.ms;
+      if (i.v !== 1) return; const t = i.t ?? g.ms, at = p.bot ? g.now : t / 1000;
       if (f.st === 'seated' || f.st === 'dive' || f.st === 'tumble' || f.T !== null) return;
-      if (g.now < f.armed || (!playing && !open)) { if (!f.p.bot) g.up(p, { lock: false }); return; }
+      if (at < f.armed || at < began || (!playing && !open)) { if (!f.p.bot) g.up(p, { lock: false }); return; }
       if (f.st === 'fallen') return;
-      if (playing || t < stop) { early(f); return; }
-      // nobody hears a silence faster than a sixth of a second, so a lucky guess gains nothing; long legs arrive a hair sooner
-      f.T = Math.max(170, t - stop) - (p.body.stride - 1) * 110; if (t - stop >= 170) f.quick = Math.min(f.quick, t - stop); dive(f);
+      if (playing || t < stop) { early(f, at); return; }
+      // nobody hears a silence faster than a sixth of a second, so a lucky guess gains nothing; long legs arrive a hair sooner.
+      // With a helping hand only the slow part of a reaction gets shorter: it helps a grandmother a lot and a teenager hardly at all
+      const late = t - stop; f.T = Math.max(170, g.kind(p, late, Math.min(late, 300 + (late - 300) * 0.6))) - (p.body.stride - 1) * 110; if (t - stop >= 170) f.quick = Math.min(f.quick, t - stop); dive(f);
     };
     g.botPlay = (p, _dt, send) => {
       const f = of.get(p); if (!f || p.pad?.k !== 'btn') return false; if (p.pad.mode === 'tap') { if (g.rng.chance(0.02)) send({ n: 1 }); return true; }
       if (f.think && g.ms >= f.think && f.st !== 'fallen' && !p.pad.lock) { const t = f.think; f.think = 0; send({ v: 1, t }); } return true;
     };
-    const tempt = (pull: number) => { for (const f of living()) if (f.p.bot && f.st === 'prance' && g.rng.chance((1.15 - f.p.bot.nerve) * pull)) f.think = g.ms + g.rng.range(240, 620); };
+    const tempt = (pull: number) => { for (const f of living()) if (f.p.bot && f.st === 'prance' && g.rng.chance((1.15 - f.p.bot.nerve) * pull * g.tough(1, 1, 0.6))) f.think = g.ms + g.rng.range(240, 620); };
     const wake = () => { for (const f of living()) if (f.p.bot) { const b = f.p.bot; f.think = g.ms + 250 + (1 - b.speed) * 420 + Math.abs(g.rng.bell()) * 260 * (1.3 - b.skill) + (g.rng.chance(0.05) ? 1300 : 0); } };
 
     // ------------------------------------------------ signs in the horn
@@ -191,14 +198,14 @@ const chairsRound: Round = {
 
       // ---- who gets which chair. Nobody is told before every honest tap has had time to arrive
       if (open) {
-        const order = al.filter(f => f.T !== null).sort((a, b) => a.T! - b.T!), c = live.length;
+        const order = al.filter(f => f.T !== null).sort((a, b) => a.T! - b.T!), c = live.length, wait = al.some(f => f.T === null && !f.p.bot) ? POST : GRACE;
         order.forEach((f, i) => {
-          if (f.granted || g.ms < stop + f.T! + GRACE) return;
-          const near = order[c - 1], tie = i === c && c > 1 && shared < 2 && al.length > c + 1 && !!near && f.T! - near.T! <= 50;
+          if (f.granted || g.ms < stop + f.T! + wait) return;
+          const near = order[c - 1], tie = i >= c && i < c + (snug ? Math.ceil(c / 2) : 1) && (c > 1 || (snug && !last)) && shared < g.tough(99, 2, 1) && al.length > i + (snug && cosy ? 0 : 1) && !!near && f.T! - near.T! <= g.tough(450, 50, 25);
           if (i >= c && !tie) return;
           const taken = new Set(order.filter(o => o !== f && o.granted).map(o => o.at)), free = live.filter(q => !taken.has(q)).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z));
-          // a dead heat, or an honest tap that got lost in the post: two bottoms, one chair
-          if (tie || !free.length) { const host = tie ? near! : order.filter(o => o !== f && o.granted).pop()!; shared++; f.granted = true; f.at = host.at; host.side = -1; f.side = 1; void g.say('chairs.share', { p: f.p }).catch(() => {}); tell(`${host.p.name} and ${f.p.name} share!`); if (f.st === 'tumble') dive2(f, host.at!); return; }
+          // a dead heat, or an honest tap that got lost in the post: two bottoms, one chair. On a gentle evening everybody moves up a little
+          if (tie || !free.length) { const host = tie ? order.slice(0, c).filter(o => !o.side).pop() ?? near! : order.filter(o => o !== f && o.granted).pop()!; shared++; f.granted = true; f.at = host.at; host.side = -1; f.side = 1; void g.say('chairs.share', { p: f.p }).catch(() => {}); tell(`${host.p.name} and ${f.p.name} share!`); if (f.st === 'tumble') dive2(f, host.at!); return; }
           f.granted = true; if (!f.at || taken.has(f.at)) f.at = free[0]!;
           if (f.st === 'tumble') dive2(f, f.at);
         });
@@ -217,9 +224,13 @@ const chairsRound: Round = {
     fs.forEach(f => { f.x = Math.cos(f.a) * lane; f.z = Math.sin(f.a) * lane; f.u.scale = sc; f.u.place(f.x, 0, f.z); });
     plat = wantPlat; layout(goes[0]!, false); for (const q of live) { q.x = q.tx; q.z = q.tz; q.hop = 0; q.o.position.set(q.x, Y, q.z); }
     if (!crowd) w.tagAll(g.players, 12); shoot(2.4);
-    const t0 = g.now; let rematch = false; lost.clear();
+    const t0 = g.now; let rematch = false;
     // tonight's mischief, in tonight's order
-    const odd = g.rng.shuffle(['back', 'fast', 'warp']), gags = g.rng.shuffle(['skip', 'word', 'wind', 'goose', 'stuck', 'sneeze', ...(dark ? ['flick', 'flick'] : [])]), used: string[] = [];
+    const odd = g.rng.shuffle(['back', 'fast', 'warp']), used: string[] = [], said: string[] = [];
+    /** how often the band only pretends to stop */
+    const tricks = (go: number, final: boolean) => { const k = go === 1 ? 0 : go === 2 || rematch || (n > 14 && !final) ? 1 : 2; return g.tough(Math.min(k, 1), k, k + 1); };
+    // when there are more tricks to play than tricks, the horn learns more words: it has ten, and says all of them before it repeats one
+    const all = ['skip', 'word', 'wind', 'goose', 'stuck', 'sneeze', ...(dark ? ['flick', 'flick'] : [])], need = goes.reduce((s, _, i) => s + tricks(i + 1, i === goes.length - 1), 1), gags = g.rng.shuffle([...all, ...Array.from({ length: clamp(need - all.length, 0, LURES.length - 1) }, () => 'word')]);
     const gag = () => { if (!gags.length) gags.push(...g.rng.shuffle(used.splice(0))); const k = gags.pop()!; used.push(k); return k; };
     try {
 
@@ -227,7 +238,7 @@ const chairsRound: Round = {
       go++; const final = i === goes.length - 1;
       // the throne is a family matter: the house contestants are shown to their seats
       if (final && cosy && g.people.length > 1) living().filter(f => isHouse(f.p)).forEach((f, k) => { f.st = 'stand'; f.at = null; benchIt(f, k * 0.12); });
-      const al = living(), c = final ? 1 : Math.min(goes[i]!, al.length - 1), twist = go > 2 && !final ? odd.pop() ?? '' : '';
+      const al = living(), c = final ? 1 : Math.min(goes[i]!, al.length - 1), twist = go > Math.max(g.span(1, 2, 2), goes.length - 4) && !final ? odd.pop() ?? '' : '';
       last = final; wantWarp = 0; lights(true);
       if (al.length < 2) break;
       if (go > 1) { sc = scaleFor(al.length); lane = laneFor(al.length, c, sc); layout(c, final); shoot(1.2); g.play('slide'); label(); }
@@ -247,9 +258,9 @@ const chairsRound: Round = {
 
       // ---- the band
       for (let k = 0; k < 8 && g.talk.busy; k++) await g.wait(0.15);
-      const tempo = (0.94 + go * 0.05) * (twist === 'fast' ? 1.32 : 1); dir = twist === 'back' ? -1 : 1; wantOmega = (0.5 + go * 0.06 + 1.1 / lane + (crowd && go === 1 ? 0.3 : 0)) * (twist === 'fast' ? 1.55 : 1); if (twist === 'warp') wantWarp = 0.34 / lane; playing = true; band.start(tempo, twist === 'back');
+      const heat = 1 + (go - 1) * step, tempo = (0.94 + heat * 0.05) * (twist === 'fast' ? 1.32 : 1); dir = twist === 'back' ? -1 : 1; wantOmega = (0.5 + heat * 0.06 + 1.1 / lane + (crowd && go === 1 ? 0.3 : 0)) * (twist === 'fast' ? 1.55 : 1); if (twist === 'warp') wantWarp = 0.34 / lane; playing = true; began = g.now; band.start(tempo, twist === 'back');
       if (go === 1) { await g.wait(0.2); }
-      const brisk = n > 14 ? (go > 2 ? 0.76 : 0.86) : 1, M = rematch && final ? g.rng.range(3, 4.4) : brisk * (final ? g.rng.range(5.4, 6.8) : go === 1 ? g.rng.range(4.6, 5.8) + (crowd ? 1.8 : 0) : g.rng.range(4.2, 6.4)), kit = Array.from({ length: go === 1 ? 0 : go === 2 || rematch || (n > 14 && !final) ? 1 : 2 }, gag), begin = g.now;
+      const brisk = n > 14 ? (go > 2 ? 0.76 : 0.86) : 1, M = rematch && final ? g.rng.range(3, 4.4) : g.span(n > 14 ? 1 : 0.8, 1, n > 14 ? 1 : n > 8 ? 1.2 : 0.9) * brisk * (final ? g.rng.range(5.4, 6.8) : go === 1 ? g.rng.range(4.6, 5.8) + (crowd ? 1.8 : 0) : g.rng.range(4.2, 6.4)), kit = Array.from({ length: tricks(go, final) }, gag), begin = g.now;
       if (twist) { band.scratch(0.5); void g.say('chairs.odd').catch(() => {}); }
       // the camera leans in for as long as the music lasts, and nobody can say why they feel nervous
       if (go > 1 || !crowd) g.later(go === 1 ? 2.4 : 1.2, () => { if (playing) shoot(M, final ? 0.76 : 0.88); });
@@ -259,14 +270,14 @@ const chairsRound: Round = {
         const at = begin + from + ((M - from) * (k + g.rng.range(0.25, 0.6))) / (kit.length + 0.35); await g.wait(Math.max(0.35, at - g.now)); if (!hidden) { g.hud.prompt(null); hidden = true; }
         const f = kit[k]!;
         if (f === 'skip') { band.gap(0.3); band.scratch(0.45); g.play('bubble', { vol: 0.8 }); w.shake(0.14); S.rec.position.y = 0.12; g.later(0.12, () => { S.rec.position.y = 0; }); for (const q of living()) if (q.st === 'prance') q.pop = 1; tempt(0.3); }
-        else if (f === 'word') { show(g.rng.pick(LURES), 0.95); honk = 1; g.play('horn', { vol: 0.5, rate: 1.3 }); tempt(0.3); }
+        else if (f === 'word') { if (said.length >= LURES.length) said.length = 0; const s = g.rng.pick(LURES.filter(l => !said.includes(l))); said.push(s); show(s, 0.95); honk = 1; g.play('horn', { vol: 0.5, rate: 1.3 }); tempt(0.3); }
         else if (f === 'wind') { g.play('creak', { vol: 0.7 }); for (const s of [0.8, 0.6, 0.42, 0.3]) { band.bend(tempo * s); await g.wait(0.24); } tempt(0.34); await g.wait(0.35); band.bend(tempo * 1.12); g.play('stretch', { vol: 0.6 }); }
         else if (f === 'stuck') { const secs = band.stuck(4); S.arm.rotation.x = 0.05; g.during((_, t) => { S.rec.position.x = Math.sin(t * 40) * 0.05; if (t > secs) { S.rec.position.x = 0; return true; } return false; }); for (const q of living()) if (q.st === 'prance') g.later(g.rng.range(0, 0.5), () => { if (q.st === 'prance') q.pop = 1; }); tempt(0.34); await g.wait(secs); }
         else if (f === 'sneeze') { g.play('inflate', { rate: 0.7 }); honk = -0.9; band.bend(tempo * 0.7); await g.wait(0.45); honk = -0.9; await g.wait(0.35); honk = 1.9; band.gap(0.34); band.bend(tempo); g.play('horn', { rate: 0.8, vol: 0.8 }); g.play('wind', { vol: 0.8 }); w.shake(0.25); w.bits.burst('puff', S.mouth.x, S.mouth.y - 0.4, S.mouth.z + 1.4, 26, { colours: ['#d9cdb8', '#f3e6cd', '#b9ab93'], speed: 9, dz: 1, up: 1, size: 0.6, life: 1.4 }); for (const q of living()) if (q.st === 'prance') { q.pop = 1; q.u.jolt(q.x > 0 ? 0.5 : -0.5); } tempt(0.34); }
         else if (f === 'flick') { lights(false); tempt(0.4); await g.wait(0.42); lights(true); }
         else { const u = S.goose; u.visible = true; u.mood = 'flail'; honk = 1; for (const k2 of [0, 0.22, 0.44]) g.play('horn', { rate: 1.7, vol: 0.55, delay: k2 }); const y0 = S.mouth.y - 1.8; g.during((_, t) => { u.y = y0; u.x = S.mouth.x + Math.sin(t * 19) * 0.12; u.z = S.mouth.z - 0.6 + Math.sin(clamp(t / 1.1) * Math.PI) * 2.6; u.spin = Math.sin(t * 14) * 0.12; if (t > 1.1) { u.visible = false; return true; } return false; }); tempt(0.26); }
       }
-      const end = begin + M; await g.wait(Math.max(kit.length ? 0.9 : 0.4, end - g.now)); g.hud.prompt(null);
+      const end = begin + M; await g.wait(Math.max(kit.length ? g.tough(1.5, 0.9, 0.9) : 0.4, end - g.now)); g.hud.prompt(null);
 
       // ---- silence
       band.cut(); stop = g.ms; stopped = g.now; playing = false; open = true; wantWarp = 0; lights(false); wake(); honk = 0.7; show(REAL, final ? 0.8 : 1.1); w.punch(final ? 0.8 : 1.4); let gasped = false;
@@ -293,7 +304,7 @@ const chairsRound: Round = {
 
       // a dead heat for the throne is settled by another go
       const top = al.filter(f => f.T !== null && f.T < 9000).sort((a, b) => a.T! - b.T!);
-      if (final && !rematch && g.now - t0 < 58 && top.length > 1 && top[1]!.T! - top[0]!.T! <= 50) { rematch = true; const f = seated[0]!; shoot(0.6); g.hud.prompt('A dead heat!', 'Once more for the throne', true); g.play('gasp'); throne.puff = 0; knock(f, throne, 5); g.play('boing'); for (const q of al.slice()) if (!top.slice(0, 2).includes(q) && !cosy) benchIt(q, 0.2); await g.wait(1.6); lost.clear(); goes.push(1); continue; }
+      if (final && !rematch && g.now - t0 < g.span(0, 58, 95) && top.length > 1 && top[1]!.T! - top[0]!.T! <= 50) { rematch = true; const f = seated[0]!; shoot(0.6); g.hud.prompt('A dead heat!', 'Once more for the throne', true); g.play('gasp'); throne.puff = 0; knock(f, throne, 5); g.play('boing'); for (const q of al.slice()) if (!top.slice(0, 2).includes(q) && !cosy) benchIt(q, 0.2); await g.wait(1.6); lost.clear(); goes.push(1); continue; }
 
       if (al.length <= 12 && !final) for (const f of seated.filter(f => !g.extra(f.p)).slice(0, 1)) g.spot(f.p, cosy ? undefined : f.p.name, 1.4);
       const daft = al.filter(f => f.early > f.was).sort((a, b) => b.early - a.early)[0]; for (const f of al) f.was = f.early;
@@ -302,7 +313,7 @@ const chairsRound: Round = {
 
       // ---- somebody is sitting on something
       if (rig) {
-        const hot = g.rng.shuffle(live.filter(q => q.by.length && seated.some(f => f.at === q))).sort((a, b) => b.by.length - a.by.length).slice(0, Math.min(rig, losers.length));
+        const hot = g.rng.shuffle(live.filter(q => q.by.length && seated.some(f => f.at === q))).sort((a, b) => b.by.length - a.by.length).slice(0, Math.min(rig, losers.length || +snug));
         await g.wait(hot.length ? 0.9 : 0.3);
         const vs = hot.map(q => ({ q, v: seated.find(f => f.at === q)! }));
         if (vs.length) {
@@ -324,7 +335,7 @@ const chairsRound: Round = {
           }
           await g.wait(0.85); void g.say('chairs.parp', { p: v0.p }).catch(() => {});
           // the empty chair goes to the quickest of the unlucky
-          for (const { q } of vs) { const luck = losers.shift(); if (luck) { luck.granted = true; luck.T ??= 9000; dive2(luck, q); g.play('ooh', { vol: 0.6 }); g.fx(luck.p, { m: 'A free chair!', v: [40, 40, 40], s: 'chime', ms: 1300 }); seated.push(luck); } }
+          for (const { q } of vs) { const luck = losers.shift(); if (luck) { if (snug) luck.side = -(seated.find(f => f.at === q)?.side ?? 0); luck.granted = true; luck.T ??= 9000; dive2(luck, q); g.play('ooh', { vol: 0.6 }); g.fx(luck.p, { m: 'A free chair!', v: [40, 40, 40], s: 'chime', ms: 1300 }); seated.push(luck); } }
           await g.wait(0.95);
           // and the horn gives back what it cannot digest
           g.play('horn', { rate: 0.6 }); honk = 1.5;
@@ -335,7 +346,7 @@ const chairsRound: Round = {
       for (const f of seated) f.seats++;
       for (const [f, q] of bets) if (seated.includes(q)) { g.bonus(f.p, 50, `${q.p.name} did it`); f.pop = 1.4; }
       losers.sort((a, b) => (a.T ?? 99999) - (b.T ?? 99999)); if (!cosy) for (const f of losers) f.out = go * 100 - losers.indexOf(f);
-      lost.clear(); for (const f of losers) lost.add(f);
+      lost.clear(); for (const f of losers.length ? losers : seated.filter(f => f.side > 0)) lost.add(f); // whoever had to squeeze in is cross enough, too
       if (final) break;
 
       // ---- the record goes round at seventy eight and gets rid of everybody without a chair
@@ -349,7 +360,7 @@ const chairsRound: Round = {
     }
 
     // ------------------------------------------------ the throne
-    const seat = fs.find(f => f.at === throne && f.st === 'seated'), score = (f: Sitter) => (cosy ? (f === seat ? 1e8 : 0) + f.seats * 1e5 - f.sum / Math.max(1, f.seats) : f.out ? f.out : 1e6 - f.sum);
+    const seat = fs.filter(f => f.at === throne && f.st === 'seated').sort((a, b) => a.T! - b.T!)[0], score = (f: Sitter) => (cosy ? (f === seat ? 1e8 : 0) + f.seats * 1e5 - f.sum / Math.max(1, f.seats) : f.out ? f.out : 1e6 - f.sum);
     const champ = seat ?? [...fs].sort((a, b) => score(b) - score(a))[0]!;
     if (champ !== seat) { champ.granted = true; dive2(champ, throne); await g.wait(0.75); }
     // somebody is on it. Nobody makes a sound, least of all the furniture
@@ -368,5 +379,4 @@ const chairsRound: Round = {
   },
 };
 const benchScale = (n: number) => (n > 20 ? 0.66 : n > 11 ? 0.74 : 0.84);
-const lost = new Set<Sitter>();
 export default chairsRound;

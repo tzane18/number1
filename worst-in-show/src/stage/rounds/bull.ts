@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DOT, REGINALD } from '../../content/cast';
-import { clamp, damp, lerp, plural } from '../../shared/rng';
+import { clamp, damp, lerp, plural, Rng } from '../../shared/rng';
 import type { Game, Round } from '../game';
 import { isHouse, type Player } from '../players';
 import { FONT, letter, poster, TINT } from '../world/kit';
@@ -19,8 +19,8 @@ import { barrel, BULL, cake, CALF, China, hen, stock, street, thing, WARES, type
 type State = 'run' | 'tumble' | 'fly' | 'away' | 'drop' | 'ride' | 'free' | 'script';
 interface Runner {
   p: Player; u: Puppet; z: number; ox: number; /** metres in front of the horns */ gap: number; /** the same, as shown */ dis: number; st: State; t: number;
-  /** take off and flutter, show time in ms */ j0: number; j1: number; used: boolean; next: number;
-  clips: number; words: string[]; solo: number; safe: number; /** what a late tap can still undo */ undo: { at: number; ob: Ob; gap: number; j0: number; j1: number; run: number } | null;
+  /** take off and flutter, show time in ms */ j0: number; j1: number; next: number; /** the jump before: take off, whether it had its flutter, landing, and what landing for nothing cost */ last: { j0: number; used: boolean; at: number; fee: number };
+  clips: number; words: string[]; solo: number; safe: number; /** what a late tap can still undo */ undo: { at: number; ob: Ob; gap: number; dis: number; lost: number; j0: number; j1: number; run: number; off: boolean } | null;
   /** tosses left before they join the bull: small families bounce once */ lives: number; total: number;
   /** 0 while running, then the order they were caught in */ out: number; outAt: number; cleared: number; seat: number; hop: number; load: number; hits: number; paid: number; fx: number; fy: number; fz: number; spin: number; vx: number; vy: number; vz: number; shown: number; shownAt: number;
   /** where they stood in the line up, clean jumps in a row now and at best, how low they passed over the last thing, when their name was last up */ wide: number; run: number; bestRun: number; low: number; named: number;
@@ -29,12 +29,11 @@ interface Ob extends Thing { x: number; id: number; by: Runner | null; seen: Set
 interface Toss { o: THREE.Object3D; kind: Kind; by: Runner; x0: number; y0: number; x1: number; t: number; real: boolean }
 
 let lane: number[] = [], bull: Puppet, depth = 4, sc = 1.2, gate: THREE.Mesh, reg: Puppet, dot: Puppet, calf: Puppet | null = null, pool: THREE.SpotLight | null = null, glow: THREE.PointLight | null = null;
-/** what has been on tonight, so that the next visit gets something else */
-const seen = { crew: new Set<string>(), ware: new Set<string>() };
-function fresh<T>(g: Game, from: T[], used: Set<string>, id: (t: T) => string): T { let l = from.filter(t => !used.has(id(t))); if (!l.length) { used.clear(); l = from; } const t = used.size ? g.rng.pick(l) : l[0]!; used.add(id(t)); return t; }
+/** something that has not been on tonight, so that the next visit is different */
+function fresh<T>(g: Game, from: T[], used: string[], id: (t: T) => string): T { let l = from.filter(t => !used.includes(id(t))); if (!l.length) { used.length = 0; l = from; } const t = used.length ? g.rng.pick(l) : l[0]!; used.push(id(t)); return t; }
 const BIG = 5, ZB = () => -depth / 2 - 0.35;
-/** jump: seconds in the air and height at size 1 */
-const AIR = 0.8, PEAK = 2.35, MAXGAP = 5.2;
+/** how high a jump goes at size 1, and how far ahead anybody can get */
+const PEAK = 2.35, MAXGAP = 5.2;
 
 const bull_: Round = {
   id: 'bull', name: 'The Bull Run', how: 'Tap to jump. Something is chasing you.', mood: 'chaos', thumb: 'btn', min: 2, max: 40, secs: 65, music: 'chaos2', light: 'day',
@@ -75,8 +74,13 @@ const bull_: Round = {
   },
 
   async play(g) {
-    const w = g.world, n = g.players.length, G = (8 * PEAK * sc) / AIR ** 2, V0 = (4 * PEAK * sc) / AIR;
-    let sim = g.now * 1000, nose = 0, V = 0, phase: 'gate' | 'run' | 'shop' = 'gate', runT = 0, outs = 0, nextX = 0, made = 0, tossed = 0, sofaDone = false, lastSaid = 0, lastTrip = 0, lastToss = 0, tossAt = -9, front = 0, camX = 0, stompAt = 0, brake = 0, line = 1, grow = 1, close = 0, focus: Runner | null = null, clean = 0, glare = 0.92, beam = 7.4, beamTo = 7.4, lampOn = false, calfAt = 13, calfGo = -1, calfOb: Ob | null = null, calfDue = false, shop: China | null = null, shopX = 0, saidThrow = false, saidTwo = false, hurry = 1;
+    const w = g.world, n = g.players.length, seen = g.memo('bull.seen', () => ({ crew: [] as string[], ware: [] as string[] }));
+    // how hard it is: metres per second at the start and at the end, room between two things, seconds a jump lasts, how much of a thing is really in the way, what a stumble costs
+    const [slow, fast] = g.tough<Pair>([6.4, 8.1], [7.2, 9.3], [7.8, 10.3]), space = g.tough(1.22, 1, 0.85), air = g.tough(0.92, 0.8, 0.74), [high, broad] = g.tough<Pair>([0.58, 0.68], [0.72, 0.85], [0.86, 0.96]), cost = g.tough(0.65, 1, 1.35);
+    // how long it lasts: whatever grows during the run grows along `far`, which is always about 40 at the end
+    const pace = g.span(n > 4 && n < 8 ? 0.56 : 0.5, 1, 1.8), far = () => runT / pace;
+    const G = (8 * PEAK * sc) / air ** 2, V0 = (4 * PEAK * sc) / air;
+    let sim = g.now * 1000, nose = 0, V = 0, phase: 'gate' | 'run' | 'shop' = 'gate', runT = 0, outs = 0, nextX = 0, made = 0, tossed = 0, sofaDone = false, lastSaid = 0, lastTrip = 0, lastToss = 0, tossAt = -9, front = 0, camX = 0, stompAt = 0, brake = 0, line = 1, grow = 1, close = 0, focus: Runner | null = null, clean = 0, glare = 0.92, beam = 7.4, beamTo = 7.4, lampOn = false, calfAt = g.span(6.5, 13, 16), calfGo = -1, calfOb: Ob | null = null, calfDue = false, shop: China | null = null, shopX = 0, saidThrow = false, saidTwo = false, hurry = 1;
     const obs: Ob[] = [], tosses: Toss[] = [], ed = g.edition, night = ed === 'night', roll = ed === 'hill' ? 1.6 : 0;
 
     /** where somebody runs: their place in the bunch counts for less and less as the horns come closer */
@@ -86,7 +90,7 @@ const bull_: Round = {
     const guest = (p: Player) => g.extra(p);
     const rs: Runner[] = g.players.map((p, i) => {
       const k = lane[i]!, u = w.puppet(p), { z, along } = lineUp(k, n), rows = n > 20 ? 7 : n > 8 ? 5 : 3;
-      const r: Runner = { p, u, z, ox: n > 5 ? (((k * 2) % rows) / (rows - 1)) * (n > 20 ? 4.9 : n > 8 ? 3.9 : 3) : ((k * 2) % 3) * 0.9, gap: 4.4, dis: 4.4, st: 'run', t: 0, j0: 0, j1: 0, used: false, next: 0, clips: 0, words: [], solo: 0, safe: 0, undo: null, lives: n <= 7 && !guest(p) ? 2 : 1, total: 0, out: 0, outAt: 0, cleared: 0, seat: 0, hop: 0, load: 0, hits: 0, paid: 0, fx: 0, fy: 0, fz: 0, spin: 0, vx: 0, vy: 0, vz: 0, shown: -1, shownAt: 0, wide: 0, run: 0, bestRun: 0, low: 9, named: 0 }; r.wide = -1 + along - r.ox * 0.88;
+      const r: Runner = { p, u, z, ox: n > 5 ? (((k * 2) % rows) / (rows - 1)) * (n > 20 ? 4.9 : n > 8 ? 3.9 : 3) : ((k * 2) % 3) * 0.9, gap: 4.4, dis: 4.4, st: 'run', t: 0, j0: 0, j1: 0, next: 0, last: { j0: 0, used: true, at: 0, fee: 0 }, clips: 0, words: [], solo: 0, safe: 0, undo: null, lives: guest(p) ? 1 : 1 + +(n <= g.span(4, 7, 12)) + +(n <= g.span(0, 0, 4)), total: 0, out: 0, outAt: 0, cleared: 0, seat: 0, hop: 0, load: 0, hits: 0, paid: 0, fx: 0, fy: 0, fz: 0, spin: 0, vx: 0, vy: 0, vz: 0, shown: -1, shownAt: 0, wide: 0, run: 0, bestRun: 0, low: 9, named: 0 }; r.wide = -1 + along - r.ox * 0.88;
       u.scale = sc; u.place(at(r), 0, z); u.face = 1; return r;
     });
     const pack = rs.reduce((q, r) => q + r.lives, 0), of = new Map(rs.map(r => [r.p, r])), alive = () => rs.filter(r => !r.out), riders = () => rs.filter(r => r.out);
@@ -103,15 +107,24 @@ const bull_: Round = {
     const leap = (r: Runner, t: number) => {
       // in a crowd, your own thumb is what puts your name up
       if (n > 12 && !r.p.bot?.npc && g.now - r.named > 3.5 && rs.filter(q => g.now - q.named < 0.8).length < 7) { r.named = g.now; w.tag(r.u, r.p.name, { c: r.p.c, secs: 0.95, size: 0.85 }); }
-      r.j0 = t; r.j1 = 0; r.used = false; r.next = 0; r.cleared = 0; r.u.punch(0.4); g.play('jump', { vol: n > 12 ? 0.16 : 0.32, pan: r.u.x > camX ? 0.3 : -0.1, rate: 0.9 + (r.p.slot % 7) * 0.06 }); w.bits.burst('puff', r.u.x - 0.3, 0.15, r.z + 0.1, 2, { speed: 1.4, size: 0.3 }); };
+      r.j0 = t; r.j1 = 0; r.next = 0; r.cleared = 0; r.u.punch(0.4); g.play('jump', { vol: n > 12 ? 0.16 : 0.32, pan: r.u.x > camX ? 0.3 : -0.1, rate: 0.9 + (r.p.slot % 7) * 0.06 }); w.bits.burst('puff', r.u.x - 0.3, 0.15, r.z + 0.1, 2, { speed: 1.4, size: 0.3 }); };
+    /** how high somebody has to be over a thing, how wide it is for them, and what a mistake costs them */
+    const need = (r: Runner, o: Ob) => o.h * sc * high * g.kind(r.p, 1, 0.75), reach = (r: Runner, o: Ob) => o.w * sc * broad * g.kind(r.p, 1, 0.75) + 0.1, price = (r: Runner) => cost * g.kind(r.p, 1, 0.66);
+    /** over it. The better the jump, the more ground it wins */
+    const over = (r: Runner, o: Ob) => {
+      o.seen.add(r); r.cleared++; r.total++; r.run++; r.bestRun = Math.max(r.bestRun, r.run); const good = clamp((r.low / (PEAK * sc) - 0.36) / 0.4); r.low = 9; r.gap = Math.min(MAXGAP, r.gap + lerp(...REWARD, good));
+      if (r.run % 8 === 0) { if (r.run > clean && alive().length < 13) { clean = r.run; w.tag(r.u, `${r.p.name}: ${r.run} in a row!`, { c: r.p.c, secs: 1.6, size: 1.1 }); g.later(1.7, () => { if (!r.out && alive().length <= 6) w.tag(r.u, r.p.name, { c: r.p.c }); }); g.play('chime', { vol: 0.5, rate: 1 + r.run * 0.02 }); } g.fx(r.p, { m: `${r.run} IN A ROW!`, f: '#23994a', v: [30, 30, 30], ms: 800 }); }
+    };
     const tap = (r: Runner, t: number) => {
-      // a late tap that would have cleared it did clear it
+      // a late tap that would have cleared it did clear it, and is worth just as much. (Robots have no phone, so nothing of theirs is late: they only get their ground back)
       const U = r.undo;
       if (r.st === 'tumble' && U && t < U.at && sim - U.at < 520) {
-        const inAir = U.j0 && height(U.j0, U.j1, t, r.p.body.drag) > 0, a = inAir ? U.j0 : t, b = inAir ? U.j1 || t : 0, need = U.ob.h * sc * 0.72;
-        if (height(a, b, U.at, r.p.body.drag) > need) { r.j0 = a; r.j1 = b; r.used = !!b; r.st = 'run'; r.gap = U.gap; r.clips--; r.words.pop(); r.run = U.run; U.ob.hits--; r.undo = null; r.safe = sim + 350; r.u.spin = 0; g.fx(r.p, { m: 'PHEW!', f: '#23994a', ms: 500 }); return; }
+        const inAir = U.j0 && height(U.j0, U.j1, t, r.p.body.drag) > 0, a = inAir ? U.j0 : t, b = inAir ? U.j1 || t : 0, out = U.at + (2000 * reach(r, U.ob)) / Math.max(2, V - U.ob.v), real = !r.p.bot, up = Math.min(height(a, b, U.at, r.p.body.drag), real ? height(a, b, out, r.p.body.drag) : 99);
+        if (up > need(r, U.ob)) { r.j0 = a; r.j1 = b; r.st = 'run'; if (real) { r.gap += U.lost; r.dis = U.dis + r.gap - U.gap; } else r.gap = U.gap; U.off = true; r.clips--; r.words.pop(); r.run = U.run; U.ob.hits--; r.undo = null; r.safe = sim + 350; r.u.spin = 0; g.fx(r.p, { m: 'PHEW!', f: '#23994a', ms: 500 }); if (real) { r.low = up; over(r, U.ob); } return; }
       }
       if (r.st !== 'run') { r.hop = 1; return; }
+      // a flutter that comes in after the landing still belongs to the jump before
+      const L = r.last; if (!r.p.bot && !r.j0 && !L.used && t < L.at && t > L.j0) { r.j0 = L.j0; r.gap += L.fee; }
       const y = yOf(r, t); if (!r.j0 || y <= 0) { leap(r, t); return; }
       if (!r.j1) { r.j1 = Math.max(t, r.j0 + 60); r.u.punch(0.3); g.play('whoosh', { vol: n > 12 ? 0.08 : 0.2, rate: 1.6 }); w.bits.burst('feather', r.u.x, r.u.y + 1.2 * sc, r.z + 0.1, 4, { colours: ['#ffffff', r.p.c], speed: 2, size: 0.26 }); }
       else r.next = t;
@@ -143,11 +156,11 @@ const bull_: Round = {
     };
     // during the replay everything stands where it stood
     let blame = false, rewound = false;
-    w.every(act => { for (const o of obs) { if (w.replaying) { o.o.position.set(o.x, 0, 0); o.o.rotation.z = 0; o.o.visible = true; } else o.o.visible = Math.abs(o.x - w.shot.x) < 32 && o.smash < 1.3; } if (w.replaying) { gate.visible = false; if (shop) { shop.g.visible = blame; if (blame) { if (!rewound) { rewound = true; shop.restore(); for (const h of shop.hat) h.visible = false; } if (!shop.broken && bull.mood === 'flail') shop.smash(g.rng, nose - shopX - 3); shop.step(act * 0.45); } } } });
-    const every = () => (riders().length ? lerp(2.05, n < 8 ? 1.4 : 1.6, clamp(runT / (n < 8 ? 22 : 42))) : lerp(2.0, 1.35, clamp(runT / (n < 8 ? 18 : 42))));
-    const crewKind = fresh(g, ['sofa', 'glass', 'tub'] as Kind[], seen.crew, k => k), crewT = g.rng.range(19, 25);
-    // five of what the village owns, never in the same order. A hedge first, because everybody knows what to do about a hedge
-    const kinds: Kind[] = ed === 'hill' ? g.rng.shuffle<Kind>(['cheese', 'roller', 'piano']) : ['hedge', ...g.rng.shuffle((['washing', 'stall', 'bath', 'cheese', 'piano', 'gnome'] as Kind[]).filter(k => crewKind !== 'tub' || k !== 'bath')).slice(0, 4)]; let ki = 0;
+    w.every(act => { for (const o of obs) { if (w.replaying) { o.o.position.set(o.x, 0, 0); o.o.rotation.z = 0; o.o.visible = true; } else o.o.visible = Math.abs(o.x - w.shot.x) < 32 && o.smash < 1.3; } if (w.replaying) { gate.visible = false; if (shop) { shop.g.visible = blame; if (blame) { if (!rewound) { rewound = true; shop.restore(); for (const h of shop.hat) h.visible = false; } if (!shop.broken && bull.mood === 'flail') shop.smash(new Rng(made), nose - shopX - 3); shop.step(act * 0.45); } } } });
+    const every = () => space * (riders().length ? lerp(2.05, n < 8 ? 1.4 : 1.6, clamp(far() / (n < 8 ? 22 : 42))) : lerp(2.0, 1.35, clamp(far() / (n < 8 ? 18 : 42))));
+    const crewKind = fresh(g, ['sofa', 'glass', 'tub'] as Kind[], seen.crew, k => k), crewT = g.rng.range(19, 25) * pace;
+    // five of what the village owns (or all of it, when there is time), never in the same order. A hedge first, because everybody knows what to do about a hedge
+    const kinds: Kind[] = ed === 'hill' ? g.rng.shuffle<Kind>(['cheese', 'roller', 'piano']) : ['hedge', ...g.rng.shuffle((['washing', 'stall', 'bath', 'cheese', 'piano', 'gnome'] as Kind[]).filter(k => crewKind !== 'tub' || k !== 'bath')).slice(0, g.span(4, 4, 6))]; let ki = 0;
     /** when to look at things that come to meet you, or roll away from you: in seconds, not metres */
     const till = (o: Ob, x: number) => (o.x - x) / Math.max(2, V - o.v);
     const spawn = () => {
@@ -169,19 +182,20 @@ const bull_: Round = {
     const lob = (r: Runner) => {
       const kind = (['chicken', 'barrel', 'cake'] as const)[tk++ % 3]!; r.load = 0; lastThrow = g.now; r.hop = 2; bull.punch(0.12); w.tag(r.u, r.p.name, { c: r.p.c, secs: 1.1, size: 0.9 });
       const o = proto(kind); w.set.add(o); o.scale.setScalar(sc * 1.25); let x1 = nose + front + V * 1.95, ok = false;
-      for (let q = 0; q < 14 && !ok; q++, x1 += V * 0.1) ok = x1 < nose + 21 + V * 0.9 && obs.every(b => b.smash >= 0 || Math.abs((b.v ? b.ax : b.x) - x1) > V * (b.v ? 1.15 : 0.94)) && tosses.every(b => !b.real || Math.abs(b.x1 - x1) > V * 0.94);
-      if (ok && nextX - x1 < V * 0.94 && nextX > x1 - V * 0.94) nextX = x1 + V * 0.98;
+      for (let q = 0; q < 14 && !ok; q++, x1 += V * 0.1) ok = x1 < nose + 21 + V * 0.9 && obs.every(b => b.smash >= 0 || Math.abs((b.v ? b.ax : b.x) - x1) > V * space * (b.v ? 1.15 : 0.94)) && tosses.every(b => !b.real || Math.abs(b.x1 - x1) > V * space * 0.94);
+      if (ok && nextX - x1 < V * space * 0.94 && nextX > x1 - V * space * 0.94) nextX = x1 + V * space * 0.98;
       tosses.push({ o, kind, by: r, x0: r.u.x, y0: r.u.y + 1, x1: ok ? x1 : nose + front + V * 2.2, t: 0, real: ok });
       g.play(kind === 'chicken' ? 'squeak' : 'whoosh', { vol: 0.5, rate: kind === 'chicken' ? 0.7 : 1 }); if (!saidThrow) { saidThrow = true; say('bull.throw', undefined, 2.5); }
     };
 
     // ---- the bad things that happen to people
     const clip = (r: Runner, o: Ob, soft: number) => {
-      r.undo = { at: sim, ob: o, gap: r.gap, j0: r.j0, j1: r.j1, run: r.run }; r.run = 0; r.st = 'tumble'; r.t = 0; r.fy = Math.max(0, yOf(r)); r.j0 = r.j1 = 0; r.next = 0; r.clips++; r.words.push(o.word); o.hits++;
-      const loss = 1.5 * clamp(0.4 + soft * 0.6, 0.45, 1.5) * (2 - r.p.body.grip); r.gap = Math.max(soft < 0.8 ? Math.min(r.gap, 0.9) : -1, r.gap - loss);
+      const U = r.undo = { at: sim, ob: o, gap: r.gap, dis: r.dis, lost: 0, j0: r.j0, j1: r.j1, run: r.run, off: false }; r.run = 0; r.st = 'tumble'; r.t = 0; r.fy = Math.max(0, yOf(r)); r.j0 = r.j1 = 0; r.next = 0; r.clips++; r.words.push(o.word); o.hits++;
+      const loss = 1.5 * price(r) * clamp(0.4 + soft * 0.6, 0.45, 1.5) * (2 - r.p.body.grip); r.gap = Math.max(soft < 0.8 ? Math.min(r.gap, 0.9) : -1, r.gap - loss); U.lost = U.gap - r.gap;
       r.u.punch(-0.35); r.u.jolt(0.5); g.play(o.kind === 'chicken' ? 'squeak' : o.kind === 'cake' ? 'splat' : o.kind === 'bath' ? 'splash' : 'thud', { vol: n > 12 ? 0.35 : 0.65 }); w.bits.burst(o.bit, o.x, 1.1 * sc, r.z + 0.2, n > 14 ? 5 : 10, { colours: o.cols, speed: 4, floor: 0.05 }); w.shake(n > 12 ? 0.05 : 0.12);
       g.fx(r.p, { m: 'BONK!', sub: o.by ? `${o.by.p.name} threw ${o.word}` : `That was ${o.word}`, v: [70, 30, 50], s: 'hurt', ms: 800 });
-      if (o.by) { o.by.hits++; if (o.hits === 1) { if (o.by.paid < 4) { o.by.paid++; g.bonus(o.by.p, 40, `You got ${r.p.name}!`); } else g.fx(o.by.p, { m: 'GOT ONE!', sub: r.p.name, ms: 800 }); } }
+      const by = o.by, pay = () => { if (!by || U.off) return; by.hits++; if (o.hits === 1) { if (by.paid < 4) { by.paid++; g.bonus(by.p, 40, `You got ${r.p.name}!`); } else g.fx(by.p, { m: 'GOT ONE!', sub: r.p.name, ms: 800 }); } };
+      if (r.p.bot) pay(); else g.later(0.55, pay); // not before it is certain that they were hit
       if (o.crew) g.moment(r.p, 1); if (alive().length > 6) w.tag(r.u, r.p.name, { c: r.p.c, secs: 1.4, size: 0.9 });
       if (!o.v && g.now - lastTrip > 7) { /* the lines are about things that stand still */ lastTrip = g.now; say('bull.trip', r.p); }
     };
@@ -190,7 +204,7 @@ const bull_: Round = {
       r.st = 'fly'; r.t = 0; r.fx = r.u.x - nose; r.fy = r.u.y; r.fz = r.u.z; r.spin = r.u.spin; r.u.mood = 'flail'; r.undo = null; r.j0 = r.j1 = 0; tossed++;
       bull.jolt(0.55); bull.punch(0.25); g.hit({ x: r.u.x, y: 1.5, z: r.u.z, tall: 2 }, 2, r.p.c); g.play('boing'); g.play('whoosh', { delay: 0.1 }); if (tossed < 4 || tossed % 4 === 0) g.play('gasp', { vol: 0.6 }); g.moment(r.p, tossed === 1 ? 3 : 2); w.punch(0.6);
       if (again) g.up(r.p, { note: 'You are flying. Get ready to land!', meter: 0 }); else g.pad(r.p, { k: 'btn', mode: 'tap', label: 'THROW!', sub: 'You ride the bull now. Tap fast!', tone: '#e5342b', meter: 0 });
-      g.fx(r.p, { m: 'TOSSED!', sub: again ? 'One more chance!' : 'Over the rooftops', v: [140, 40, 70, 40, 40], s: 'hurt', ms: 1500 }); g.spot(r.p, r.p.name, 1.5);
+      g.fx(r.p, { m: 'TOSSED!', sub: again ? (r.lives > 1 ? 'Two more chances!' : 'One more chance!') : 'Over the rooftops', v: [140, 40, 70, 40, 40], s: 'hurt', ms: 1500 }); g.spot(r.p, r.p.name, 1.5);
       if (alive().length === 2 && !saidTwo) { saidTwo = true; say('bull.toss', r.p); g.hud.prompt('Final two!', undefined, true); g.later(2.5, () => g.hud.prompt(null)); } else if (tossed === 1) { lastSaid = 0; say('bull.toss', r.p); } else if (g.now - lastToss > 6) say('bull.toss', r.p); lastToss = g.now;
       if (alive().length === 1) { // the last one down: everything stops to watch
         focus = r; w.slow = 0.3; g.sound.dip(0.04, 0.1); g.play('gasp'); alive()[0]!.safe = Infinity; g.later(1.15, () => { w.slow = 1; g.sound.dip(1, 0.3); focus = null; });
@@ -200,14 +214,14 @@ const bull_: Round = {
 
     // ---- the whole race, every step
     const eyes = night ? [0, 1].map(() => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 28), new THREE.MeshBasicMaterial({ color: '#ffd23a' })); w.set.add(m); return m; }) : [];
-    let cage = 0, shake = 0, off = -3; const fx = new THREE.Vector2();
+    let cage = 0, shake = 0, off = -3, cam = frame(-3); const fx = new THREE.Vector2();
     g.during(real => {
       const dt = real * w.slow; sim += dt * 1000; const live = alive(), span = nose - BIG * bull.w * 0.5 + 0.3;
       if (phase === 'gate') { shake = Math.max(0, shake - dt); gate.position.x = -4.3 + Math.sin(sim * 0.06) * shake * 0.35; gate.rotation.z = Math.sin(sim * 0.047) * shake * 0.05; }
       else if (gate.visible) { cage += dt; gate.position.x += 7 * dt; gate.position.y += (13 - 26 * cage) * dt; gate.position.z += 5 * dt; gate.rotation.z -= 5 * dt; gate.rotation.x += 3 * dt; if (cage > 1.4) gate.visible = false; }
       if (phase === 'run') {
-        runT += dt; V = Math.min(lerp(7.2, 9.3, clamp(runT / 40)), V + 9 * dt); spawn();
-        const want = [1, 1.04, 1.08, 1.13][Math.min(3, Math.floor(runT / 13))]!; if (want !== hurry) { hurry = want; g.sound.hurry(hurry); g.play('growl'); w.bits.burst('puff', nose - 0.5, 2.6, ZB() + 0.5, 16, { colours: ['#ffffff', '#ffd9c9'], speed: V, dx: 1.6, spread: 0.4, size: 0.7 }); bull.punch(0.3); w.shake(0.25); g.hud.toast('Faster!', '#d8392f', 1.4); }
+        runT += dt; V = Math.min(lerp(slow, fast, clamp(far() / 40)), V + 9 * dt); spawn();
+        const want = [1, 1.04, 1.08, 1.13][Math.min(3, Math.floor(far() / 13))]!; if (want !== hurry) { hurry = want; g.sound.hurry(hurry); g.play('growl'); w.bits.burst('puff', nose - 0.5, 2.6, ZB() + 0.5, 16, { colours: ['#ffffff', '#ffd9c9'], speed: V, dx: 1.6, spread: 0.4, size: 0.7 }); bull.punch(0.3); w.shake(0.25); g.hud.toast('Faster!', '#d8392f', 1.4); }
       }
       if (phase === 'shop') V = brake ? Math.max(0, V - brake * dt) : V;
       nose += V * dt; if (phase !== 'gate') line = Math.max(0, line - dt / 2.1);
@@ -224,7 +238,7 @@ const bull_: Round = {
         }
       }
       // how hungry the bull is: he keeps to a timetable, and it is the same for everybody
-      const all = pack, plan = all - (all - 1) * clamp((runT - 7) / 33) ** 1.05, hungry = clamp(1 + ((live.reduce((s, r) => s + r.lives, 0) - plan) / Math.max(1.6, n * 0.14)) * 0.55, 0.25, 2.4) * (runT > 40 ? 1.7 + (runT - 40) * 0.35 : 1);
+      const all = pack, plan = all - (all - 1) * clamp((far() - 7) / 33) ** 1.05, hungry = clamp(1 + ((live.reduce((s, r) => s + r.lives, 0) - plan) / Math.max(1.6, n * 0.14)) * 0.55, 0.25, 2.4) * (far() > 40 ? 1.7 + (far() - 40) * 0.35 : 1);
       // whoever trips the most is the one he can smell
       const mean = live.reduce((s, r) => s + r.clips, 0) / Math.max(1, live.length);
       // and with every real person he has caught, the house contestants smell better: somebody in the room should be in the final
@@ -244,21 +258,17 @@ const bull_: Round = {
       for (const r of rs) {
         const u = r.u; r.t += dt; if (r.st === 'run' || r.st === 'tumble') u.scale = sc * grow; r.hop = damp(r.hop, 0, 7, dt);
         if (r.st === 'run' || r.st === 'tumble') {
-          if (phase === 'run') r.gap = Math.min(MAXGAP, r.gap - (0.1 + 0.42 * clamp(runT / 45)) * hungry * clamp(1 + 0.45 * (r.clips - mean), 0.35, 2.4) * (guest(r.p) ? 1.7 + 1.3 * lostReal : 1) * dt);
+          if (phase === 'run') r.gap = Math.min(MAXGAP, r.gap - ((0.1 + 0.42 * clamp(far() / 45)) / pace) * hungry * clamp(1 + 0.45 * (r.clips - mean), 0.35, 2.4) * (guest(r.p) ? 1.7 + 1.3 * lostReal : 1) * dt);
           r.gap = Math.max(r === darling ? 0.9 : -0.6, r.gap); r.dis = damp(r.dis, r.gap, r.st === 'tumble' ? 3.4 : 2.6, dt); const X = nose + at(r);
           u.x = X; u.z = r.z; u.vx = V ? 2.5 + V * 0.45 : 0; let y = yOf(r);
           if (r.st === 'run') {
-            if (r.j0 && sim > r.j0 && y <= 0) { r.j0 = r.j1 = 0; y = 0; u.punch(-0.22); if (!r.cleared && phase === 'run' && runT > 2) r.gap -= 0.4; w.bits.burst('puff', X, 0.12, r.z + 0.1, 2, { speed: 1.5, size: 0.28 }); if (r.next && sim - r.next < 190) leap(r, sim); r.next = 0; }
+            if (r.j0 && sim > r.j0 && y <= 0) { const fee = !r.cleared && phase === 'run' && runT > 2 ? 0.4 * price(r) : 0; r.last = { j0: r.j0, used: !!r.j1, at: sim, fee }; r.j0 = r.j1 = 0; y = 0; u.punch(-0.22); r.gap -= fee; w.bits.burst('puff', X, 0.12, r.z + 0.1, 2, { speed: 1.5, size: 0.28 }); if (r.next && sim - r.next < 190) leap(r, sim); r.next = 0; }
             u.y = Math.max(0, y); u.vy = y > 0 ? (r.j1 && sim > r.j1 ? 2 : V0 - (G * (sim - r.j0)) / 1000) : 0; u.mood = y > 0 ? (r.j1 && sim > r.j1 ? 'flail' : 'air') : V > 0.5 ? 'run' : 'idle'; u.spin = damp(u.spin, 0, 14, dt);
             for (const o of obs) if (o.smash < 0 && !o.seen.has(r)) {
-              const d = X - o.x, half = o.w * sc * 0.85 + 0.1; if (d < -half) continue;
-              if (d > half) { // over. The better the jump, the more ground it wins
-                o.seen.add(r); r.cleared++; r.total++; r.run++; r.bestRun = Math.max(r.bestRun, r.run); const good = clamp((r.low / (PEAK * sc) - 0.36) / 0.4); r.low = 9; r.gap = Math.min(MAXGAP, r.gap + lerp(...REWARD, good));
-                if (r.run % 8 === 0) { if (r.run > clean && live.length < 13) { clean = r.run; w.tag(u, `${r.p.name}: ${r.run} in a row!`, { c: r.p.c, secs: 1.6, size: 1.1 }); g.later(1.7, () => { if (!r.out && alive().length <= 6) w.tag(u, r.p.name, { c: r.p.c }); }); g.play('chime', { vol: 0.5, rate: 1 + r.run * 0.02 }); } g.fx(r.p, { m: `${r.run} IN A ROW!`, f: '#23994a', v: [30, 30, 30], ms: 800 }); }
-                continue;
-              }
+              const d = X - o.x, half = reach(r, o); if (d < -half) continue;
+              if (d > half) { over(r, o); continue; }
               r.low = Math.min(r.low, u.y);
-              if (sim > r.safe && u.y < o.h * sc * 0.72) { o.seen.add(r); r.low = 9; clip(r, o, hungry); break; }
+              if (sim > r.safe && u.y < need(r, o)) { o.seen.add(r); r.low = 9; clip(r, o, hungry); break; }
             }
             if (r.dis < 1.9 && g.rng.chance(dt * 9)) w.bits.burst('drop', X, 2.1 * sc, r.z + 0.1, 1, { colours: ['#58b9f0'], speed: 2.5, up: 3, size: 0.2 });
           } else {
@@ -267,14 +277,14 @@ const bull_: Round = {
           }
         } else if (r.st === 'fly') {
           // up, over the rooftops and gone. Aim at a point high in the picture, however far away it is
-          const T = 1.9, k = clamp(r.t / T), S = w.shot, seat = tossed + r.p.slot, top = Math.tan(-Math.atan2(S.y - S.ly, S.z) + 0.17 + (seat % 3) * 0.018), zz = lerp(r.fz, -66, k ** 3.2), yy = S.y + top * (S.z + 66), fx = r.fx + (6 + (seat % 5) * 2.4) * k * k * 2.2;
+          const T = 1.9, k = clamp(r.t / T), S = cam, seat = tossed + r.p.slot, top = Math.tan(-Math.atan2(S.y - S.ly, S.z) + 0.17 + (seat % 3) * 0.018), zz = lerp(r.fz, -66, k ** 3.2), yy = S.y + top * (S.z + 66), fx = r.fx + (6 + (seat % 5) * 2.4) * k * k * 2.2;
           u.x = nose + fx; u.z = zz; u.y = lerp(r.fy, yy, k ** 1.4) + Math.sin(Math.PI * k ** 0.62) * 5.5; u.spin = r.spin - r.t * 9; u.vx = 4; u.vy = 5; u.mood = 'flail';
           if (g.rng.chance(dt * 22)) w.bits.burst('puff', u.x, u.y + 1, u.z, 1, { speed: 0.5, size: 0.5 + k * 1.6 });
           if (k >= 1) { u.vx = 0; w.bits.burst('spark', u.x, u.y, -65, 1, { colours: ['#fff6c9'], speed: 0.01, up: 0, gravity: 0, size: 9, life: 0.9 }); w.bits.burst('star', u.x, u.y, -65, 5, { colours: ['#ffffff', r.p.c], speed: 7, up: 5, size: 2, life: 0.8 }); g.play('chime', { rate: 1.5 }); u.visible = false; w.untag(u); r.st = 'away'; r.t = 0; }
         } else if (r.st === 'away' && !r.out) {
           // small families bounce: back down in front of the bull for one more go
           if (r.t > 0.6) { const q = clamp((r.t - 0.6) / 0.55); if (!u.visible) { u.visible = true; u.place(nose + 4 + r.ox, 16, r.z); w.tag(u, r.p.name, { c: r.p.c }); g.play('slide', { vol: 0.4 }); u.mood = 'flail'; } r.gap = r.dis = 4.6; u.x = nose + at(r); u.z = r.z; u.y = 16 * (1 - q * q); u.vy = -9; u.spin = (1 - q) * 7;
-            if (q >= 1) { r.st = 'run'; r.t = 0; u.spin = 0; u.y = 0; r.safe = sim + 1300; u.punch(-0.6); g.play('boing', { vol: 0.6 }); w.shake(0.2); w.bits.burst('puff', u.x, 0.3, r.z + 0.2, 10, { speed: 4 }); g.fx(r.p, { m: 'GO!', sub: 'Last chance', v: [60], ms: 700 }); if (phase === 'run') say('bull.back', r.p, 3); for (const o of obs) if (o.x < u.x) o.seen.add(r); } }
+            if (q >= 1) { r.st = 'run'; r.t = 0; u.spin = 0; u.y = 0; r.safe = sim + 1300; u.punch(-0.6); g.play('boing', { vol: 0.6 }); w.shake(0.2); w.bits.burst('puff', u.x, 0.3, r.z + 0.2, 10, { speed: 4 }); g.fx(r.p, { m: 'GO!', sub: r.lives > 1 ? 'Try that again' : 'Last chance', v: [60], ms: 700 }); if (phase === 'run') say('bull.back', r.p, 3); for (const o of obs) if (o.x < u.x) o.seen.add(r); } }
         } else if (r.st === 'away') { if (r.t > 0.7) { r.st = 'drop'; r.t = 0; u.visible = true; u.scale = sc * (n > 16 ? 0.62 : 0.74); u.place(span, 15, ZB()); u.spin = 0; u.mood = 'flail'; w.tag(u, r.p.name, { c: r.p.c, secs: 2.4, size: 0.9 }); g.play('slide', { vol: 0.4 }); } }
         else if (r.st === 'drop' || r.st === 'ride') {
           // the grandstand on the back of the bull: rows of six, five, six, five
@@ -289,14 +299,15 @@ const bull_: Round = {
         if (sim - r.shownAt > 330) { const v = r.out ? Math.round(r.load * 12) / 12 : Math.round(clamp(r.gap / MAXGAP) * 12) / 12; if (v !== r.shown && phase === 'run') { r.shown = v; r.shownAt = sim; g.up(r.p, r.out ? { meter: v, label: v >= 1 ? 'LOADED!' : 'THROW!' } : { meter: v, note: r.gap < 1.8 ? 'IT IS RIGHT BEHIND YOU' : r.gap > 4.9 ? 'You are miles ahead' : 'Tap again in the air to flutter' }); } }
       }
       // ---- caught? the bull takes them one at a time and always leaves somebody
-      if (phase === 'run' && live.length > 1 && runT - tossAt > clamp(15 / n, 0.3, 2)) { const r = live.filter(q => q.dis < 0.45 && (q.st === 'run' || q.st === 'tumble')).sort((a, b) => a.dis - b.dis)[0]; if (r) { tossAt = runT; toss(r); } }
+      // (whoever has just tripped gets half a second: the jump that saves them may still be on its way from their phone)
+      if (phase === 'run' && live.length > 1 && runT - tossAt > clamp(15 / n, 0.3, 2) * Math.min(1, pace)) { const r = live.filter(q => q.dis < 0.45 && (q.st === 'run' || q.st === 'tumble') && (q.p.bot || !q.undo || sim - q.undo.at > 500)).sort((a, b) => a.dis - b.dis)[0]; if (r) { tossAt = runT; toss(r); } }
       // ---- flying poultry
       for (const q of [...tosses]) {
         q.t += dt; const k = clamp(q.t / 0.9), x = lerp(q.x0, q.x1, k), top = 7.5; q.o.position.set(x, q.y0 * (1 - k) + Math.sin(k * Math.PI) * (top - q.y0 * 0.4), 0.6); q.o.rotation.z = -q.t * 9 * (1 - k * 0.2);
         if (k >= 1) { tosses.splice(tosses.indexOf(q), 1); q.o.removeFromParent(); w.bits.burst('puff', x, 0.4, 0.6, 6, { speed: 3 }); g.play(q.kind === 'chicken' ? 'squeak' : 'land', { vol: 0.5, rate: q.kind === 'chicken' ? 1.3 : 1 }); if (q.real && phase === 'run') { addOb(q.kind, q.x1, q.by); } else w.bits.burst(q.kind === 'chicken' ? 'feather' : q.kind === 'cake' ? 'splat' : 'paper', x, 0.6, 0.6, 14, { colours: q.kind === 'chicken' ? ['#ffffff'] : q.kind === 'cake' ? ['#f7a8c4', '#fff0f5'] : ['#a5682f', '#c58a4b'], speed: 5, floor: 0.05 }); }
       }
       shop?.step(dt);
-      if (phase !== 'shop') { camX = nose; if (phase === 'run') off = damp(off, 0, 0.9, dt); const F = frame(nose + off, clamp((V - 7.2) / 2.1)); if (phase === 'run') close = damp(close, focus ? 1 : 0, focus ? 7 : 3, real); if (focus) fx.set(focus.u.x, focus.u.y); const k = close * 0.62; w.chase({ x: lerp(F.x, fx.x, k), y: lerp(F.y, fx.y + 3, k), z: lerp(F.z, 12, k), lx: lerp(F.lx, fx.x, k), ly: lerp(F.ly, fx.y + 1.5, k), lz: 0 }, 40); }
+      if (phase !== 'shop') { camX = nose; if (phase === 'run') off = damp(off, 0, 0.9, dt); const F = frame(nose + off, clamp((V - 7.2) / 2.1)); if (phase === 'run') close = damp(close, focus ? 1 : 0, focus ? 7 : 3, real); if (focus) fx.set(focus.u.x, focus.u.y); const k = close * 0.62; w.chase(cam = { x: lerp(F.x, fx.x, k), y: lerp(F.y, fx.y + 3, k), z: lerp(F.z, 12, k), lx: lerp(F.lx, fx.x, k), ly: lerp(F.ly, fx.y + 1.5, k), lz: 0 }, 40); }
     });
 
     // ---- robots pick a moment for every obstacle and mostly stick to it
@@ -308,7 +319,7 @@ const bull_: Round = {
       if (r.out) { b.t -= dt; if (b.t <= 0) { b.t = 1 / (2.5 + b.speed * 4); send({ n: Math.max(1, Math.round(dt * 5)), t: g.ms }); } return true; }
       if (phase !== 'run' || r.st !== 'run') { if (phase === 'gate' && g.rng.chance(dt * 0.5)) send({ n: 1, t: g.ms }); return true; }
       let q = plans.get(p); const X = nose + at(r), o = obs.filter(k => k.smash < 0 && k.x > X + 0.3 && !k.seen.has(r)).sort((a, c) => till(a, X) - till(c, X))[0]; if (o && q?.id !== o.id && till(o, X) < 1.1) {
-        const miss = g.rng.chance((1 - b.skill) * 0.24 + 0.03); q = { id: o.id, at: sim + (till(o, X) - AIR * 0.5) * 1000 + g.rng.bell() * (1.15 - b.skill) * 330 + (miss ? 420 : 0), flap: 0 }; if (g.rng.chance(0.2 + b.skill * 0.5)) q.flap = q.at + g.rng.range(330, 560); plans.set(p, q);
+        const miss = g.rng.chance((1 - b.skill) * 0.24 + 0.03); q = { id: o.id, at: sim + (till(o, X) - air * 0.5) * 1000 + g.rng.bell() * (1.15 - b.skill) * 330 + (miss ? 420 : 0), flap: 0 }; if (g.rng.chance(0.2 + b.skill * 0.5)) q.flap = q.at + g.rng.range(330, 560); plans.set(p, q);
       }
       if (q && q.at && sim >= q.at && (!r.j0 || yOf(r) <= 0)) { send({ n: 1, t: q.at }); q.at = 0; } else if (q && !q.at && q.flap && sim >= q.flap && r.j0) { if (o && o.id === q.id) send({ n: 1, t: q.flap }); q.flap = 0; }
       return true;
@@ -319,8 +330,8 @@ const bull_: Round = {
     g.hud.prompt('Tap to jump!', undefined, true); g.play('snore'); await g.wait(1.3);
     shake = 1; g.play('growl'); g.play('crash', { vol: 0.35 }); w.shake(0.25); for (const r of rs) { r.u.face = -1; r.u.punch(0.3); } await g.wait(0.75); shake = 1.2; g.play('growl', { rate: 0.8 }); g.play('gasp');
     await g.countdown('RUN!');
-    phase = 'run'; for (const r of rs) r.u.face = 1; nextX = 7 + 7.2 * 2.6; g.play('crash'); g.play('gallop', { vol: 0.6 }); w.shake(0.5); w.bits.burst('paper', -2, 4, depth / 2 + 1, 40, { colours: ['#b5763f', '#a5682f', '#6d4320'], speed: 9, up: 8, dx: 0.6, floor: 0.05 }); say('bull.go'); g.later(5, () => g.hud.prompt(null));
-    await g.loop(() => alive().length <= 1 || runT > 50); const victor = alive().length === 1 ? alive()[0]! : null;
+    phase = 'run'; for (const r of rs) r.u.face = 1; nextX = 7 + slow * 2.6; g.play('crash'); g.play('gallop', { vol: 0.6 }); w.shake(0.5); w.bits.burst('paper', -2, 4, depth / 2 + 1, 40, { colours: ['#b5763f', '#a5682f', '#6d4320'], speed: 9, up: 8, dx: 0.6, floor: 0.05 }); say('bull.go'); g.later(5, () => g.hud.prompt(null));
+    await g.loop(() => alive().length <= 1 || far() > 50); const victor = alive().length === 1 ? alive()[0]! : null;
     if (victor) { await g.wait(1.35); w.untag(victor.u); g.spot(victor.p, `${victor.p.name}!`, 2.2); g.play('cheer', { vol: 0.7 }); w.bits.burst('star', victor.u.x, 3, victor.z + 0.3, 14, { colours: [victor.p.c, '#ffffff', '#ffc61a'], speed: 6 }); lastSaid = 0; say('bull.last', victor.p); await g.wait(0.9); }
 
     // ================================================================ the china shop
@@ -331,7 +342,7 @@ const bull_: Round = {
     const goal = (i: number) => shopX + shop!.W / 2 + 3.2 + i * 1.7;
     for (const r of last) { r.st = 'run'; r.gap = Math.max(r.gap, 4.5); r.safe = Infinity; }
     // whatever is still in the road gets flattened on the way
-    g.during(() => { for (const o of obs) if (o.smash < 0 && nose > o.x - 0.6) { o.smash = 0; o.vy = 12; g.play('crash', { vol: 0.3 }); } if (V <= 0) return true; w.chase(frame(nose, 1), 40); return nose > shopX - 13; });
+    g.during(() => { for (const o of obs) if (o.smash < 0 && nose > o.x - 0.6) { o.smash = 0; o.vy = 12; g.play('crash', { vol: 0.3 }); } if (V <= 0) return true; w.chase(cam = frame(nose, 1), 40); return nose > shopX - 13; });
     await g.loop(() => nose > shopX - 13);
     const shot = { x: shopX + 1.6, y: 9, z: 34, lx: shopX + 1.6, ly: 6.6, lz: 0 }; w.look(shot, 0.9); say('bull.shop', undefined, 1);
     const runners = last.map((r, i) => ({ r, to: goal(i) })); for (const q of runners) q.r.st = 'script';
@@ -340,11 +351,11 @@ const bull_: Round = {
     g.sound.dip(0.02, 0.1); g.play('squeak', { rate: 0.5 }); g.play('creak'); brake = 30; await g.loop(() => V <= 0.05); V = 0; brake = 0; lampOn = true; beamTo = 3; bull.mood = 'brace'; for (const r of riders()) if (r.st === 'ride') r.u.mood = 'freeze'; w.bits.burst('puff', nose, 0.3, ZB() + 0.6, 12, { speed: 4 });
     // the same thumb as ever, and for once it must stay where it is
     quiet = true; quietAt = g.now; g.pads({ k: 'btn', mode: 'tap', label: 'DO NOT TAP', sub: 'Seriously. Nobody move.', tone: '#8b8494', note: 'Shhh!' }); g.hud.prompt('Nobody tap!', undefined, true);
-    shop.wobble = 0.5; await g.wait(1.3);
+    shop.wobble = 0.5; await g.wait(g.span(0.9, 1.3, 1.3));
     // tiptoe. Aim high, so that the card at the top hangs above the shop sign and not in front of it
-    w.look({ ...shot, z: 31, ly: 7.3 }, 2.2);
-    for (let i = 0; i < 3 && !culprit; i++) { g.play('creak', { vol: 0.35, rate: 1.2 + i * 0.12 }); const a = nose; bull.mood = 'run'; await g.loop((_, t) => { const k = clamp(t / 0.34); nose = a + 0.75 * k; bull.spin = Math.sin(k * Math.PI) * 0.06; return k >= 1; }); bull.mood = 'freeze'; shop.wobble = Math.max(shop.wobble * 0.5, 0.8 - i * 0.2); if (i) open = true; await g.wait(0.32); }
-    shop.wobble = 0; await g.loop((_, t) => !!culprit || t > 1.3); open = true; const sneezer = culprit as Runner | null; g.hud.prompt(null);
+    w.look({ ...shot, z: 31, ly: 7.3 }, 2.2); const tips = g.span(2, 3, 4);
+    for (let i = 0; i < tips && !culprit; i++) { g.play('creak', { vol: 0.35, rate: 1.2 + i * 0.12 }); const a = nose; bull.mood = 'run'; await g.loop((_, t) => { const k = clamp(t / 0.34); nose = a + (2.25 / tips) * k; bull.spin = Math.sin(k * Math.PI) * 0.06; return k >= 1; }); bull.mood = 'freeze'; shop.wobble = Math.max(shop.wobble * 0.5, 0.8 - i * 0.2); if (i) open = true; await g.wait(0.32); }
+    shop.wobble = 0; await g.loop((_, t) => !!culprit || t > g.span(0.9, 1.3, 1.8)); open = true; const sneezer = culprit as Runner | null; g.hud.prompt(null);
     const cup = shop.cup, cx = cup.position.x, cupShot = { x: shopX + cx - 1.6, y: 4.6, z: 19, lx: shopX + cx - 1.2, ly: 3, lz: 0 };
     if (sneezer) { // somebody has a tickle
       const v = sneezer.u, was = v.scale, name = sneezer.p.name; for (const h of shop.hat) h.visible = v.y < 5; w.untag(v); w.tag(v, `${name}...`, { c: sneezer.p.c, size: 1.5 }); const full = v.tall * 1.55, back = Math.max(13, (full + 1.8) / 0.536); /* room for them at their very biggest, name and all */ w.look({ x: v.x + 1.2, y: v.y + 3, z: v.z + back, lx: v.x + 0.9, ly: v.y + Math.max(1.2 * was, full + 1 - back * 0.268), lz: v.z }, 0.4); g.play('inflate', { vol: 0.8 }); g.fx(sneezer.p, { m: 'Aah...', sub: 'Oh no', v: [20, 60, 20, 60, 30], ms: 1100 }); v.mood = 'freeze';
@@ -389,8 +400,9 @@ function darken(w: Game['world']) {
   pool = new THREE.SpotLight('#ffd48a', 4.4, 0, 0.5, 0.45, 0); w.set.add(pool, pool.target); glow = new THREE.PointLight('#ffe7b0', 0, 0, 0); glow.position.set(0, 7, 3); w.set.add(glow);
 }
 const LAMP = new THREE.SphereGeometry(0.17, 12, 9), LIT = new THREE.MeshBasicMaterial({ color: '#ffb52e' }); LAMP.userData.keep = LIT.userData.keep = true;
+type Pair = [number, number];
 /** ground won by scraping over, and by sailing over */
-const REWARD: [number, number] = [0.3, 0.8];
+const REWARD: Pair = [0.3, 0.8];
 /** Where somebody stands before the start: how deep in the street, and how far along it. */
 function lineUp(k: number, n: number) { return { z: n < 2 ? 0 : (k / (n - 1) - 0.5) * depth, along: ((k * 0.618034) % 1) * (n > 8 ? clamp(n * 0.62, 6, 10.4) : n * 0.9) }; }
 /** The travelling shot: the whole bull on the left, plenty of road on the right, and more of it the faster they go. */
