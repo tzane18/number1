@@ -1,5 +1,6 @@
 import { Pen, SAMPLES } from '../../content/sketch';
 import type { Lines } from '../../content/lines';
+import { crownAt } from '../../shared/body';
 import { inkBox, summit, type Doodle, type Stroke } from '../../shared/doodle';
 import type { Rng } from '../../shared/rng';
 
@@ -37,7 +38,7 @@ const headX = (d: Doodle) => summit(d)?.x ?? 500;
 
 /** Somebody who has gone to bed walks in what they were wearing. */
 export function nightcap(d: Doodle | null): Doodle | null {
-  const b = d && inkBox(d); if (!d || !b) return d; const x = headX(d), y = b.y + 24, k = Math.max(b.w, b.h) / 620;
+  const b = d && inkBox(d); if (!d || !b) return d; const at = d.n ? crownAt(d) : null, x = at ? at.x : headX(d), y = (at ? at.y : b.y) + 24, k = Math.max(b.w, b.h) / 620;
   return { ...d, s: [...d.s, ...new Pen(4, 151).line(6, 90 * k, x - 50 * k, y - 30 * k, x + 50 * k, y - 34 * k).line(6, 60 * k, x, y - 70 * k, x + 80 * k, y - 120 * k, x + 170 * k, y - 60 * k).line(0, 46 * k, x - 100 * k, y, x + 100 * k, y - 6 * k).line(12, 30 * k, x - 100 * k, y, x + 100 * k, y - 6 * k).dot(0, 84 * k, x + 185 * k, y - 20 * k).dot(3, 62 * k, x + 185 * k, y - 20 * k).done().s] };
 }
 

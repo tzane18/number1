@@ -1,5 +1,6 @@
 import { addLines } from '../../content/lines';
 import { cleanDoodle, type Doodle } from '../../shared/doodle';
+import { roomy } from '../../shared/body';
 import { clamp, lerp, smooth } from '../../shared/rng';
 import type { Game } from '../game';
 import { isHouse, type Player } from '../players';
@@ -47,8 +48,8 @@ async function backstage(g: Game, ps: Player[], dress: (p: Player) => void, duri
   w.look({ ...B.shot, z: B.shot.z * 0.93, y: B.shot.y + 0.5 }, 0);
   await g.wait(Math.max(0.2, 2.2 - (g.now - t0))); w.look(B.shot, 1.6); await g.hud.open(); g.hud.prompt('Add one thing!', 'A hat. Wings. A bigger bottom.');
 
-  // some drawings are so rich that there would be no room for a hat
-  for (const p of ps) if (p.d) p.d = { ...p.d, s: p.d.s.slice(0, 120) };
+  // some drawings are so rich, and some characters so big, that there would be no room for a hat
+  for (const p of ps) if (p.d) p.d = roomy({ ...p.d, s: p.d.s.slice(0, 120) });
   g.robotArt = p => addOne(p.d, r);
   const who = ps.filter(p => p.extra !== 'walk'), pool = who.filter(p => !isHouse(p)), from = g.now, end = from + 25;
   let count = 0, last: Player | null = null, final: Booth | null = null, roll = 0, slim = '', wrote = 0, hurry = false, bird = from + r.range(3, 4.5);

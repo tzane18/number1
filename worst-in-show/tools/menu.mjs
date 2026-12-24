@@ -90,7 +90,7 @@ try {
     ok('still without an error', (await tv.evaluate(() => window.wis.show.errors)).length === 0, await tv.evaluate(() => window.wis.show.errors));
     // ---- what is remembered
     busy.forEach(clearInterval);
-    await tv.evaluate(() => window.wis.show.command('skip')); await until(() => tv.evaluate(() => window.wis.show.now === 'what next'), 9000); await tv.evaluate(() => window.wis.show.command('set:lvl:-1')); await sleep(600); await tv.reload(); await tv.waitForSelector('.gate .go'); await sleep(900); await tv.click('.gate .go'); await sleep(1200);
+    await tv.evaluate(() => window.wis.show.command('skip')); await until(() => tv.evaluate(() => window.wis.show.now === 'what next'), 9000); await tv.evaluate(() => window.wis.show.command('set:lvl:-1')); await until(() => tv.evaluate(() => Object.values(localStorage).some(v => v.includes('"lvl":-1'))), 5000); await tv.reload(); await tv.waitForSelector('.gate .go'); await sleep(900); await tv.click('.gate .go'); await sleep(1200);
     ok('a restarted laptop remembers it all', await tv.evaluate(() => { const s = window.wis.show; return s.rules.lvl === -1 && s.rules.n === 6 && Object.keys(s.won).length >= 2; }), await tv.evaluate(() => [window.wis.show.rules, window.wis.show.won]));
     }
   }

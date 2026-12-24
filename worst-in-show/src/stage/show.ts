@@ -149,6 +149,8 @@ export class Show {
   private get humans() { return this.players.filter(p => !p.bot || p.extra === 'walk'); }
   /** here right now: the phone is on, or only just went off */
   private here(p: Player) { return !!p.bot || p.on || this.clock.now - p.offAt < 40; }
+  /** A character stays with whoever has been here since this page was opened, even while their phone is asleep. There are enough of them for everybody */
+  private holds(p: Player) { return this.here(p) || p.offAt > 0; }
   /** real people who are playing. In automated games the test robots count as people */
   private get people() { return this.players.filter(p => !isHouse(p) && this.here(p)); }
   /** how many people an event has to be made for: whoever is alone plays the events for two, with the house creatures as rivals */
@@ -170,7 +172,7 @@ export class Show {
     const n = this.people.length; if (!n || (this.quick && !this.opt.fill)) return;
     const want = this.cast - n; let have = this.players.filter(isHouse).length;
     for (const p of [...this.players].reverse()) if (have > want && isHouse(p) && p.extra) { have--; if (p.extra === 'walk') this.wake(p); else { this.players.splice(this.players.indexOf(p), 1); this.onGone?.(p); } }
-    for (const p of this.players) if (have < want && !p.bot && !this.here(p) && p.d) { p.bot = newBot(this.rng, true); p.extra = 'walk'; have++; }
+    for (const p of this.players) if (have < want && !p.bot && !this.here(p) && p.d && !(p.d.n && this.people.some(q => q.d?.n === p.d!.n))) { p.bot = newBot(this.rng, true); p.extra = 'walk'; have++; }
     while (have < want) { this.addBot(true).extra = 'fill'; have++; }
   }
   /**
@@ -221,7 +223,7 @@ export class Show {
   private back(p: Player) { this.wake(p); p.on = true; p.asleep = false; p.missed = p.quiet = 0; }
   /** when the host's phone went off, in real time: the evening may be on hold */ private hostGone = 0;
   /** seconds until somebody else gets the job. Longer during a pause: people put their phone away when they make tea */ patience = { show: 25, pause: 90 };
-  private onLeave(slot: number) { const p = this.bySlot(slot); if (!p) return; if (slot === this.hostSlot) this.hostGone = this.real; p.on = false; p.offAt = this.clock.now; p.held = false; }
+  private onLeave(slot: number) { const p = this.bySlot(slot); if (!p) return; if (slot === this.hostSlot) this.hostGone = this.real; p.on = false; p.offAt = this.clock.now; p.held = false; this.minds(p, false); }
 
   private onMsg(slot: number, m: FromPhone) {
     const p = this.bySlot(slot);
@@ -229,10 +231,13 @@ export class Show {
     if (!p) return;
     if (m.t === 'in') { if (m.i && typeof m.i === 'object') this.game.receive(p, m.id, m.i); }
     else if (m.t === 'boop') { p.asleep = false; p.quiet = 0; this.onBoop?.(p); }
+    else if (m.t === 'mind') this.minds(p, !!m.on);
     else if (m.t === 'help') { p.help = !!m.on; this.sendMe(p); this.keep(); this.sendRules(); }
     else if (m.t === 'host' && p.slot === this.hostSlot) this.command(String(m.do));
     if (m.t === 'in' && this.wall && p.pad?.k === 'pick' && p.pad.ask === WISH && p.choice >= 0) this.fancy(p);
   }
+  /** Somebody is choosing who they are, or knows it now. The others see whom they are waiting for. */
+  private minds(p: Player, on: boolean) { if (!!p.mind === on) return; p.mind = on || undefined; this.drawLobby(); }
   private onHi(slot: number, p: Player | undefined, m: Extract<FromPhone, { t: 'hi' }>) {
     if (m.v !== PROTO) { /* an old page from the phone's cache: it still understands the basics */ }
     if (m.lead) this.leads = slot;
@@ -242,7 +247,7 @@ export class Show {
     }
     const name = cleanName(m.n); let d = m.d ? cleanDoodle(m.d) : null;
     // two of the same on stage, and nobody would know which one to shout at. Whoever was quicker keeps it
-    const quick = d?.n && d.n !== p?.d?.n ? this.humans.find(q => q !== p && q.d?.n === d!.n && this.here(q)) : undefined; if (quick) d = null;
+    const quick = d?.n && d.n !== p?.d?.n ? this.humans.find(q => q !== p && q.d?.n === d!.n && this.holds(q)) : undefined; if (quick) d = null;
     if (!p) {
       if (!name) { this.net.send(slot, { t: 'ask', who: this.humans.filter(q => !q.on).slice(0, 12).map(q => ({ slot: q.slot, name: q.name, c: q.c, d: q.d })) }); return; }
       let id = 'p' + slot; while (this.players.some(q => q.pid === id)) id += '+';
@@ -254,9 +259,9 @@ export class Show {
       this.electHost();
     } else if (name && name !== p.name) { p.name = this.unique(name, p); this.onRename?.(); if (this.phase === 'lobby') this.welcome(p); }
     if (d && inkBox(d)) { const first = !p.d; if (first || JSON.stringify(d) !== JSON.stringify(p.d)) { p.d = d; redress(p); this.onDrawn?.(p, first); this.taken(); } }
-    if (quick) this.taken(p, quick.name);
-    // a page that has just been opened shows neither the games nor the settings
-    if (p.slot === this.hostSlot) { this.browsing = this.setting = false; this.shutWall(); }
+    if (quick) this.taken(p, quick.name); p.mind = m.mind ? true : undefined;
+    // a page that has just been opened, and does not know its name yet, shows neither the games nor the settings
+    if (p.slot === this.hostSlot && !name) { this.browsing = this.setting = false; this.shutWall(); }
     // whoever runs the show is in charge of it, however slowly they type
     if (m.lead && !this.given && this.hostSlot !== slot) { const old = this.host; this.hostSlot = slot; if (old) { this.sendMe(old); this.sendHost(old); } this.crowned(p); }
     this.back(p); if (ALONE && this.phase === 'lobby' && p.d) this.fillStage(); this.greet(p); this.drawLobby(); this.poll(); this.keep();
@@ -264,14 +269,14 @@ export class Show {
   private shelf = '[]';
   /** Which of the ready made characters are gone, and to whom. */
   private taken(to?: Player, late?: string) {
-    if (ALONE) return; const by = this.humans.filter(q => q.d?.n && this.here(q)).map((q): [string, string, number] => [q.d!.n!, q.name, q.slot]); const key = JSON.stringify(by); if (to ? by.length : key !== this.shelf) this.net.send(to ? to.slot : '*', { t: 'taken', by, late }); if (!to) this.shelf = key;
+    if (ALONE) return; const by = this.humans.filter(q => q.d?.n && this.holds(q)).map((q): [string, string, number] => [q.d!.n!, q.name, q.slot]); const key = JSON.stringify(by); if (to ? by.length : key !== this.shelf) this.net.send(to ? to.slot : '*', { t: 'taken', by, late }); if (!to) this.shelf = key;
   }
   /** "You are in!" Also the moment to say that the commentator has never heard of a Xanthippe. */
   private welcome(p: Player) { const known = this.sound.knows(p.name); this.game.pad(p, { k: 'wait', msg: 'You are in!', sub: p.late ? 'You join at the next event.' : known ? (NEAR ? 'Tap your creature and look up!' : 'Tap your creature. Look at the TV!') : `The announcer cannot say “${p.name}”. Tap your ${NEAR ? 'little face' : 'face up there'} to try a nickname.`, boop: true }); }
   /** The TV lost time (it was asleep, or very busy): tell the phones, or they would run ahead of it. */
   slipped(ms: number) { this.net.send('*', { t: 'slip', ms: Math.round(ms) }); }
   /** Everything a phone needs after it connects. The phone ignores a pad it already has. */
-  private greet(p: Player) { this.sendMe(p); this.sendHost(p); this.net.send(p.slot, { t: 'hold', on: this.clock.paused, b: this.clock.ms }); if (p.pad) this.net.send(p.slot, { t: 'pad', id: p.padId, pad: p.pad }); this.taken(p); }
+  private greet(p: Player) { this.taken(p); this.sendMe(p); this.sendHost(p); this.net.send(p.slot, { t: 'hold', on: this.clock.paused, b: this.clock.ms }); if (p.pad) this.net.send(p.slot, { t: 'pad', id: p.padId, pad: p.pad }); }
   private sendMe(p: Player) {
     if (p.bot) return; const order = [...new Set([...this.rivals, p])].sort((a, b) => b.score - a.score), old = this.told ? undefined : this.said.get(p), me: Me = { name: p.name, c: p.c, cn: p.cn, d: p.look ?? p.d, raw: p.look && p.look !== p.d ? p.d : undefined, score: p.score, rank: order.findIndex(q => q.score === p.score) + 1, of: order.length, host: p.slot === this.hostSlot, help: p.help || undefined };
     // a phone that comes back before the winner has been crowned hears what it knew before
@@ -301,7 +306,7 @@ export class Show {
     const me = p.slot === this.hostSlot, free = this.phase === 'lobby' || this.phase === 'end', robots = this.players.some(q => q.bot), heirs = me ? this.humans.filter(q => q !== p && q.on && !q.bot && q.name).map((q): [number, string] => [q.slot, q.name]) : [], pass = heirs.length ? ['pass'] : [];
     const show = this.phase === 'show', can = !me ? [] : this.clock.paused ? ['resume', ...(show ? ['menu', 'rules'] : [])] : ALONE && free ? ['rules'] : this.phase === 'lobby' ? ['rules', 'bots', ...(robots ? ['nobots'] : []), ...pass] : this.phase === 'end' ? ['rules', 'pause', ...pass] : ['pause', 'skip', 'menu', ...(this.lastOn && this.lastOn !== FINALE ? ['ban'] : []), 'rules', ...pass, 'end'];
     // the big buttons underneath, so that nobody needs a mouse, or has to know what a gear is for
-    const ready = this.players.filter(q => !isHouse(q) && q.d && this.here(q)).length, menu: [string, string] = ['menu', 'Pick a game'], green: [string, string] = ['lobby', 'Back to the start'];
+    const ready = this.players.filter(q => !isHouse(q) && q.d && !q.mind && this.here(q)).length, menu: [string, string] = ['menu', 'Pick a game'], green: [string, string] = ['lobby', 'Back to the start'];
     const more: [string, string][] = NEAR?.many ? [['invite', ready > 1 ? 'Invite more people' : 'Invite the others']] : [], start: [string, string] = ['start', ALONE || !ready || (NEAR && ready < 2) ? 'Start the show!' : `Start with ${plural(ready, 'player')}!`];
     const go: [string, string][] = !me || !free || this.clock.paused ? [] : this.phase === 'lobby' ? (this.at > 0 ? [['start', 'Carry on with the show!'], menu, ['new', 'New show']] : ready > 1 ? [start, ...more, menu] : [...more, start, menu]) : this.single ? [menu, ['again', 'Same again!'], green] : [['again', this.wish ? `Next: ${this.wish.r.name}!` : this.stopped ? 'Another show!' : `On to ${this.venue().name}!`], menu, green];
     this.net.send(p.slot, { t: 'host', can, free, go: go.length ? go : undefined, note: me && this.phase === 'lobby' ? this.plan() : undefined, heirs: heirs.length ? heirs : undefined });
@@ -513,11 +518,11 @@ export class Show {
     if (!NEAR && this.lobbyEl?.dataset.url !== url) { this.lobbyEl?.remove(); this.lobbyEl = h('div.card.lobby', null, h('h1.logo', { html: 'Worst<i>IN</i>Show' }), h('div.qr', { html: qrSvg(url) }), h('div.url', null, 'Point your camera here, or go to', h('br'), h('b', null, base)), h('div.code', null, code || '····')); this.lobbyEl.dataset.url = url; this.hud.root.append(this.lobbyEl); }
     this.footEl?.remove();
     if (NEAR) {
-      const l = this.people, late = l.filter(p => !p.d).map(p => p.name), says = ALONE ? (!l.some(p => p.d) ? 'The judges are waiting for you.' : this.at > 0 ? 'Your show has been waiting for you.' : 'You against the house!')
+      const l = this.people, late = l.filter(p => !p.d || p.mind).map(p => p.name), says = ALONE ? (!l.some(p => p.d) ? 'The judges are waiting for you.' : this.at > 0 ? 'Your show has been waiting for you.' : 'You against the house!')
         : !l.length ? 'The judges are waiting for you.' : late.length ? `${list(late.slice(0, 3))} still getting ready…` : l.length < 2 ? `Waiting for the others. The code is ${code}` : h0 ? `${plural(l.length, 'contestant')}. ${h0.name} starts the show` : plural(l.length, 'contestant');
       this.footEl = h('div.foot', null, h('div.card.msg', null, says)); this.hud.root.append(this.footEl); this.hostNews(); this.sendRules(); return;
     }
-    const msg = n === 0 ? 'Everybody grab a phone!' : h0 && this.humans.some(p => !p.d) ? `${this.humans.filter(p => !p.d).map(p => p.name).slice(0, 3).join(', ')} still getting ready…` : h0 ? (this.at > 0 ? `${h0.name}, press Start to carry on where we were!` : `${plural(n, 'contestant')}. ${h0.name}, press Start on your phone!`) : `${plural(n, 'contestant')}`;
+    const msg = n === 0 ? 'Everybody grab a phone!' : h0 && this.humans.some(p => !p.d || p.mind) ? `${this.humans.filter(p => !p.d || p.mind).map(p => p.name).slice(0, 3).join(', ')} still getting ready…` : h0 ? (this.at > 0 ? `${h0.name}, press Start to carry on where we were!` : `${plural(n, 'contestant')}. ${h0.name}, press Start on your phone!`) : `${plural(n, 'contestant')}`;
     this.footEl = h('div.foot', null, h('div.card.msg', null, msg, n ? h('small', null, this.plan()) : null), n ? h('button.go.small.on', { onclick: () => this.command('start') }, 'Start') : null, n ? h('button.go.small.on.pale', { onclick: () => this.command('menu') }, 'Pick a game') : null, h('button.go.small.on.pale.gear', { onclick: () => this.openSettings(), 'aria-label': 'settings' }, '⚙')); this.hud.root.append(this.footEl); this.hostNews(); this.sendRules();
   }
 
@@ -665,7 +670,7 @@ export class Show {
     this.players.length = 0;
     for (const q of s.players) {
       const p = old.get(q.slot) ?? blankPlayer(q.slot, q.pid), d = same(p.d, q.d) ? p.d : q.d, as = d === p.d && same(p.wear, q.wear) && !!p.look === !!d;
-      Object.assign(p, { extra: undefined, help: undefined }, q, { d }); if (!as) redress(p); this.players.push(p);
+      Object.assign(p, { extra: undefined, help: undefined, mind: undefined }, q, { d }); if (!as) redress(p); this.players.push(p);
     }
     const p = (slot: number) => this.bySlot(slot)!, ps = (l: number[]) => l.map(p).filter(Boolean);
     Object.assign(this.clock, { n: s.n, now: s.now, paused: s.on }); dice.at = s.dice; this.rng.s = s.rng; this.world.still(s.time);
@@ -698,6 +703,11 @@ export class Show {
     await opening(this.game, v, this.shows, this.bySlot(this.champ), recap);
   }
 
+  /** Whoever is still choosing when the curtain opens gets a surprise now. Otherwise a blank card would have to play for them. */
+  private async faces() {
+    const who = this.game.players.filter(p => !p.d && !p.bot && p.on); for (const p of who) this.net.send(p.slot, { t: 'now' });
+    for (let i = 0; i < 12 && who.some(p => !p.d && p.on); i++) await this.clock.wait(0.1);
+  }
   /** Title card, scenery, event, prizes, standings. */
   private async event(r: Round, no: string, final: boolean) {
     this.fillStage(); this.train(); const g = this.game, all = this.players;
@@ -719,7 +729,7 @@ export class Show {
       const shown = this.clock.now; await r.set?.(g);
       // the first time an event is on, Dot also says the rule, and the card stays up until that is done
       const novel = !ed && !this.visits[r.id], fresh = !!ed && !this.heard.has(r.id + ed.id), rule = this.talk.say(ed ? 'edition' : r.id + '.title', { now: true }).then(() => (novel ? this.talk.say(r.id + '.how') : fresh ? this.talk.say(`${r.id}.ed.${ed.id}`) : undefined)).catch(() => {}); if (ed) this.heard.add(r.id + ed.id); void rule.then(() => { const z = g.players.find(p => p.extra === 'walk' && !this.noted.has(p)); if (z) { this.noted.add(z); return this.talk.say('house.sleep', { p: z }); } }).catch(() => {});
-      await this.clock.wait(Math.max(0.6, (ed ? 4 : 3.4) - (this.clock.now - shown))); if (novel || fresh) await Promise.race([rule, this.clock.wait(4)]); this.hud.showJoin(false);
+      await this.clock.wait(Math.max(0.6, (ed ? 4 : 3.4) - (this.clock.now - shown))); if (novel || fresh) await Promise.race([rule, this.clock.wait(4)]); await this.faces(); this.hud.showJoin(false);
       // the event begins while the curtain is still moving: most of them put their people on the stage first, and nobody should see them pop up
       void this.hud.open().catch(() => {}); await r.play(g);
       this.clock.abort(true); this.world.flushMoments(); this.world.slow = 1;
@@ -893,13 +903,17 @@ export class Show {
     else { this.sound.music('credits'); void this.talk.say('encore').catch(() => {}); }
     // on a phone the certificate covers the picture and its clock, and nobody is hurried away from it: the host's buttons are underneath
     if (NEAR) { await this.clock.loop(() => now || stop).catch(() => {}); this.go = this.toLobby = null; this.shutWall(true); if (w && now && !this.single) this.single = w.r; return now; }
-    const crowd = this.humans, label = h('b.show'), words = h('span', null, ended ? 'Back to the start in ' : w ? `Next: ${w.r.name}, in ` : `Next stop: ${v.name}, in `), box = h('div.encore' + (ended ? '.one' : ''), null, h('div.card.msg', null, words, label), ...(NEAR ? [] : [h('button.go.small.on', { onclick: () => { now = true; } }, ended ? 'Another show!' : 'Go now'), h('button.go.small.on.pale', { onclick: () => this.command('menu') }, 'Pick a game'), h('button.go.small.on.pale', { onclick: () => { stop = true; } }, 'Back to the start')]));
+    const crowd = this.humans, label = h('b.show'), words = h('span'), box = h('div.encore' + (ended ? '.one' : ''), null, h('div.card.msg', null, words, label), ...(NEAR ? [] : [h('button.go.small.on', { onclick: () => { now = true; } }, ended ? 'Another show!' : 'Go now'), h('button.go.small.on.pale', { onclick: () => this.command('menu') }, 'Pick a game'), h('button.go.small.on.pale', { onclick: () => { stop = true; } }, 'Back to the start')]));
+    let usual = ended ? 'Back to the start in ' : w ? `Next: ${w.r.name}, in ` : `Next stop: ${v.name}, in `, grace = 45; words.textContent = usual;
     this.hud.root.append(box);
     // the certificate has the phones to itself for a moment, then one question while the clock runs down
     const menu = ended || w ? [] : this.tonight.map(id => ROUNDS.find(r => r.id === id)).filter((r): r is Round => !!r).slice(-6), voters = this.people; let asked = menu.length < 2; this.fave = '';
     await this.clock.loop(dt => {
       if (now || stop) return true; if (this.wall || (this.setting && this.host?.on) || this.setup?.el.isConnected || (crowd.length && !crowd.some(p => !p.bot && p.on))) { left = Math.max(left, 9); return; } // somebody is choosing, or changes the settings, or nobody is here: the countdown waits
-      left -= dt; if (!asked && left < 12) { asked = true; this.game.pads({ k: 'pick', ask: 'Which one again?', cols: 1, opts: menu.map(r => ({ t: r.name, e: SIGN[r.id] })), change: true }, voters); words.textContent = 'On your phones: which one again? '; void this.talk.say('again.vote').catch(() => {}); }
+      // and it waits a little for whoever would rather be somebody else, but not for a phone that is lying on the sofa
+      const slow = grace > 0 ? this.humans.filter(p => p.on && p.mind).map(p => p.name) : []; if (slow.length) { grace -= dt; left = Math.max(left, asked ? 9 : 14); words.textContent = `${list(slow)} ${slow.length > 1 ? 'are' : 'is'} getting changed…`; label.textContent = ''; return; }
+      if (words.textContent !== usual) words.textContent = usual;
+      left -= dt; if (!asked && left < 12) { asked = true; this.game.pads({ k: 'pick', ask: 'Which one again?', cols: 1, opts: menu.map(r => ({ t: r.name, e: SIGN[r.id] })), change: true }, voters); words.textContent = usual = 'On your phones: which one again? '; void this.talk.say('again.vote').catch(() => {}); }
       const t = String(Math.max(0, Math.ceil(left))); if (label.textContent !== t) { label.textContent = t; if (left < 5.5 && !ended) this.sound.play('tick', { vol: 0.5 }); } return left <= 0;
     }).catch(() => {});
     if (asked && menu.length > 1) { const n = menu.map((_, i) => voters.filter(p => p.choice === i && p.pad?.k === 'pick').length), top = Math.max(...n); if (top) { this.fave = this.fate().pick(menu.filter((_, i) => n[i] === top)).id; if (!stop) this.hud.toast(`${ROUNDS.find(r => r.id === this.fave)!.name} will be back!`, '#23994a', 3); } this.game.rest('Next show!', voters); this.keep(); }

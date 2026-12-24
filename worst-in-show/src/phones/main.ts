@@ -128,10 +128,10 @@ function invite() {
   const add = <T extends HTMLElement>(tag: string, text: string, cls = '') => { const e = document.createElement(tag) as T; e.textContent = text; e.className = cls; paper.append(e); return e; }, paper = document.createElement('div'); paper.className = 'paper'; el.append(paper);
   add('h2', 'Bring the others in!'); const code = add('div', '', 'qr'); code.innerHTML = qrSvg(url);
   add('p', 'Next to you: point their camera at this. Far away: send them the link.'); const send = typeof navigator.share === 'function', copy = async (b: HTMLElement) => { b.textContent = (await copied(url)) ? 'Copied! Now paste it into a message' : url; };
-  if (send) { const b = add<HTMLButtonElement>('button', 'Send the link'); b.onclick = () => { navigator.share({ title: 'Worst in Show', text: 'Play Worst in Show with me! Draw something terrible, and it will compete.', url }).catch((e: Error) => { if (e.name !== 'AbortError') void copy(b); }); }; }
+  if (send) { const b = add<HTMLButtonElement>('button', 'Send the link'); b.onclick = () => { navigator.share({ title: 'Worst in Show', text: 'Play Worst in Show with me! Pick a character or draw your own, and it will compete.', url }).catch((e: Error) => { if (e.name !== 'AbortError') void copy(b); }); }; }
   else { const b = add<HTMLButtonElement>('button', 'Copy the link'); b.onclick = () => void copy(b); }
   const type = add('p', 'Or they go to '); const site = document.createElement('b'); site.textContent = location.host; const room = document.createElement('b'); room.className = 'room'; room.textContent = near.code; type.append(site, ' and type', room);
-  const done = add<HTMLButtonElement>('button', first ? 'Now I draw mine' : 'Done', 'pale');
+  const done = add<HTMLButtonElement>('button', first ? 'Now it is my turn' : 'Done', 'pale');
   const close = () => { el.remove(); sheet = null; }; done.onclick = close; el.onclick = e => { if (e.target === el) close(); };
   phone.append(el); sheet = el;
 }

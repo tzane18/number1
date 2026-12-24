@@ -8,7 +8,7 @@ export interface Rules {
   /** -1 easy, 0 as it was made, 1 hard */ lvl: number;
   /** special editions: 0 never, 1 after the plain one, 2 always */ twist: number;
   /** who picks the next game: 0 whoever is behind, 1 the host, 2 everybody, 3 nobody */ pick: number;
-  /** half time, when everybody may add to their drawing */ half: number;
+  /** half time, when everybody may add to their contestant */ half: number;
   /** objections */ moan: number;
   /** slow motion replays */ again: number;
   /** house players: 0 as few as possible, 1 just enough, 2 a crowd */ house: number;
@@ -31,7 +31,7 @@ export const KNOBS: { name: string; all: Knob[] }[] = [
     { id: 'lvl', name: 'Difficulty', opts: [[-1, 'Easy'], [0, 'Normal'], [1, 'Hard']] },
     { id: 'pick', name: 'Who picks the next game?', opts: [[0, 'Last place'], [1, 'The host'], [2, 'Everybody'], [3, 'Luck']] },
     { id: 'twist', name: 'Special editions', note: 'The same game with one new rule', opts: [[0, 'Never'], [1, 'Sometimes'], [2, 'Always']] },
-    { id: 'half', name: 'Half time makeover', note: 'Everybody may add to their drawing', opts: YES },
+    { id: 'half', name: 'Half time makeover', note: 'Everybody may add to their contestant', opts: YES },
     { id: 'moan', name: 'Objections', note: 'The loser may argue with the judges', opts: YES },
     { id: 'again', name: 'Slow motion replays', opts: YES },
   ] },

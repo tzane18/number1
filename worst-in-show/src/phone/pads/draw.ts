@@ -64,7 +64,7 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
 
   let cur: Stroke | null = null, grab: (typeof eyes)[number] | null = null, moved = 0, lx = 500, ly = 900;
   /** the finger that travels is the pen: the thumb that holds the phone may rest on the paper */
-  let pen = -1, far = 0; const downs = new Map<number, readonly [number, number]>();
+  let pen = -1, far = 0; const downs = new Map<number, readonly [number, number]>(), born = performance.now();
   const at = (e: { clientX: number; clientY: number }) => { const r = top.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 1000, ((e.clientY - r.top) / r.height) * 1000] as const; };
   top.addEventListener('pointerdown', e => {
     if (over || sent) return;
@@ -101,6 +101,7 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
   top.addEventListener('pointermove', move);
   const up = (e?: PointerEvent) => {
     if (e) { downs.delete(e.pointerId); if (e.pointerId !== pen) return; }
+    if (pad.keep && moved < 12 && performance.now() - born < 450) { cur = null; grab = null; return; } // the second tap on the button that led here. A line counts from the first moment
     if (grab) { if (moved < 12) { grab.r = grab.r < 56 ? 74 : grab.r < 90 ? 108 : 40; ctx.play('pop'); } grab = null; dirty = true; return; }
     if (!cur) return;
     cur.p.push(lx, ly); cur.p = thin(cur.p);
@@ -134,7 +135,7 @@ export const draw: Make<DrawPad> = (pad, ctx) => {
     if (sent) return;
     // drafts, so a lost connection never loses the drawing
     const n = performance.now();
-    if (dirty && !cur && n - lastSend > (left < 6000 ? 900 : 3500)) { lastSend = n; dirty = false; ctx.send({ d: out() }); }
+    if (dirty && !cur && n - lastSend > (pad.keep ? 300 : left < 6000 ? 900 : 3500)) { lastSend = n; dirty = false; ctx.send({ d: out() }); }
     if (d.s.length !== lastN) { lastN = d.s.length; ctx.send({ n: lastN }); }
     if (loose) eyes.forEach((e, i) => { const a = aim[i]; if (!a) return; const k = Math.min(1, dt * 7), dx = (a[0] - e.x) * k, dy = (a[1] - e.y) * k; e.x += dx; e.y += dy; e.r += (a[2] - e.r) * k; e.vx -= dx * 0.3; e.vy -= dy * 0.3; });
     t.setTransform(1, 0, 0, 1, 0, 0); t.clearRect(0, 0, top.width, top.height); scale(t);

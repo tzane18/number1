@@ -31,6 +31,8 @@ export interface DrawPad {
   start?: Doodle;
   /** a pair of eyes is already on the paper, and follows the drawing about until somebody grabs one */
   look?: boolean;
+  /** save it after every stroke: there is nobody at the other end who would mind */
+  keep?: boolean;
   /** text on the finish button */
   done?: string;
 }
@@ -110,6 +112,8 @@ export type ToPhone =
   | { t: 'rules'; rules: Rules; /** everybody here, and who gets a helping hand */ who: [slot: number, name: string, colour: string, helped: boolean][]; /** a game is on, so changes count from the next one */ busy: boolean }
   /** who has picked which of the ready made characters. `late`: the one you wanted has just gone to this person */
   | { t: 'taken'; by: [star: string, name: string, slot: number][]; late?: string }
+  /** the curtain opens in a second: whoever is still choosing has to be somebody now */
+  | { t: 'now' }
   | { t: 'clk'; a: number; b: number }
   /** the host paused the show at TV time b, or it carries on from b */
   | { t: 'hold'; on: boolean; b: number; /** if nobody has pressed pause */ why?: string }
@@ -120,7 +124,9 @@ export type ToPhone =
   | { t: 'phones' };
 
 export type FromPhone =
-  | { t: 'hi'; n?: string; d?: Doodle | null; v: number; /** saved seat token from another life */ was?: number; /** there is a page with the show on it around these buttons, and perhaps it is the very phone that runs it */ pic?: 1; lead?: 1 }
+  | { t: 'hi'; n?: string; d?: Doodle | null; v: number; /** saved seat token from another life */ was?: number; /** there is a page with the show on it around these buttons, and perhaps it is the very phone that runs it */ pic?: 1; lead?: 1; /** still choosing who to be */ mind?: 1 }
+  /** somebody is choosing who they are, or has made up their mind */
+  | { t: 'mind'; on: boolean }
   /** a phone that shows the show itself knows so many (i) of the things that happened in scene k, and would like the rest */
   | { t: 'look'; k: number; i: number }
   | { t: 'in'; id: number; i: Input }

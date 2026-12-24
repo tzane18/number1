@@ -2,7 +2,7 @@ import { NEAR } from '../../shared/near';
 import { inkOn, type PickPad, type SlidePad, type TextPad, type ThrowPad, type WaitPad } from '../../shared/proto';
 import { h, press, SVG } from '../dom';
 import { Mini, still } from '../mini';
-import { frames, type Make } from './types';
+import { frames, type Make, type PadCtx } from './types';
 
 export const pick: Make<PickPad> = (pad, ctx) => {
   const chosen = new Set<number>(), max = pad.max ?? 1;
@@ -83,15 +83,18 @@ export const text: Make<TextPad> = (pad, ctx) => {
   return { el, close() { box.blur(); scrollTo(0, 0); if (!sent && box.value.trim()) ctx.send({ s: box.value.trim(), done: 1 }); } };
 };
 
+/** Whoever plays with their own drawing may not know yet that there are characters. */
+export const swapped = (ctx: PadCtx) => ((ctx.me.raw ?? ctx.me.d)?.n ? 'Be somebody else' : 'Pick a character');
 export const wait: Make<WaitPad> = (pad, ctx) => {
   const mini = new Mini(ctx.me.d, ctx.me.c, 420);
   const hop = h('div.hop', null, mini.el);
   hop.addEventListener('pointerdown', e => { e.preventDefault(); mini.hop(); ctx.play('squeak'); ctx.buzz(10); if (pad.boop !== false) ctx.boop(); });
   const msg = h('div.big', null, pad.msg ?? ''), sub = h('div.mid', null, pad.sub ?? '');
   // the creature cannot jump in front of the words: it butts them with its head, and they come down again by themselves
-  const words = h('div.words', null, pad.up ? h('div.arrow', { html: SVG.up }) : null, msg), el = h('div.pad.wait', null, words, hop, sub, pad.boop && ctx.swap ? press(h('button.link.swap', null, 'Be somebody else'), () => ctx.swap!()) : null);
-  let lift = 0, v = 0, was = 0, tilt = 0;
-  if (!NEAR) frames(el, dt => { // on one phone the words stand beside the creature, out of its reach
+  const words = h('div.words', null, pad.up ? h('div.arrow', { html: SVG.up }) : null, msg), el = h('div.pad.wait', null, words, hop, sub, pad.boop && ctx.swap ? press(h('button.link.swap', null, swapped(ctx)), () => ctx.swap!()) : null);
+  let lift = 0, v = 0, was = 0, tilt = 0; const beside = matchMedia('(orientation: landscape) and (max-height: 560px)');
+  if (!NEAR) frames(el, dt => { // on one phone, and on one that is held sideways, the words stand beside the creature, out of its reach
+    if (beside.matches) { if (lift) words.style.transform = ''; lift = v = 0; return; }
     if (!dt) return; const push = Math.max(0, mini.over * mini.el.clientWidth - 4), up = (push - was) / dt; was = push; if (!push && !lift) return;
     v -= 2400 * dt; lift += v * dt;
     if (lift < push) { if (up > 300 && v < 40) { ctx.play('tick'); tilt = (Math.random() - 0.5) * 5; } v = Math.max(0, Math.min(700, up * 0.8)); lift = push; }

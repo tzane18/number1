@@ -37,6 +37,7 @@ export function press(el: HTMLElement, fn: (e: PointerEvent) => void): HTMLEleme
 }
 
 export const SVG = {
+  dice: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><rect x="4" y="4" width="24" height="24" rx="6"/><g fill="currentColor" stroke="none"><circle cx="10.5" cy="10.5" r="2.4"/><circle cx="21.5" cy="10.5" r="2.4"/><circle cx="16" cy="16" r="2.4"/><circle cx="10.5" cy="21.5" r="2.4"/><circle cx="21.5" cy="21.5" r="2.4"/></g></svg>',
   loud: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8h5l8 6V6l-8 6Z" fill="currentColor"/><path d="M21 12q3 4 0 8M25 8q6 8 0 16"/></svg>',
   quiet: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8h5l8 6V6l-8 6Z" fill="currentColor"/><path d="M22 12l7 8M29 12l-7 8"/></svg>',
   undo: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6 5 13l7 7"/><path d="M6 13h13a7 7 0 0 1 0 14h-6"/></svg>',

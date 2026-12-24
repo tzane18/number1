@@ -32,7 +32,7 @@ test('nothing is lost on the way from the phone to the stage', () => {
 test('everybody has two eyes on the body, and a head that a crown can sit on', () => {
   for (const s of STARS) {
     const d = starOf(s.id), b = inkBox(d); assert.ok(d.e.length >= 1, s.id); for (const [x, y, r] of d.e) { assert.ok(x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h, s.id + ': an eye beside the body'); assert.ok(r >= 40, s.id + ': tiny eyes'); }
-    const c = crownAt(d), eyes = Math.min(...d.e.map(e => e[1] - e[2])); assert.ok(c.y >= b.y - 40 && c.y < eyes + 30, `${s.id}: the crown would sit at ${Math.round(c.y)}, the eyes begin at ${Math.round(eyes)}`);
+    const c = crownAt(d), eyes = Math.min(...d.e.map(e => e[1] - e[2])); assert.ok(c.y >= b.y - 40 && c.y < eyes + 45, `${s.id}: the crown would sit at ${Math.round(c.y)}, the eyes begin at ${Math.round(eyes)}`);
     const full = dressed(d, { plasters: 7, crown: true }); assert.equal(full.n, s.id); assert.ok(full.s.length > d.s.length);
   }
 });

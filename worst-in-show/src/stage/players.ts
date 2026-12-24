@@ -37,6 +37,8 @@ export interface Player {
   extra?: 'fill' | 'walk';
   /** has asked for a helping hand: see Game.kind */
   help?: boolean;
+  /** their phone is choosing who they are at this moment: a character, a new drawing, or neither */
+  mind?: boolean;
   /** joined after this round began */
   late: boolean;
   /** whole shows won tonight, and whole shows finished as the grandest disaster */

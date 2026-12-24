@@ -67,15 +67,28 @@ export function crownAt(d: Doodle): { x: number; y: number } {
   const i = Math.max(0, Math.min(N - 1, Math.round((x - b.x) / k + 1.5))); let j = 0; while (j < N - 1 && !g[j * N + i]) j++;
   return { x, y: b.y + (j - 2) * k };
 }
+/**
+ * A ready made character fills its paper up to the edge, and then there is no room for a hat. So it moves down and gets smaller. On the
+ * stage nobody can tell, because a contestant is always cut out along its own outline and shown as big as everybody else.
+ */
+export function roomy(d: Doodle): Doodle {
+  // a dot is a line of one unit. If both of its ends are rounded to the same place, nothing is painted at all
+  const dot = (p: number[]) => { if (p.length > 2 && p.every((v, i) => v === p[i % 2])) p[p.length - 2]!++; return p; };
+  const b = d.n ? inkBox(d) : null; if (!b) return d; const k = Math.min(1, 700 / b.h, 720 / b.w), cx = b.x + b.w / 2, low = b.y + b.h, X = (v: number) => Math.round(500 + (v - cx) * k), Y = (v: number) => Math.round(960 + (v - low) * k);
+  return { ...d, s: d.s.map(s => ({ ...s, w: Math.max(4, Math.round(s.w * k)), p: dot(s.p.map((v, i) => (i % 2 ? Y(v) : X(v)))) })), e: d.e.map(([x, y, r]) => [X(x), Y(y), Math.round(r * k)] as [number, number, number]) };
+}
 /** A sticking plaster for every disaster and a crown for whoever is in front. */
 export function dressed(d: Doodle, wear: { plasters: number; crown: boolean }): Doodle {
   if (!wear.plasters && !wear.crown) return d;
   const b = inkBox(d); if (!b) return d;
   const s: Stroke[] = [...d.s], { g, w, h } = silhouette(d), k = Math.max(b.w, b.h) / Math.max(w, h), size = Math.max(b.w, b.h);
+  // on a ready made character: below the mouth, which is about a quarter of the height below the eyes, and not one on top of the other
+  const chin = Math.min(b.y + b.h * 0.84, Math.max(b.y + b.h * 0.55, ...d.e.map(e => e[1] + e[2] + b.h * 0.27))), had: [number, number][] = [];
   for (let i = 0; i < Math.min(7, wear.plasters); i++) {
     // somewhere on the body, but never over the eyes
     let x = b.x + b.w / 2, y = b.y + b.h * 0.7;
-    for (let t = 0; t < 40; t++) { const cx = Math.floor((wob(i * 41 + t, 5.1) * 0.5 + 0.5) * N), cy = Math.floor((wob(i * 41 + t, 8.7) * 0.5 + 0.5) * N); if (!g[cy * N + cx]) continue; const X = b.x + (cx - 2) * k, Y = b.y + (cy - 2) * k; if (d.n && t < 36 && Y < b.y + b.h * 0.62) continue; /* the face stays as it is */ if (d.e.some(e => Math.hypot(e[0] - X, e[1] - Y) < e[2] + size * 0.09)) continue; x = X; y = Y; break; }
+    for (let t = 0, T = d.n ? 160 : 40; t < T; t++) { const cx = Math.floor((wob(i * 41 + t, 5.1) * 0.5 + 0.5) * N), cy = Math.floor((wob(i * 41 + t, 8.7) * 0.5 + 0.5) * N); if (!g[cy * N + cx]) continue; const X = b.x + (cx - 2) * k, Y = b.y + (cy - 2) * k; if (d.n && t < 150 && Y < chin) continue; /* the face stays as it is */ if (d.n && t < 120 && had.some(q => Math.hypot(q[0] - X, q[1] - Y) < size * 0.2)) continue; if (d.e.some(e => Math.hypot(e[0] - X, e[1] - Y) < e[2] + size * 0.09)) continue; x = X; y = Y; break; }
+    had.push([x, y]);
     const an = wob(i, 3.7) * 1.2 + 0.5, L = size * 0.1, W = size * 0.075;
     for (const q of [0, Math.PI / 2]) { const cx = Math.cos(an + q) * L, cy = Math.sin(an + q) * L; s.push({ c: 0, w: Math.min(140, W + 12), p: [x - cx, y - cy, x + cx, y + cy].map(Math.round) }, { c: PLASTER, w: Math.min(140, W), p: [x - cx, y - cy, x + cx, y + cy].map(Math.round) }); }
     s.push({ c: 0, w: 7, p: [x - 6, y - 5, x - 5, y - 4].map(Math.round) }, { c: 0, w: 7, p: [x + 7, y + 6, x + 8, y + 7].map(Math.round) });

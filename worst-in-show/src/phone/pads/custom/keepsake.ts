@@ -1,7 +1,8 @@
 import type { Doodle } from '../../../shared/doodle';
 import { inkOn } from '../../../shared/proto';
-import { h } from '../../dom';
+import { h, press } from '../../dom';
 import { still } from '../../mini';
+import { swapped } from '../choose';
 import type { Make } from '../types';
 
 /**
@@ -103,7 +104,7 @@ const keepsake: Make = (raw, ctx) => {
   const second = h('div.page', null, dev), strip = h('div.strip.scroll', null, h('div.page', null, one), second);
   const tabs = ['Certificate', 'Family photo'].map((t, i) => h('button', { onclick: () => { ctx.play('pop'); go(i); } }, t));
   const save = h<HTMLButtonElement>('button.btn.go.save', { onclick: () => { const url = at ? photo : cert; if (!url) { ctx.play('no'); return; } ctx.play('chime'); ctx.buzz(20); keep(url, at ? 'worst-in-show-family-photo.jpg' : `worst-in-show-${file}.jpg`, say); } }, 'Save');
-  const el = h('div.pad.keep', null, h('div.tabs', null, ...tabs), strip, save, hint);
+  const el = h('div.pad.keep', null, h('div.tabs', null, ...tabs), strip, save, hint, ctx.swap ? press(h('button.link.swap', null, swapped(ctx)), () => ctx.swap!()) : null);
   const paint = () => { tabs.forEach((b, i) => b.classList.toggle('on', i === at)); save.textContent = at ? 'Save the photo' : 'Save certificate'; save.disabled = !!at && !photo; say('Or press and hold the picture'); };
   const go = (i: number) => { at = i; strip.scrollTo({ left: strip.clientWidth * i, behavior: 'smooth' }); paint(); };
   strip.addEventListener('scroll', () => { const i = Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth)); if (i !== at && Math.abs(strip.scrollLeft - i * strip.clientWidth) < strip.clientWidth * 0.3) { at = i; paint(); } }, { passive: true });

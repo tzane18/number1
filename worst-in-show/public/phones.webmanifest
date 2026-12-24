@@ -1,7 +1,7 @@
 {
   "name": "Worst in Show",
   "short_name": "Worst in Show",
-  "description": "Draw something terrible. Enter it in a very serious competition.",
+  "description": "Pick a character or draw your own. Enter it in a very serious competition.",
   "start_url": "/phones",
   "scope": "/",
   "display": "standalone",
