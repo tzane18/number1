@@ -33,6 +33,8 @@ export interface DrawPad {
   look?: boolean;
   /** save it after every stroke: there is nobody at the other end who would mind */
   keep?: boolean;
+  /** a wardrobe full of things to put on. `start` is what they are wearing already. A phone that does not know about it draws */
+  dress?: boolean;
   /** text on the finish button */
   done?: string;
 }

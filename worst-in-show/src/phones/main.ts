@@ -28,9 +28,9 @@ let wire: WebSocket | null = null, mirror: Mirror | null = null, seat = 0;
 /** with this a guest can run the show, if the phone that does it now should disappear for good */ let pass: Pass | null = null;
 try { const p = JSON.parse(recall('wis.pass') || 'null') as Pass | null; if (p?.code === asked) pass = p; } catch { /* unreadable */ }
 /** the buttons look after their own line, and this makes them do it at once (Link.nudge) */ const nudge = () => { buttons?.contentWindow?.dispatchEvent(new Event('online')); };
-let opened = 0;
+let opened = 0, tag = '';
 function line(url: string): WebSocket {
-  const ws = new WebSocket(url);
+  const ws = new WebSocket(url); tag = /role=phone.*[?&]pid=([a-z0-9]+)/.exec(url)?.[1] ?? tag;
   // on the phone that leads, the show notices first when the line is dead, and then the one of the buttons most likely is too
   if (lead) { if (url.includes('role=stage')) ws.addEventListener('open', () => { if (opened++) nudge(); }); return ws; }
   wire = ws;
@@ -56,7 +56,7 @@ const near: Near = {
     // the buttons still work, and there are other phones in the room to look at
     screen.alone(); hint.textContent = 'This phone cannot draw the show, but you can still play: look at somebody else\u2019s.';
   },
-  full(on) { screen.full(on); },
+  full(on) { screen.full(on); }, me: () => tag,
   touched() { show?.unlock(); },
   room(code, people) {
     const first = !buttons; near.code = code; history.replaceState({ lead: code }, '', '/phones?' + code + (rest ? '&' + rest : '') + location.hash);

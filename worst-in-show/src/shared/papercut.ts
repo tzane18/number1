@@ -1,4 +1,4 @@
-import { autoEyes, inkBox, loopPath, paintInk, strokePath, track, type Doodle } from './doodle';
+import { autoEyes, bare, inkBox, loopPath, paintInk, shaded, strokePath, track, type Doodle } from './doodle';
 import { STEADY } from './steady';
 
 /**
@@ -22,6 +22,10 @@ export interface Papercut {
   arms: { x: number; y: number }[];
   /** outline polygon, counter clockwise, 0..1 with y up. Used for physics. */
   hull: { x: number; y: number }[];
+  /** the piece of the drawing that is in the picture: x, y, width, height, in the units of the drawing */
+  box: [number, number, number, number];
+  /** how much more room somebody takes up with all they have put on. 1 is nothing */
+  grow: number;
 }
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -33,10 +37,11 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
 
 const FALLBACK: Doodle = { s: [{ c: 0, w: 30, p: [300, 300, 700, 300, 720, 700, 280, 700, 300, 300] }], e: [] };
 
-/** `frames`: 1 is enough for a picture that never moves */
-export function papercut(src: Doodle, res = 256, frames = FRAMES): Papercut {
-  const d = inkBox(src) ? src : FALLBACK;
-  const eyes = d.e.length ? d.e : autoEyes(d);
+/** `frames`: 1 is enough for a picture that never moves. `blind`: a thing, which has no eyes at all */
+export function papercut(src: Doodle, res = 256, frames = FRAMES, blind = false): Papercut {
+  const d = inkBox(src) ? src : FALLBACK, plain = bare(d), own = plain === d || !inkBox(plain) ? null : plain;
+  // an eye behind dark glasses is not there
+  const eyes = blind ? [] : (d.e.length ? d.e : autoEyes(own ?? d)).filter(e => !own || !shaded(d, e[0], e[1]));
   const ink = inkBox(d)!;
   // include the eyes in the frame
   let x0 = ink.x, y0 = ink.y, x1 = ink.x + ink.w, y1 = ink.y + ink.h;
@@ -105,27 +110,40 @@ export function papercut(src: Doodle, res = 256, frames = FRAMES): Papercut {
 
   // 4. where limbs go: scan the silhouette
   if (STEADY) { solid = trace(d, eyes, rim, x0, y0, w / mw / k, h / mh / k, mw, mh); const free = outside(solid, mw, mh); for (let i = 0; i < solid.length; i++) if (!free[i]) solid[i] = 1; }
-  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < mw && y < mh && solid[y * mw + x] === 1;
+  // arms and legs grow out of the body, never out of a pair of wings
+  let body = solid, low = 0, high = 1;
+  if (own) {
+    body = trace(own, eyes, rim, x0, y0, w / mw / k, h / mh / k, mw, mh); const free = outside(body, mw, mh); for (let i = 0; i < body.length; i++) if (!free[i]) body[i] = 1;
+    const a = body.indexOf(1), z = body.lastIndexOf(1); if (a >= 0) { high = 1 - Math.floor(a / mw) / mh; low = 1 - (Math.floor(z / mw) + 1) / mh; }
+  }
+  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < mw && y < mh && body[y * mw + x] === 1;
   const colBottom = (fx: number) => { const x = Math.round(fx * (mw - 1)); for (let y = mh - 1; y >= 0; y--) if (at(x, y)) return 1 - y / mh; return -1; };
   const rowEdge = (fy: number, dir: 1 | -1) => { const y = Math.round((1 - fy) * (mh - 1)); for (let i = 0; i < mw; i++) { const x = dir > 0 ? i : mw - 1 - i; if (at(x, y)) return x / mw; } return -1; };
   // widest run of ink in the lowest part of the body decides the stance
   let lo = 1, hiX = 0;
-  for (let i = 0; i <= 20; i++) { const b = colBottom(i / 20); if (b >= 0 && b < 0.34) { lo = Math.min(lo, i / 20); hiX = Math.max(hiX, i / 20); } }
+  for (let i = 0; i <= 20; i++) { const b = colBottom(i / 20); if (b >= 0 && b < low + (high - low) * 0.34) { lo = Math.min(lo, i / 20); hiX = Math.max(hiX, i / 20); } }
   if (hiX <= lo) { lo = 0.3; hiX = 0.7; }
   const mid = (lo + hiX) / 2, span = Math.max(0.16, Math.min(0.62, (hiX - lo) * 0.56));
   const legs = [mid - span / 2, mid + span / 2].map(x => ({ x, y: Math.max(0, colBottom(x)) + 0.03 }));
-  const armY = 0.46;
+  const armY = low + (high - low) * 0.46;
   const la = rowEdge(armY, 1), ra = rowEdge(armY, -1);
   const arms = [{ x: la < 0 ? 0.1 : la + 0.03, y: armY }, { x: ra < 0 ? 0.9 : ra - 0.03, y: armY }];
 
   // 5. convex outline for physics
   const pts: { x: number; y: number }[] = [];
-  for (let y = 0; y < mh; y += 2) { let a = -1, b = -1; for (let x = 0; x < mw; x++) if (at(x, y)) { if (a < 0) a = x; b = x; } if (a >= 0) pts.push({ x: a / mw, y: 1 - y / mh }, { x: b / mw, y: 1 - y / mh }); }
+  for (let y = 0; y < mh; y += 2) { let a = -1, b = -1; for (let x = 0; x < mw; x++) if (solid[y * mw + x] === 1) { if (a < 0) a = x; b = x; } if (a >= 0) pts.push({ x: a / mw, y: 1 - y / mh }, { x: b / mw, y: 1 - y / mh }); }
   return {
     sheet, still, aspect: w / h,
     eyes: eyes.map(([x, y, r]) => ({ x: (x - x0) / W, y: 1 - (y - y0) / H, r: r / H })),
-    legs, arms, hull: convex(pts),
+    legs, arms, hull: convex(pts), box: [x0, y0, W, H], grow: own ? growth(own, eyes, W, H) : 1,
   };
+}
+
+/** The body alone against everything together. A top hat should make somebody taller, not everything below it smaller. */
+function growth(own: Doodle, eyes: Doodle['e'], W: number, H: number): number {
+  const b = inkBox(own)!; let x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h;
+  for (const [x, y, r] of eyes) { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); }
+  const m = Math.max(x1 - x0, y1 - y0, 120) * 0.11 + 28; return Math.max(1, Math.min(1.4, (W * H) / ((x1 - x0 + m) * (y1 - y0 + m))));
 }
 
 /** Everything that can be reached from the edge of the picture without crossing the card. */

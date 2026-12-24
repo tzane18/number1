@@ -1,5 +1,5 @@
 import type { Lines } from '../content/lines';
-import { cleanDoodle, inkBox, type Doodle } from '../shared/doodle';
+import { cleanDoodle, dressUp, inkBox, type Doodle } from '../shared/doodle';
 import type { Choice, DrawPad, Fx, Input, Pad, PadKind, ToPhone } from '../shared/proto';
 import { Rng } from '../shared/rng';
 import { STEADY } from '../shared/steady';
@@ -30,6 +30,7 @@ export interface Round {
   mood: 'chaos' | 'nerve' | 'art' | 'wits' | 'rhythm' | 'team';
   thumb: PadKind;
   min: number; max: number;
+  /** One of the grand finals: it only ever comes last, for all the points, and takes the traps (`g.traps`, src/stage/rounds/_final.ts) */ final?: true;
   /** rough length in seconds with ten players */
   secs: number;
   /** track name in the audio manifest */
@@ -59,7 +60,7 @@ export interface Finish {
   marks?: Marks;
 }
 
-/** What people who were Worst in Show tonight may put on the tower in the grand final. */
+/** What people who were Worst in Show tonight may do to the grand final. */
 export type Trap = 'goose' | 'jelly' | 'piano';
 
 /**
@@ -155,7 +156,7 @@ export class Game {
     if (k === 'btn' || k === 'puff') {
       if (typeof i.v === 'number') { p.held = i.v === 1; p.heldAt = t; p.fainted = i.v === 2; if (k === 'btn' && p.pad.mode === 'once' && i.v === 1) p.done = true; }
       if (typeof i.n === 'number' && k === 'btn') p.taps += Math.min(12, Math.max(0, i.n | 0));
-    } else if (k === 'draw') { if (i.d) { const d = cleanDoodle(i.d); if (inkBox(d)) p.draft = d; } if (i.done) p.done = true; else if (i.w === 'again') p.done = false; }
+    } else if (k === 'draw') { if (i.d) { const d = cleanDoodle(i.d); if (inkBox(d) || (p.pad as DrawPad).dress) p.draft = d; /* somebody may have taken everything off */ } if (i.done) p.done = true; else if (i.w === 'again') p.done = false; }
     else if (k === 'sling') { if (typeof i.a === 'number' && typeof i.p === 'number' && Number.isFinite(i.a + i.p)) { p.aim = { a: i.a, p: Math.min(1, Math.max(0, i.p)) }; p.done = true; } }
     else if (k === 'pick') { const n = p.pad.opts.length; if (Array.isArray(i.m)) { p.choices = [...new Set(i.m.filter(x => Number.isInteger(x) && x >= 0 && x < n))].slice(0, p.pad.max ?? 1); p.choice = p.choices[0] ?? -1; } else if (Number.isInteger(i.i) && i.i! >= 0 && i.i! < n) { p.choice = i.i!; p.choices = [i.i!]; } p.done = p.choices.length > 0; }
     else if (k === 'slide') { if (typeof i.v === 'number' && Number.isFinite(i.v)) p.slide = Math.min(1, Math.max(0, i.v)); }
@@ -208,7 +209,13 @@ export class Game {
     // phones hand their paper in by themselves when the time is up: give the slow ones a moment
     const till = this.now + 1.4; await this.loop(() => this.now > till || who.every(p => p.done || p.bot || !p.on));
     const out = new Map<Player, Doodle>();
-    for (const p of who) { const mine = p.draft, u = under?.(p); let d = mine; if (d && u) d = { s: [...u.s, ...d.s], e: d.e }; d ??= p.bot ? (this.robotArt?.(p) ?? botDoodle(this.rng)) : (u ?? BLOB); out.set(p, d); if (mine && keep !== false) p.art.push({ d, what: typeof what === 'function' ? what(p) : what ?? (typeof ask === 'function' ? ask(p) : ask) }); }
+    for (const p of who) {
+      const mine = p.draft, u = under?.(p); let d = mine;
+      // whoever has not touched the wardrobe keeps on what they came in
+      if (o.dress && u) { const w = mine ?? (p.bot ? this.robotArt?.(p) : null) ?? start?.(p); d = w ? dressUp(u, w.s, w.o) : u; }
+      else if (d && u) d = { s: [...u.s, ...d.s], e: d.e };
+      d ??= p.bot ? (this.robotArt?.(p) ?? botDoodle(this.rng)) : (u ?? BLOB); out.set(p, d); if (mine && keep !== false) p.art.push({ d, what: typeof what === 'function' ? what(p) : what ?? (typeof ask === 'function' ? ask(p) : ask) });
+    }
     this.rest('Pencils down! Look up!', who);
     return out;
   }

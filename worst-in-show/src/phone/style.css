@@ -65,6 +65,16 @@ a.btn { text-decoration: none; }
 .act svg { width: 28px; height: 28px; } .act.on { background: #fff; color: var(--ink); }
 .acts .btn { flex: 1 0 auto; min-height: 56px; font-size: 25px; padding: 6px 12px 8px; white-space: nowrap; } @media (max-width: 330px) { .acts .btn { font-size: 20px; padding: 6px 9px 8px; } .act svg { width: 23px; height: 23px; } .act { min-width: 32px; } }
 .sent { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.sent.shown { flex: 1 1 auto; justify-content: center; gap: 10px; width: 100%; } .said { display: flex; flex-direction: column; align-items: center; gap: 14px; min-width: 0; } .said .big { font-size: min(34px, 8.4vw); } .sent.shown .hop canvas { width: min(74vw, 44vh); height: calc(min(74vw, 44vh) * 1.6); margin-top: calc(min(74vw, 44vh) * -.42); }
+/* dressing up: a rack of pictures to tap, and whatever is on the paper can be taken hold of */
+.dress .ask { height: 42px; min-height: 0; flex: none; } .dress .ask b { font-size: min(34px, 8vw); white-space: nowrap; } .dress.tight .ask { display: none; }
+.tabrow { display: flex; height: 44px; flex: none; } .tab { flex: 1 1 0; min-width: 0; height: 44px; margin-right: 3px; border-radius: 13px 15px 12px 16px; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.16); } .tab canvas { width: 34px; height: 34px; max-width: 98%; object-fit: contain; } .tab.on { background: #fff; color: var(--ink); }
+.tab.pen { flex: 0 0 auto; margin: 0 0 0 4px; padding: 0 9px 2px 6px; font-size: 17px; font-weight: 800; color: var(--on); background: rgba(0,0,0,.3); } .tab.pen.on { background: #fff; color: var(--ink); } .tab.pen svg { display: block; width: 23px; height: 23px; margin-right: 4px; } .dress.tight { padding-bottom: calc(9px + var(--sb)); gap: 6px; } .dress.tight .tools { gap: 5px; } .dress.tight .tabrow, .dress.tight .tab { height: 37px; } .dress.tight .acts > * { height: 48px; min-height: 48px; }
+.shelf { position: relative; flex: none; } .rack { position: absolute; top: 0; right: -10px; bottom: 0; left: -10px; display: flex; overflow-x: auto; overflow-y: hidden; padding: 4px 10px 6px; touch-action: pan-x; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: none; } .rack::-webkit-scrollbar { display: none; }
+.bay { flex: none; display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), var(--t)); grid-auto-columns: var(--t); grid-gap: 7px; gap: 7px; align-content: start; margin-right: 20px; } .bay:last-child { padding-right: 10px; margin-right: 0; }
+.tile { width: 100%; height: 100%; border-radius: 15px 18px 14px 19px; background: var(--cream); box-shadow: 0 3px 0 rgba(0,0,0,.2); display: flex; align-items: center; justify-content: center; transition: transform .1s; } .tile canvas { width: 84%; height: 84%; } .tile.dn { transform: scale(.93); } .tile.on { background: #fff; box-shadow: 0 0 0 4px var(--gold), 0 6px 0 rgba(0,0,0,.2); }
+.inks.many { display: none; position: absolute; inset: 0; top: 0; right: 0; bottom: 0; left: 0; flex-wrap: wrap; align-content: center; } .inks.many .ink { flex: 0 0 14.5%; max-width: 62px; height: 40%; max-height: 54px; min-height: 36px; margin: 3px 0; } .inks.many.one { flex-wrap: nowrap; align-items: center; } .inks.many.one .ink { flex: 1 1 0; min-width: 0; height: 46px; }
+.dress.inky .rack { visibility: hidden; } .dress.inky .inks.many { display: flex; } .dress .acts .act:nth-child(4), .dress.inky .acts .act:nth-child(3) { display: none; } .dress.inky .acts .act:nth-child(4) { display: grid; } .act.idle { opacity: .45; }
 
 /* the one big button */
 .press { touch-action: none; gap: 14px; }
@@ -129,7 +139,7 @@ a.btn { text-decoration: none; }
 @media (orientation: landscape) and (max-height: 560px) {
   .draw { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto 1fr; column-gap: 16px; justify-items: center; align-content: center; } .draw .sheet { grid-row: 1 / 4; grid-column: 1; } .draw .ask, .draw .bar, .draw .tools { grid-column: 2; } .draw .ask b { font-size: 24px; } .ink { flex: 1 1 0; min-width: 0; height: 40px; }
   .knob { width: min(60vw, 66vh); height: min(60vw, 66vh); } .press { flex-direction: row; } .top { min-height: 46px; padding-top: 4px; }
-  .draw .sent { grid-area: 1 / 1 / -1 / -1; flex-direction: row; gap: 26px; } .draw .sent .hop canvas { width: 36vh; height: 57.6vh; margin-top: -21.6vh; }
+  .draw .sent { grid-area: 1 / 1 / -1 / -1; flex-direction: row; gap: 26px; } .draw.dress { grid-template-columns: auto minmax(0, 1fr); align-content: start; } .dress .ask { height: 34px; } .dress .tools { max-width: none; min-width: 0; } .draw .sent .hop canvas { width: 36vh; height: 57.6vh; margin-top: -21.6vh; } .draw .sent.shown { gap: 4vw; } .draw .sent.shown .hop canvas { width: 54vh; height: 86.4vh; margin-top: -26vh; } .said .big { font-size: min(11vh, 5.4vw); }
 }
 /* who are you tonight? */
 .still { gap: 16px; } .still canvas { max-width: 78vw; max-height: 42vh; object-fit: contain; }
@@ -172,7 +182,7 @@ a.btn { text-decoration: none; }
 
 /* old phones: space between things without "gap" */
 .nogap .top > * + *, .nogap .host .row > * + *, .nogap .tabs > * + *, .nogap .acts > * + *, .nogap .inks > * + * { margin-left: 8px; } .nogap .ammo > * + * { margin-left: 14px; } .nogap .ideas > * { margin: 4px; }
-.nogap .join > * + * { margin-top: 18px; } .nogap .pad > * + *, .nogap .sent > * + *, .nogap .host > * + * { margin-top: 12px; } .nogap .draw > * + *, .nogap .tools > * + * { margin-top: 8px; } .nogap .stars > * + * { margin-top: 0; } .nogap .sheet > *, .nogap .sling > canvas, .nogap .beat > canvas { margin-top: 0 !important; }
+.nogap .join > * + * { margin-top: 18px; } .nogap .pad > * + *, .nogap .sent > * + *, .nogap .host > * + * { margin-top: 12px; } .nogap .draw > * + *, .nogap .tools > * + * { margin-top: 8px; } .nogap .stars > * + * { margin-top: 0; } .nogap .said > * + * { margin-top: 12px; } .nogap .sheet > *, .nogap .sling > canvas, .nogap .beat > canvas { margin-top: 0 !important; }
 @media (prefers-reduced-motion: reduce) { .arrow, .press.low { animation: none; } }
 
 /* ---- everything on one phone: this page is only the lower half, so it is flat and leaves out what the show above already says */

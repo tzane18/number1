@@ -80,7 +80,7 @@ node tools/see.mjs --only=<id> --bots=30 --nopics --speed=5 --for=30 --seed=3 --
 node tools/family.mjs --phones=3 --only=<id> --for=70 --out=$WIS_OUT/fam                # real phone pages with thumbs (slower)
 npx tsc --noEmit | grep -E "rounds/_?<id>|custom/<id>"                                  # only your own errors matter
 ```
-`see.mjs` writes `sheet-1.png`... (contact sheets of 16 pictures) and single frames `001.png`...: **look at them with the Read tool, every time**. Use `--every=0.4 --for=20` around the important moment to check motion. Add `--draft` to every run except the last beauty check: no shadows, but almost three times as fast. `--edition=<id>` forces a return visit, `--venue=0..4` moves the evening on. Only a few browsers may run at once on this machine and the others queue, first come first served, so think first, run second, and never start more than one at a time yourself. This machine has no graphics card: the frame rate in tests is low, judge the picture and the timing, not the smoothness.
+`see.mjs` writes `sheet-1.png`... (contact sheets of 16 pictures) and single frames `001.png`...: **look at them with the Read tool, every time**. Use `--every=0.4 --for=20` around the important moment to check motion. Add `--draft` to every run except the last beauty check: no shadows, but almost three times as fast. `--from=45 --for=25` hurries to second 45 of the event without drawing anything and takes pictures from there on: use it for everything that is not at the beginning, it saves you and the others most of the waiting. `--edition=<id>` forces a return visit, `--venue=0..4` moves the evening on. Only a few browsers may run at once on this machine and the others queue, first come first served, so think first, run second, and never start more than one at a time yourself. This machine has no graphics card: the frame rate in tests is low, judge the picture and the timing, not the smoothness.
 
 Work in this order: get it playable end to end with 10 robots; look; fix the camera and the size of things; make the failure funny; escalate; then 3, 4, 20 and 30 players; then a real phone run; then polish set, sound cues, commentary, prize texts. Then look at it once more as a bored teenager and as a confused grandfather, and fix what they would complain about.
 
@@ -123,3 +123,26 @@ Without a TV every phone runs the stage by itself (`src/stage/tape.ts`): the sam
 * A press arrives late. `i.t` says when it happened, up to half a second ago.
 
 `node tools/twins.mjs --only=<id>` plays an event twice, once with the sound on and once without, and compares every step, also in another browser and as a special edition (`<id>:<edition>`). `node tools/phones.mjs` does the same with real phones pages.
+
+## Grand finals
+
+A show ends with one of the finals (`final: true` on the Round), another one every time, and nobody knows which before its card comes down. It is worth about as much as all the events before it together, and it is the last thing a family remembers. So all the laws above count double, and these come on top.
+
+* **60 to 80 seconds** from the curtain to `g.finish` at normal length, about 60 percent of that quick and 150 percent long. Plan everything as shares of one length: `const T = g.span(42, 70, 105)`, and a table of what happens at which share of it.
+* **Open big.** The first five seconds are a camera move that makes the room go "ohh": the scale of the thing, the height, the reveal. Then everybody finds themselves (`g.world.tagAll(g.players)`), and off it goes.
+* **What is earned early is visible and helps at the end, and still anybody can win in the last ten seconds.** Nobody is really out before the last 20 to 25 seconds. The very end is one moment for everybody at the same time.
+* **It ends in its own way.** No final may end like another one. Yours is described in your brief: keep it. The order is always the same: the music stops, a beat of silence, the thing happens, one name. Then two or three seconds of joy, and `g.finish`.
+* **Its seat of honour is part of the joke, not a coronation.** The prize giving with podium, crown and family photograph comes right afterwards and must stay the bigger moment.
+* **Different light.** Every final has its own time of day and its own colours.
+
+`src/stage/rounds/_final.ts` holds what all of them share. Read it first.
+
+* `nasties(g, from, to)` gives you tonight's traps with their time, spread out, signed ("Goose, by Ruth"). `g.traps` holds between none and six of any kind, five pianos are possible, and a final that is played on its own has none, so the house adds some. **These are the surprises in the middle: do not invent others on top**, apart from what your brief says. Work out for each of the three kinds what it does in your world: one glance must explain it, it must be visible for at least a second before it hurts, and it can hit the sender too.
+* `blame(g, n, puppet?)` says whose fault it is, on the TV and on the sender's phone. `rider(g, n.by)` is a small puppet of the sender that rides on the thing.
+* `leaders(g)`: the first three of the evening start with a small advantage that everybody can see. 
+* `rivals(g)`: only they may win. **A creature of the house must never win while two or more real people play.** It leaves in a funny way before the end, and the end is between real people. With one real person the house plays along as a full rival, and the person has a fair chance.
+* `slowed(g, dt)`: slow motion (`g.world.slow`) only slows the picture. Whatever you move yourself needs this.
+* `g.world.own`: where there is no television every phone shows the show itself, in a picture about 390 by 220 points small, or fills the screen when it is turned sideways. If your place is wider than about 22 units, let every phone stay with its own contestant: `g.world.own = (u, shot) => ({ x: u.x, y: u.y + 5, z: 24, lx: u.x, ly: u.y + 1.5, lz: 0, fov: 30 })`, and set it to null for the big moments that everybody should see (the opening, the last one). It only moves the lens of that phone. Nothing in your event may ever read it. Try it with `node tools/see.mjs --only=<id> --own --w=780 --h=440 ...`, where the first contestant is "you".
+* The three people who may sit in front of a phone: somebody who is six, somebody who is ninety, and somebody who is leading by a lot. All three have a real chance, and all three know at any moment how they are doing.
+* `--traps=piano,piano,goose,jelly,piano` in `see.mjs` tests a bad evening, no `--traps` a good one, and `--q='rules=len:-1'` and `len:1`, `lvl:-1`, `lvl:1` the settings.
+

@@ -52,15 +52,17 @@ function oval(x: number, y: number, rx: number, ry: number, turn = 0): string {
   return `M${at(1, 0)}C${at(1, k)} ${at(k, 1)} ${at(0, 1)} ${at(-k, 1)} ${at(-1, k)} ${at(-1, 0)} ${at(-1, -k)} ${at(-k, -1)} ${at(0, -1)} ${at(k, -1)} ${at(1, -k)} ${at(1, 0)}Z`;
 }
 
-/** Cut it out. */
-export function cut(star: Star): Doodle {
+/** One line of a pattern after the other, from the back to the front. For things to wear a line may begin with `<`: this piece goes behind their back, and with `!`: this one is so dark that it hides an eye. */
+export function pieces(id: string, art: string): Stroke[] {
   const s: Stroke[] = [];
-  for (const raw of star.art.split('\n')) {
+  for (const raw of art.split('\n')) {
     const l = raw.trim(); if (!l || l[0] === '#') continue;
-    const m = /^(2 )?\s*([\w-]+)(?:\/(\w+))?(?::(\d+))?\s+([ME].*)$/.exec(l); if (!m) throw new Error(`${star.id}: cannot read "${l}"`);
-    const [, twice, fill, line, wide, path] = m, open = fill === '-', c = ink(line ?? (open ? 'ink' : fill!)), w = Number(wide ?? (line || open ? 14 : 4)), n = (path!.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+    const m = /^([<!]{0,2})\s*(2 )?\s*([\w-]+)(?:\/(\w+))?(?::(\d+))?\s+([ME].*)$/.exec(l); if (!m) throw new Error(`${id}: cannot read "${l}"`);
+    const [, how, twice, fill, line, wide, path] = m, open = fill === '-', c = ink(line ?? (open ? 'ink' : fill!)), w = Number(wide ?? (line || open ? 14 : 4)), n = (path!.match(/-?\d*\.?\d+/g) ?? []).map(Number), more = { ...(how!.includes('<') ? { a: -1 } : {}), ...(how!.includes('!') && !open ? { h: 1 as const } : {}) };
     const p = flat(path![0] === 'E' ? oval(n[0]!, n[1]!, n[2]!, n[3]!, n[4]) : path!);
-    for (const q of twice ? [p, p.map((v, i) => (i % 2 ? v : 1000 - v))] : [p]) s.push(open ? { c, w, p: q } : { c, w, p: q, f: ink(fill!) });
+    for (const q of twice ? [p, p.map((v, i) => (i % 2 ? v : 1000 - v))] : [p]) s.push(open ? { c, w, p: q, ...more } : { c, w, p: q, f: ink(fill!), ...more });
   }
-  return { s, e: star.eyes.map(e => [...e] as [number, number, number]), n: star.id };
+  return s;
 }
+/** Cut it out. */
+export const cut = (star: Star): Doodle => ({ s: pieces(star.id, star.art), e: star.eyes.map(e => [...e] as [number, number, number]), n: star.id });

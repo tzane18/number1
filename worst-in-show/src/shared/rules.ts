@@ -31,7 +31,7 @@ export const KNOBS: { name: string; all: Knob[] }[] = [
     { id: 'lvl', name: 'Difficulty', opts: [[-1, 'Easy'], [0, 'Normal'], [1, 'Hard']] },
     { id: 'pick', name: 'Who picks the next game?', opts: [[0, 'Last place'], [1, 'The host'], [2, 'Everybody'], [3, 'Luck']] },
     { id: 'twist', name: 'Special editions', note: 'The same game with one new rule', opts: [[0, 'Never'], [1, 'Sometimes'], [2, 'Always']] },
-    { id: 'half', name: 'Half time makeover', note: 'Everybody may add to their contestant', opts: YES },
+    { id: 'half', name: 'Half time makeover', note: 'Hats, wings and glasses for everybody', opts: YES },
     { id: 'moan', name: 'Objections', note: 'The loser may argue with the judges', opts: YES },
     { id: 'again', name: 'Slow motion replays', opts: YES },
   ] },
@@ -68,6 +68,7 @@ export interface GameCard {
   /** special editions: id, name, what is different, how often played */ eds: [id: string, name: string, note: string, n: number][];
   /** the edition that comes when nobody asks for a certain one, '' for the plain game */ next: string;
   /** never comes up in a show */ out?: boolean;
-  /** the grand final */ last?: boolean;
+  /** one of the grand finals */ last?: boolean;
+  /** the host has decided that this show ends with it */ due?: boolean;
   /** who in the room would like this one */ fans?: string[];
 }

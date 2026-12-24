@@ -58,7 +58,7 @@ export class Puppet {
   private depth: THREE.MeshDepthMaterial;
 
   constructor(public cut: Cutout, geo: THREE.BufferGeometry) {
-    [this.w, this.h] = bodySize(cut.aspect);
+    [this.w, this.h] = bodySize(cut.aspect, cut.grow);
     this.uni = {
       uSize: { value: new THREE.Vector2(this.w, this.h) }, uBend: { value: 0 }, uStretch: { value: 1 }, uWave: { value: 0 }, uPhase: { value: 0 },
       uFlash: { value: 0 }, uFlashC: { value: this.flashColour }, uGhost: { value: 0 },
@@ -79,7 +79,7 @@ export class Puppet {
   /** Swap in a different drawing without losing the puppet's place in the world. */
   redraw(cut: Cutout) {
     this.cut = cut;
-    [this.w, this.h] = bodySize(cut.aspect);
+    [this.w, this.h] = bodySize(cut.aspect, cut.grow);
     this.uni.uSize.value.set(this.w, this.h);
     this.mat.map = this.depth.map = cut.texture;
     this.mat.needsUpdate = this.depth.needsUpdate = true;
@@ -263,8 +263,8 @@ export class Puppet {
 const V = { a: p3(), b: p3(), c: p3(), d: p3(), e: p3() };
 
 /** Every doodle gets about the same amount of card, so nobody wins by drawing tiny. */
-export function bodySize(aspect: number): [number, number] {
-  const area = 1.75;
+export function bodySize(aspect: number, grow = 1): [number, number] {
+  const area = 1.75 * grow;
   let h = Math.sqrt(area / aspect), w = h * aspect;
   const k = Math.min(1, 2.05 / w, 1.95 / h);
   h *= k; w *= k;

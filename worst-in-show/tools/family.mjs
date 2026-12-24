@@ -65,6 +65,7 @@ async function thumb(p, i) {
   else if (/pick/.test(k)) { const o = p.locator('.opt:not([disabled])'), c = await o.count(); if (c) await o.nth((i + Math.floor(Math.random() * c)) % c).click({ timeout: 800 }); await pause(900); }
   else if (/puff/.test(k)) { await m.move(v.width / 2, v.height * .55); await m.down(); await pause(1100 + 250 * i); await m.up(); await pause(900); }
   else if (/press/.test(k)) { await m.move(v.width / 2, v.height * .55); await m.down(); await pause([120, 700, 1900, 3400][Math.floor(Math.random() * 4)]); await m.up(); await pause(150); }
+  else if (/draw/.test(k) && await p.locator('.dress').isVisible()) { const t = p.locator('.tile'), n = await t.count(); for (let i = 0, m = 1 + Math.floor(Math.random() * 3); i < m && n; i++) { await t.nth(Math.floor(Math.random() * n)).click({ timeout: 900 }).catch(() => {}); await pause(260); } await pause(1500); }
   else if (/draw/.test(k)) { const b = await p.locator('.sheet').boundingBox(); if (b) { await m.move(b.x + b.width * .3, b.y + b.height * .2); await m.down(); for (let q = 0; q < 12; q++) await m.move(b.x + b.width * (.3 + q * .035), b.y + b.height * (.2 + Math.abs(Math.sin(q)) * .1)); await m.up(); } await pause(1500); }
   else if (/hop|wait/.test(k)) { await p.locator('.hop').click({ timeout: 500 }); await pause(500); }
   else if (/keep/.test(k)) await pause(2000);

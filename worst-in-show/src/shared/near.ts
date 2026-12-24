@@ -20,6 +20,8 @@ export interface Near {
   many?: 'lead' | 'follow';
   /** this phone makes the noise of the show itself. Otherwise somebody in the same room does */
   loud?: boolean;
+  /** the name tag of the phone below: `pid` of whoever holds it. Nothing before it has a line */
+  me?(): string;
   /** the code of the room, when several people play */
   code?: string;
   /** the phone that runs the show has its room, and these people are in it from last time */

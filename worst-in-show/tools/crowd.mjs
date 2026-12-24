@@ -18,8 +18,8 @@ const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), dist = process.env.WIS_OUT || join(root, 'dist'), N = +(a.phones || 30), speed = +(a.speed || 1), secs = +(a.for || 100), port = await freePort();
 // the phones borrow the brain of the robots
 mkdirSync(join(dist, 'tmp'), { recursive: true }); const brainFile = join(dist, 'tmp', `brain-${process.pid}.mjs`);
-await build({ stdin: { contents: `export { botThink, newBot, botDoodle, testerName } from './src/stage/bots.ts'; export { Rng } from './src/shared/rng.ts'; export { CALM, gather } from './src/shared/proto.ts'; export { STARS, starOf } from './src/content/stars';`, resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', outfile: brainFile, logLevel: 'error' });
-const { botThink, newBot, botDoodle, testerName, Rng, CALM, gather, STARS, starOf } = await import(pathToFileURL(brainFile).href);
+await build({ stdin: { contents: `export { botThink, newBot, botDoodle, testerName } from './src/stage/bots.ts'; export { Rng } from './src/shared/rng.ts'; export { CALM, gather } from './src/shared/proto.ts'; export { STARS, starOf } from './src/content/stars'; export { outfit, wearAll } from './src/content/wardrobe';`, resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', outfile: brainFile, logLevel: 'error' });
+const { botThink, newBot, botDoodle, testerName, Rng, CALM, gather, STARS, starOf, outfit, wearAll } = await import(pathToFileURL(brainFile).href);
 
 const free = await slot({ light: true }), log = [], say = s => { log.push(s); console.log(s); }; let bad = 0;
 const srv = a.url ? null : spawn(process.execPath, [join(dist, 'server.mjs'), String(port)], { stdio: 'ignore', env: { ...process.env, WIS_LAG: String(a.lag || 0) } });
@@ -61,7 +61,7 @@ class Phone {
       else if (q.kind === 'scribble') { if (q.step && !p.loo) { p.loo = true; send(p, { x: r.int(0, q.opts.length - 1), t }); } else if (!q.step && !p.touched) { p.loo = false; send(p, { i: r.int(0, q.opts.length - 1), t }); } }
       else if (q.kind !== 'keepsake') send(p, { v: 1, n: 1, t });
       return; }
-    botThink(p, dt, this.now(), this.r, send, () => this.doodle);
+    botThink(p, dt, this.now(), this.r, send, () => (p.pad.dress ? { ...wearAll(p.pad.under, outfit(1 + this.r.int(3), n => this.r.int(n))), e: [] } : this.doodle));
   }
 }
 let code = '', page, browser; const phones = [];

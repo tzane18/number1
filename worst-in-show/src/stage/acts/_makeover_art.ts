@@ -1,5 +1,6 @@
 import { Pen, SAMPLES } from '../../content/sketch';
 import type { Lines } from '../../content/lines';
+import { sheet, thingOf } from '../../content/wardrobe';
 import { crownAt } from '../../shared/body';
 import { inkBox, summit, type Doodle, type Stroke } from '../../shared/doodle';
 import type { Rng } from '../../shared/rng';
@@ -19,6 +20,9 @@ const WIG = new Pen(8, 118).scrub(3, 100, 300, 260, 700, 520, 5).oval(0, 24, 330
 const DUCK = new Pen(5, 119).scrub(3, 80, 340, 520, 690, 700, 5).dot(3, 190, 640, 390).oval(0, 22, 510, 620, 230, 140).oval(0, 22, 650, 390, 110, 105).line(2, 50, 760, 400, 850, 410).dot(0, 44, 680, 360).done();
 /** what comes flying out of a changing booth. The number is its height in the world */
 export const JUNK: [Doodle, number][] = [[SOCK, 0.85], [FISH, 0.85], [CHAIR, 1.5], [BOOT, 1], [PANTS, 0.9], [TEAPOT, 0.85], [UMBRELLA, 1.25], [WIG, 0.85], [DUCK, 0.8]];
+
+/** and what comes flying out of the wardrobe */
+export const LOST: [Doodle, number][] = ([['propeller', 0.8], ['tutu', 0.95], ['snorkel', 0.7], ['locks', 1], ['floatie', 0.95], ['boa', 1], ['cone', 0.95], ['bowtie', 0.55]] as const).map(([id, tall]) => [{ s: sheet(thingOf(id)!).map(({ a: _, ...q }) => q), e: [] }, tall]);
 
 export const CHICKEN = new Pen(6, 121).scrub(11, 60, 330, 480, 620, 700, 4).oval(0, 24, 470, 600, 220, 165).line(0, 24, 600, 500, 640, 380, 650, 280).line(0, 24, 690, 560, 760, 440, 775, 320).oval(0, 24, 705, 270, 85, 80).line(1, 50, 650, 190, 690, 140, 710, 190, 760, 140, 770, 200).line(2, 50, 790, 290, 880, 310, 795, 330).line(1, 40, 770, 370, 775, 410).line(0, 22, 270, 560, 170, 440, 230, 640, 140, 600, 260, 690).line(9, 26, 380, 580, 470, 660, 570, 580).eyes([715, 260, 34]).done();
 export const ROSE = new Pen(4, 131).oval(1, 90, 500, 500, 90, 90).oval(0, 24, 500, 500, 160, 150).done();
@@ -73,6 +77,17 @@ export const makeoverLines: Lines = {
   'mk.last': [{ w: 'R', t: 'We are now waiting for {p}.' }, { w: 'R', t: '{p}. The whole of Paris is waiting.' }, { w: 'R', t: 'One curtain remains. Good evening, {p}.' }],
   'mk.open': [{ w: 'R', t: 'Lights. Music. Trousers.' }, { w: 'R', t: 'This is fashion. Try to look bored.' }, { w: 'D', t: 'Front row! I am in the front row!' }],
   'mk.walk': [{ w: 'R', t: 'Fearless. {p}.' }, { w: 'R', t: 'And this is {p}.' }, { w: 'R', t: 'Paris fainted. {p}!' }, { w: 'R', t: 'Bold. Expensive. {p}.' }],
+  // what somebody has put on, one key for every drawer of the wardrobe
+  'mk.x.hats': [{ w: 'R', t: 'The hat arrives first. Then {p}.' }, { w: 'D', t: 'What a hat! I would live in that hat!' }],
+  'mk.x.fun': [{ w: 'R', t: 'There is something on your head, {p}.' }, { w: 'D', t: 'It is on the head! Why is it on the head?' }],
+  'mk.x.hair': [{ w: 'R', t: 'The hair has its own dressing room.' }, { w: 'D', t: 'That hair deserves a prize of its own!' }],
+  'mk.x.eyes': [{ w: 'R', t: 'Stylish. And completely blind.' }, { w: 'D', t: 'Too cool! Somebody open a window!' }],
+  'mk.x.face': [{ w: 'R', t: 'Is that real? Nobody pull it.' }, { w: 'D', t: 'A new face! I love the new face!' }],
+  'mk.x.neck': [{ w: 'R', t: 'A touch of elegance, just below the chin.' }, { w: 'D', t: 'Ooh, fancy! Is somebody getting married?' }],
+  'mk.x.back': [{ w: 'R', t: 'Purely for decoration. Please do not jump, {p}.' }, { w: 'D', t: 'Fasten your seat belts! We are taking off!' }],
+  'mk.x.extras': [{ w: 'R', t: 'Practical? No. Necessary? Certainly.' }, { w: 'D', t: 'I need one of those! I need two of those!' }],
+  'mk.x.drawn': [{ w: 'R', t: 'Handmade. The hands were in a hurry.' }, { w: 'R', t: 'An original. There is no second one.' }],
+  'mk.x.none': [{ w: 'R', t: 'Nothing new at all. How daring, {p}.' }],
   'mk.squad': [{ w: 'R', t: 'Straight from Milan, by bus.' }, { w: 'D', t: 'Yes! Give me shoulders!' }, { w: 'R', t: 'Everyone will be wearing this by Tuesday.' }],
   'mk.oops': [{ w: 'R', t: 'That was deliberate. That is fashion.' }, { w: 'D', t: 'Keep smiling! Nobody noticed! Everybody noticed!' }, { w: 'R', t: 'Do not clap. It only encourages gravity.' }],
   'mk.bow': [{ w: 'R', t: 'I am not crying. It is the glitter.' }, { w: 'D', t: 'And the chicken! Give it up for the chicken!' }],

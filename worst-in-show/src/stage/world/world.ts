@@ -46,6 +46,14 @@ export class World {
   private goal: Shot = { ...this.shot };
   private from: Shot | null = null; private moveT = 0; private moveFor = 0; private follow = 5;
   private trauma = 0; private kick = 0;
+  /**
+   * Where there is no television, every phone may stay with its own contestant. A round sets this: it gets that contestant and the shot everybody shares,
+   * and answers with what to see instead, or null for the shared one. On a television nothing happens. Only this one lens moves, nobody else hears of it,
+   * and nothing in a show may ever ask where it is.
+   */
+  own: ((u: Puppet, shot: Readonly<Shot>) => Partial<Shot> | null) | null = null;
+  /** whose phone this is, and nobody on a television */ owner: Player | null = null;
+  private lean = 0; private mine: Shot = { ...HOME };
   /** seconds of frozen puppets left, for impacts */
   private stop = 0;
   slow = 1;
@@ -222,6 +230,7 @@ export class World {
   private paints: ((dt: number) => void)[] = []; private dry = 0;
   /** Clear the stage completely. */
   strike() {
+    this.own = null; this.lean = 0;
     for (const t of this.tags.values()) t.dispose();
     this.tags.clear(); this.names.clear(); this.byPlayer.clear(); this.crew.clear(); this.bits.clear();
     for (const p of this.props) p.dispose();
@@ -239,7 +248,7 @@ export class World {
 
   /** seconds that have passed in here */ get time() { return this.t; }
   /** In a show on several phones every scene begins from the same picture, whoever has or has not seen the one before. */
-  still(t = this.t) { this.t = this.tapeAt = t; this.shot = { ...HOME }; this.goal = { ...HOME }; this.from = null; this.moveT = this.moveFor = this.kick = 0; this.follow = 5; this.light('day'); }
+  still(t = this.t) { this.own = null; this.lean = 0; this.t = this.tapeAt = t; this.shot = { ...HOME }; this.goal = { ...HOME }; this.from = null; this.moveT = this.moveFor = this.kick = 0; this.follow = 5; this.light('day'); }
 
   frame(dt: number) { this.step(dt); this.draw(); }
   /** Everybody and everything moves on by this much. */
@@ -254,18 +263,26 @@ export class World {
     const s = this.shot, g = this.goal, keys = ['x', 'y', 'z', 'lx', 'ly', 'lz', 'fov'] as const;
     if (this.from) { this.moveT += dt; const k = smooth(this.moveT / this.moveFor); for (const q of keys) s[q] = lerp(this.from[q], g[q], k); if (this.moveT >= this.moveFor) this.from = null; }
     else for (const q of keys) s[q] = damp(s[q], g[q], this.follow, dt);
+    const v = this.owned(s, dt);
     this.trauma = Math.max(0, this.trauma - dt * 1.35); this.kick = damp(this.kick, 0, 7, dt);
     const sh = this.trauma * this.trauma, n = (k: number) => Math.sin(this.t * 43 * k + k * 9) * Math.cos(this.t * 29 * k + k);
     // narrow windows (tablets) pull back so nothing important falls off the sides
-    const wide = clamp((16 / 9) / this.cam.aspect, 1, 1.6), px = s.lx + (s.x - s.lx) * wide, py = s.ly + (s.y - s.ly) * wide, pz = s.lz + (s.z - s.lz) * wide;
+    const wide = clamp((16 / 9) / this.cam.aspect, 1, 1.6), px = v.lx + (v.x - v.lx) * wide, py = v.ly + (v.y - v.ly) * wide, pz = v.lz + (v.z - v.lz) * wide;
     this.cam.position.set(px + n(1) * sh * 0.5, py + n(1.3) * sh * 0.45, pz);
-    this.cam.lookAt(s.lx + n(0.8) * sh * 0.3, s.ly + n(1.1) * sh * 0.3, s.lz);
+    this.cam.lookAt(v.lx + n(0.8) * sh * 0.3, v.ly + n(1.1) * sh * 0.3, v.lz);
     this.cam.rotateZ(n(0.7) * sh * 0.02);
-    const fov = s.fov - this.kick; if (Math.abs(fov - this.cam.fov) > 0.001 || this.asp !== this.cam.aspect) { this.cam.fov = fov; this.asp = this.cam.aspect; this.cam.updateProjectionMatrix(); }
+    const fov = v.fov - this.kick; if (Math.abs(fov - this.cam.fov) > 0.001 || this.asp !== this.cam.aspect) { this.cam.fov = fov; this.asp = this.cam.aspect; this.cam.updateProjectionMatrix(); }
     // after the camera, so that scenery which travels with the view is never a frame behind
     for (const f of this.ticks) f(act, this.t);
-    this.sun.target.position.set(s.lx, s.ly * 0.4, s.lz); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 50);
+    this.sun.target.position.set(v.lx, v.ly * 0.4, v.lz); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 50);
     for (const [u, t] of [...this.tags]) if (!t.update(dt, u, this.cam)) { t.dispose(); this.tags.delete(u); const n = this.names.get(u); if (n) { this.tag(u, n.text, n); this.tags.get(u)?.update(0, u, this.cam); } }
+  }
+  /** The shared shot, or the way from it to the owner of this phone and back. */
+  private owned(s: Shot, dt: number): Shot {
+    const u = this.own && this.owner && !this.replaying ? this.byPlayer.get(this.owner) : undefined, want = u ? this.own!(u, s) : null, keys = ['x', 'y', 'z', 'lx', 'ly', 'lz', 'fov'] as const;
+    if (want) { if (this.lean < 0.001) this.mine = { ...s }; const g = { ...s, ...want }; for (const q of keys) this.mine[q] = damp(this.mine[q], g[q], 5, dt); }
+    this.lean = want ? Math.min(1, this.lean + dt * 1.6) : Math.max(0, this.lean - dt * 1.6); if (this.lean <= 0) return s;
+    const k = smooth(this.lean), out = { ...s }; for (const q of keys) out[q] = lerp(s[q], this.mine[q], k); return out;
   }
   /** And this is what it looks like. */
   draw() {

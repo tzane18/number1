@@ -2,8 +2,8 @@
  * A doodle is a short list of finger strokes in a 1000 x 1000 square, plus where its eyes go.
  * It stays vector data all the way to the TV, so it can wobble, be cut out of paper and be measured.
  */
-export interface Stroke { /** palette index */ c: number; /** width in units */ w: number; /** x0,y0,x1,y1,... */ p: number[]; /** a closed shape, coloured in with this ink. A point that is there twice makes a corner */ f?: number }
-export interface Doodle { s: Stroke[]; /** eyes: x, y, radius */ e: [number, number, number][]; /** one of the ready made characters, see content/cast */ n?: string }
+export interface Stroke { /** palette index */ c: number; /** width in units */ w: number; /** x0,y0,x1,y1,... */ p: number[]; /** a closed shape, coloured in with this ink. A point that is there twice makes a corner */ f?: number; /** something they wear: every piece with the same number is part of the same thing. Below zero it goes behind their back */ a?: number; /** dark enough to hide an eye that is behind it */ h?: 1 }
+export interface Doodle { s: Stroke[]; /** eyes: x, y, radius */ e: [number, number, number][]; /** one of the ready made characters, see content/cast */ n?: string; /** the names of what they wear, see content/wardrobe. The first one has the number 1 in the strokes */ o?: string[] }
 
 export const PAPER = 1000;
 
@@ -19,8 +19,11 @@ const MAX_POINTS = 5200;
 
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
-/** Never trust a phone: clamp everything into a drawing that is safe to render. */
-export function cleanDoodle(raw: unknown): Doodle {
+/** so many things can be worn at once */
+export const MOST = 8;
+
+/** Never trust a phone: clamp everything into a drawing that is safe to render. Somebody who has been dressed may have more points. */
+export function cleanDoodle(raw: unknown, most = MAX_POINTS): Doodle {
   const out: Doodle = { s: [], e: [] };
   const r = raw as Partial<Doodle> | null;
   if (!r || typeof r !== 'object') return out;
@@ -28,10 +31,11 @@ export function cleanDoodle(raw: unknown): Doodle {
   if (Array.isArray(r.s)) for (const k of r.s.slice(0, MAX_STROKES)) {
     if (!k || !Array.isArray(k.p) || k.p.length < 2) continue;
     const p: number[] = [];
-    for (let i = 0; i + 1 < k.p.length && total < MAX_POINTS; i += 2, total++) p.push(Math.round(num(k.p[i], -40, 1040, 500)), Math.round(num(k.p[i + 1], -40, 1040, 500)));
-    if (p.length >= 2) out.s.push({ c: Math.round(num(k.c, 0, INKS.length - 1, 0)), w: Math.round(num(k.w, 4, 140, 22)), p, ...(typeof k.f === 'number' && p.length >= 6 ? { f: Math.round(num(k.f, 0, INKS.length - 1, 0)) } : {}) });
+    for (let i = 0; i + 1 < k.p.length && total < most; i += 2, total++) p.push(Math.round(num(k.p[i], -40, 1040, 500)), Math.round(num(k.p[i + 1], -40, 1040, 500)));
+    if (p.length >= 2) out.s.push({ c: Math.round(num(k.c, 0, INKS.length - 1, 0)), w: Math.round(num(k.w, 4, 140, 22)), p, ...(typeof k.f === 'number' && p.length >= 6 ? { f: Math.round(num(k.f, 0, INKS.length - 1, 0)) } : {}), ...(typeof k.a === 'number' && Math.round(num(k.a, -MOST, MOST, 0)) ? { a: Math.round(num(k.a, -MOST, MOST, 0)) } : {}), ...(k.h === 1 && typeof k.f === 'number' ? { h: 1 as const } : {}) });
   }
   if (typeof r.n === 'string' && /^[a-z]{2,14}$/.test(r.n)) out.n = r.n;
+  if (Array.isArray(r.o) && out.s.some(s => s.a)) out.o = r.o.slice(0, MOST).map(q => (typeof q === 'string' && /^[a-z]{2,14}$/.test(q) ? q : 'thing'));
   if (Array.isArray(r.e)) for (const e of r.e.slice(0, 6)) if (Array.isArray(e)) out.e.push([Math.round(num(e[0], 0, 1000, 500)), Math.round(num(e[1], 0, 1000, 400)), Math.round(num(e[2], 24, 160, 64))]);
   return out;
 }
@@ -54,6 +58,21 @@ export function track(s: Stroke): number[] {
 
 /** The line really goes there and can be seen. White is a rubber, except where it is the colour of a cut out shape. */
 export const inked = (s: Stroke) => s.c !== 11 || s.f !== undefined;
+/** Somebody without anything they have put on. */
+export const bare = (d: Doodle): Doodle => { if (!d.s.some(s => s.a)) return d; const { o: _, ...rest } = d; return { ...rest, s: d.s.filter(s => !s.a) }; };
+/**
+ * Somebody, and everything they have put on, in the right order: what is behind their back, themselves, what is in front of them.
+ * Lines that belong to nothing were drawn by hand, and count as one more thing.
+ */
+export function dressUp(d: Doodle, more: readonly Stroke[], names: readonly string[] = []): Doodle {
+  const own = bare(d), o = names.slice(0, MOST); let mine = 0;
+  const s = more.map(q => { if (q.a) return q; if (!mine) { mine = Math.min(MOST, o.length + 1); o[mine - 1] = o[mine - 1] ?? 'drawn'; } return { ...q, a: mine }; });
+  return { ...own, s: [...s.filter(q => q.a! < 0), ...own.s, ...s.filter(q => q.a! > 0)], ...(s.length ? { o } : {}) };
+}
+/** Is there something dark in front of this eye? */
+export function shaded(d: Doodle, x: number, y: number): boolean {
+  return d.s.some(s => { if (!s.h) return false; let on = false; const p = track(s); for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const ay = p[i + 1]!, by = p[j + 1]!; if (ay > y !== by > y && x < ((p[j]! - p[i]!) * (y - ay)) / (by - ay) + p[i]!) on = !on; } return on; });
+}
 /** The highest point of a drawing: where a hat belongs. */
 export function summit(d: Doodle): { x: number; y: number } | null {
   let y = Infinity, x = 500; for (const s of d.s) if (inked(s)) for (let i = 0, p = track(s); i < p.length; i += 2) if (p[i + 1]! < y) { y = p[i + 1]!; x = p[i]!; }
@@ -108,7 +127,7 @@ export function paintInk(ctx: Ctx, d: Doodle, jit = 0, seed = 0) {
   d.s.forEach((s, k) => {
     // everything on a ready made character moves as one, or its nose would crawl about its face
     if (s.f !== undefined) { loopPath(ctx, s.p, jit, seed); ctx.fillStyle = INKS[s.f]!; ctx.fill(); if (s.c === s.f) return; }
-    else strokePath(ctx, s.p, d.n ? jit * 0.3 : jit, seed + k * 17);
+    else strokePath(ctx, s.p, d.n || s.a ? jit * 0.3 : jit, seed + k * 17);
     ctx.strokeStyle = INKS[s.c]!;
     ctx.lineWidth = s.w;
     ctx.stroke();

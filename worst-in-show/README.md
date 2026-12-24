@@ -32,7 +32,7 @@ You need [Node.js](https://nodejs.org) 20 or newer and this folder on the laptop
 | `src/solo` | Everything on one phone: the page that holds the TV and the phone, with the relay running inside it |
 | `src/phones` | Several phones without a TV: the same two halves, the invitation, and the line that brings the news for the picture |
 | `src/server` | The relay. The same class runs on Cloudflare and on a laptop |
-| `src/content` | What the announcers say, and `stars`: more than sixty ready made characters, cut out of coloured paper in code |
+| `src/content` | What the announcers say, `stars`: more than sixty ready made characters, and `wardrobe`: everything they can wear at half time, all of it cut out of coloured paper in code |
 | `tools` | Build, robots that play the game, pictures of every moment, load tests |
 | `docs` | [Why it is the way it is](docs/DESIGN.md), [research](docs/research.md), [how to build an event](docs/ROUND_GUIDE.md), [the prompts behind the decisions](docs/prompts/README.md), [deploying](docs/DEPLOY.md), [sound credits](docs/audio-credits.md) |
 
@@ -47,6 +47,7 @@ node tools/phones.mjs --phones=3 --for=120 --out=/tmp/phones      # no TV: three
 node tools/menu.mjs --out=/tmp/menu                               # the list of games and the settings
 node tools/gallery.mjs --out=/tmp/gallery                         # picking a character, two people who want the same one, changing one's mind
 node tools/stars.mjs --out=/tmp/stars.png                         # all the ready made characters in one picture
+node tools/wardrobe.mjs --out=/tmp/wardrobe.png                   # all the clothes, on several kinds of people
 node tools/crowd.mjs --phones=30 --for=100 --speed=3 --chaos      # a full living room over the real relay
-npm test                                                          # the relay, which must never fail on the night, and the characters
+npm test                                                          # the relay, which must never fail on the night, the characters and their clothes
 ```

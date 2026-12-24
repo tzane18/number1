@@ -1,5 +1,5 @@
 import { STARS } from '../content/stars';
-import { inkBox, inked, track, wob, type Doodle, type Stroke } from './doodle';
+import { bare, inkBox, inked, track, wob, type Doodle, type Stroke } from './doodle';
 
 /**
  * What a drawing is like to compete as. The shape somebody drew nudges how their contestant behaves in
@@ -14,11 +14,11 @@ export interface Body {
   /** 0..1, how round the outline is. Round things roll */ round: number;
   /** what the form guide says: "Built like a wardrobe" */ title: string;
 }
-const N = 44;
+const GRID = 44, N = GRID;
 const near = (v: number, mid: number, span: number) => Math.max(0.82, Math.min(1.2, 1 + ((v - mid) / span) * 0.2));
 
 /** Filled silhouette of a drawing on a small grid, 1 inside. */
-export function silhouette(d: Doodle): { g: Uint8Array; n: number; w: number; h: number } {
+export function silhouette(d: Doodle, N = GRID): { g: Uint8Array; n: number; w: number; h: number } {
   const g = new Uint8Array(N * N), b = inkBox(d); if (!b) return { g, n: N, w: 1, h: 1 };
   const k = (N - 4) / Math.max(b.w, b.h);
   const mark = (x: number, y: number, r: number) => { const cx = (x - b.x) * k + 2, cy = (y - b.y) * k + 2, q = Math.max(0.6, r * k); for (let j = Math.max(0, Math.floor(cy - q)); j <= Math.min(N - 1, Math.ceil(cy + q)); j++) for (let i = Math.max(0, Math.floor(cx - q)); i <= Math.min(N - 1, Math.ceil(cx + q)); i++) if ((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2 <= (q + 0.4) ** 2) g[j * N + i] = 1; };
@@ -68,20 +68,22 @@ export function crownAt(d: Doodle): { x: number; y: number } {
   return { x, y: b.y + (j - 2) * k };
 }
 /**
- * A ready made character fills its paper up to the edge, and then there is no room for a hat. So it moves down and gets smaller. On the
- * stage nobody can tell, because a contestant is always cut out along its own outline and shown as big as everybody else.
+ * Whoever fills their paper up to the edge has no room for a hat. So they move down and get smaller. On the stage nobody can tell,
+ * because a contestant is always cut out along its own outline and shown as big as everybody else. What they wear comes along.
  */
-export function roomy(d: Doodle): Doodle {
+export function roomy(d: Doodle, wide = 720, tall = 700): Doodle {
   // a dot is a line of one unit. If both of its ends are rounded to the same place, nothing is painted at all
   const dot = (p: number[]) => { if (p.length > 2 && p.every((v, i) => v === p[i % 2])) p[p.length - 2]!++; return p; };
-  const b = d.n ? inkBox(d) : null; if (!b) return d; const k = Math.min(1, 700 / b.h, 720 / b.w), cx = b.x + b.w / 2, low = b.y + b.h, X = (v: number) => Math.round(500 + (v - cx) * k), Y = (v: number) => Math.round(960 + (v - low) * k);
+  const b = inkBox(bare(d)); if (!b) return d; const k = Math.min(1, tall / b.h, wide / b.w), cx = b.x + b.w / 2, low = b.y + b.h, X = (v: number) => Math.round(500 + (v - cx) * k), Y = (v: number) => Math.round(960 + (v - low) * k);
+  if (k === 1 && Math.abs(cx - 500) < 2 && Math.abs(low - 960) < 2) return d;
   return { ...d, s: d.s.map(s => ({ ...s, w: Math.max(4, Math.round(s.w * k)), p: dot(s.p.map((v, i) => (i % 2 ? Y(v) : X(v)))) })), e: d.e.map(([x, y, r]) => [X(x), Y(y), Math.round(r * k)] as [number, number, number]) };
 }
 /** A sticking plaster for every disaster and a crown for whoever is in front. */
 export function dressed(d: Doodle, wear: { plasters: number; crown: boolean }): Doodle {
   if (!wear.plasters && !wear.crown) return d;
-  const b = inkBox(d); if (!b) return d;
-  const s: Stroke[] = [...d.s], { g, w, h } = silhouette(d), k = Math.max(b.w, b.h) / Math.max(w, h), size = Math.max(b.w, b.h);
+  // plasters go on the body, not on a pair of wings, below whatever is worn, and they stay where they are when somebody puts on a hat
+  const plain = bare(d), b = inkBox(plain); if (!b) return d;
+  const s: Stroke[] = [], { g, w, h } = silhouette(plain), k = Math.max(b.w, b.h) / Math.max(w, h), size = Math.max(b.w, b.h), first = d.s.findIndex(q => (q.a ?? 0) > 0), cloth = first < 0 ? d.s.length : first;
   // on a ready made character: below the mouth, which is about a quarter of the height below the eyes, and not one on top of the other
   const chin = Math.min(b.y + b.h * 0.84, Math.max(b.y + b.h * 0.55, ...d.e.map(e => e[1] + e[2] + b.h * 0.27))), had: [number, number][] = [];
   for (let i = 0; i < Math.min(7, wear.plasters); i++) {
@@ -93,11 +95,12 @@ export function dressed(d: Doodle, wear: { plasters: number; crown: boolean }): 
     for (const q of [0, Math.PI / 2]) { const cx = Math.cos(an + q) * L, cy = Math.sin(an + q) * L; s.push({ c: 0, w: Math.min(140, W + 12), p: [x - cx, y - cy, x + cx, y + cy].map(Math.round) }, { c: PLASTER, w: Math.min(140, W), p: [x - cx, y - cy, x + cx, y + cy].map(Math.round) }); }
     s.push({ c: 0, w: 7, p: [x - 6, y - 5, x - 5, y - 4].map(Math.round) }, { c: 0, w: 7, p: [x + 7, y + 6, x + 8, y + 7].map(Math.round) });
   }
+  s.unshift(...d.s.slice(0, cloth)); s.push(...d.s.slice(cloth));
   if (wear.crown) {
     // find the highest ink and sit the crown on it
     let ty = 0; while (ty < N && !g.subarray(ty * N, ty * N + N).some(v => v)) ty++;
     let l = N, r = 0; for (let j = ty; j < Math.min(N, ty + 3); j++) for (let i = 0; i < N; i++) if (g[j * N + i]) { l = Math.min(l, i); r = Math.max(r, i); }
-    const at = d.n ? crownAt(d) : null, cx = at ? at.x : b.x + ((l + r) / 2 - 2) * k, cy = (at ? at.y : b.y + (ty - 2) * k) + size * 0.03, q = size * 0.13;
+    const at = d.n || plain !== d ? crownAt(d) : null, cx = at ? at.x : b.x + ((l + r) / 2 - 2) * k, cy = (at ? at.y : b.y + (ty - 2) * k) + size * 0.03, q = size * 0.13;
     const p = [-q, 0, -q * 1.15, -q * 1.15, -q * 0.45, -q * 0.55, 0, -q * 1.4, q * 0.45, -q * 0.55, q * 1.15, -q * 1.15, q, 0, -q, 0].map((v, i) => Math.round(v + (i % 2 ? cy : cx)));
     const f = [-q * 0.8, -q * 0.18, q * 0.8, -q * 0.18, q * 0.75, -q * 0.4, -q * 0.75, -q * 0.4].map((v, i) => Math.round(v + (i % 2 ? cy : cx)));
     s.push({ c: GOLD, w: Math.round(q * 0.62), p: f }, { c: GOLD, w: Math.round(q * 0.42), p }, { c: 0, w: Math.max(9, Math.round(size * 0.014)), p });

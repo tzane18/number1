@@ -11,11 +11,11 @@ import { h, Hud } from './ui/hud';
 import { World } from './world/world';
 import { choose } from './acts/choose';
 import { duel, trial } from './acts/objection';
-import { ROUNDS } from './programme';
+import { FINALS, ROUNDS } from './programme';
 import { Follow, Lead, type Stage } from './tape';
 
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
-const opt: Options = { bots: num('bots', 0), stars: q.has('stars') ? num('stars', 0) : undefined, auto: q.has('auto'), only: (q.get('only') ?? '').split(',').filter(Boolean), host: q.get('host') ?? '', code: q.get('code') ?? undefined, seed: q.has('seed') ? num('seed', 1) : undefined, events: num('events', ALONE ? 3 : 4), fill: q.has('fill'), edition: q.get('edition') ?? undefined, venue: q.has('venue') ? num('venue', 0) : undefined, traps: (q.get('traps') ?? '').split(',').filter(Boolean), played: (q.get('played') ?? '').split(',').filter(Boolean), rules: { ...Object.fromEntries((q.get('rules') ?? '').split(',').filter(Boolean).map(s => s.split(':')).map(([k, v]) => [k, Number(v)])), ...(q.has('level') ? { lvl: num('level', 0) } : {}), ...(q.has('length') ? { len: num('length', 0) } : {}) }, help: (q.get('help') ?? '').split(',').filter(Boolean) };
+const opt: Options = { bots: num('bots', 0), stars: q.has('stars') ? num('stars', 0) : undefined, auto: q.has('auto'), only: (q.get('only') ?? '').split(',').filter(Boolean), host: q.get('host') ?? '', code: q.get('code') ?? undefined, seed: q.has('seed') ? num('seed', 1) : undefined, events: num('events', ALONE ? 3 : 4), fill: q.has('fill'), edition: q.get('edition') ?? undefined, venue: q.has('venue') ? num('venue', 0) : undefined, traps: (q.get('traps') ?? '').split(',').filter(Boolean), finale: q.get('final') ?? undefined, own: q.has('own'), played: (q.get('played') ?? '').split(',').filter(Boolean), rules: { ...Object.fromEntries((q.get('rules') ?? '').split(',').filter(Boolean).map(s => s.split(':')).map(([k, v]) => [k, Number(v)])), ...(q.has('level') ? { lvl: num('level', 0) } : {}), ...(q.has('length') ? { len: num('length', 0) } : {}) }, help: (q.get('help') ?? '').split(',').filter(Boolean) };
 
 document.getElementById('boot')?.remove();
 // whoever was still waiting for something when the host moved on: nothing is wrong
@@ -89,7 +89,7 @@ function frame() {
 async function begin() {
   await Promise.all([document.fonts.load('400 40px Abril'), document.fonts.load('800 40px Shantell'), STEADY ? sound.sure() : null]).catch(() => {});
   show = new Show(clock, world, hud, sound, opt); clock.onSlip = ms => show.slipped(ms);
-  Object.assign(window, { wis: { show, beat, lead, follow, clock, world, sound, hud, acts: { choose, trial, duel }, ROUNDS } });
+  Object.assign(window, { wis: { show, beat, lead, follow, clock, world, sound, hud, acts: { choose, trial, duel }, ROUNDS, FINALS } });
   hud.shut = true; const curtain = document.querySelector('.curtain')!; curtain.classList.add('shut', 'moving');
   requestAnimationFrame(frame);
   if (NEAR?.many === 'lead' && NEAR.room) { const tellRoom = () => { if (show.joinInfo.code) NEAR!.room!(show.joinInfo.code, show.players.filter(p => !p.bot).map(p => p.name)); else setTimeout(tellRoom, 60); }; tellRoom(); }

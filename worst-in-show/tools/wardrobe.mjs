@@ -1,0 +1,36 @@
+// Look at the things to wear:   node tools/wardrobe.mjs [ids or files, "tophat shades" or "hats"] [--on=fox,burger,potato] [--out=/tmp/wardrobe.png] [--small]
+// Every thing on the dummy it is drawn on, then on real contestants as the stage shows them, then as the tile on a phone.
+// --small: only the tiles and the dummy, many next to each other. --all: one thing on every ready made character.
+import { build } from 'esbuild';
+import { createRequire } from 'node:module';
+import { readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const { chromium } = createRequire(import.meta.url)('playwright'), root = resolve(fileURLToPath(import.meta.url), '../..'), argv = process.argv.slice(2), ids = argv.filter(a => !a.startsWith('--')).flatMap(a => a.split(/[ ,]+/)), opt = k => argv.find(a => a.startsWith(`--${k}=`))?.split('=').slice(1).join('=');
+const files = readdirSync(root + '/src/content/wardrobe').filter(f => f.endsWith('.ts') && f !== 'index.ts').map(f => f.slice(0, -3)), mine = ids.filter(i => files.includes(i)), use = mine.length ? mine : files;
+const code = `import { papercut } from './src/shared/papercut'; import { eye, still } from './src/phone/mini'; import { cleanDoodle, dressUp, inkBox } from './src/shared/doodle'; import { DUMMY } from './src/shared/fit'; import { put, sheet } from './src/content/wardrobe'; import { STARS, starOf } from './src/content/stars'; import { roomy } from './src/shared/body'; import { SAMPLES } from './src/content/sketch';
+${use.map((f, i) => `import * as f${i} from './src/content/wardrobe/${f}';`).join('\n')}
+const all = [${use.map((_, i) => `...Object.values(f${i}).flatMap(d => d.things ?? [])`).join(', ')}], want = ${JSON.stringify(ids.filter(i => !files.includes(i)))}, list = want.length ? want.map(i => all.find(s => s.id === i) ?? { id: i + '?', missing: 1 }) : all, small = ${argv.includes('--small')}, everybody = ${argv.includes('--all')};
+const DRAWN = { horse: 0, potato: 1, stick: 2, cat: 3, fish: 4, house: 5 }, who = i => (i === 'dummy' ? DUMMY : i in DRAWN ? roomy(SAMPLES[DRAWN[i]], 600, 640) : roomy(starOf(i), 600, 640)), on = ${JSON.stringify((opt('on') ?? '').split(',').filter(Boolean))};
+const SETS = [['fox', 'burger', 'potato', 'queen'], ['agent', 'avocado', 'cat', 'penguin'], ['gran', 'cactus', 'horse', 'astronaut'], ['rocker', 'elephant', 'house', 'cupcake'], ['robot', 'giraffe', 'stick', 'mermaid']], notes = [], SHOES = ['#e5342b', '#2563d9', '#ffc61a', '#23994a', '#8a3fd1'];
+document.body.style.cssText = 'margin:0;padding:14px;background:#fff6e2;font:600 17px sans-serif;display:grid;grid-template-columns:repeat(' + (small ? 6 : everybody ? 8 : 6) + ',max-content);gap:10px';
+const figure = (d, W, H, n) => { const k = papercut(d, W > 200 ? 512 : 320), c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2; c.style.cssText = 'width:' + W + 'px;height:' + H + 'px;display:block'; const g = c.getContext('2d'); g.scale(2, 2); g.lineCap = 'round'; const u = W / 330 * 1.1;
+  let h = Math.sqrt(1.75 / k.aspect), w = h * k.aspect; const q = Math.min(1, 2.05 / w, 1.95 / h) * 148 * u; h *= q; w *= q; const leg = 0.62 * 148 * 0.86 * u, fy = H - 22 * u, by = fy - leg, bx = W / 2;
+  for (const [i, l] of k.legs.entries()) { const x = bx + (l.x - 0.5) * w, y = by - l.y * h; g.strokeStyle = '#1d1a26'; g.lineWidth = 9 * u; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (i ? 5 : -5), fy - 40 * u, x, fy); g.stroke(); g.fillStyle = SHOES[n % 5]; g.lineWidth = 3 * u; g.beginPath(); g.ellipse(x + (i ? 7 : -7) * u, fy + 4 * u, 21 * u, 12 * u, 0, 0, 7); g.fill(); g.stroke(); }
+  g.drawImage(k.still, bx - w / 2, by - h, w, h); for (const e of k.eyes) eye(g, bx + (e.x - 0.5) * w, by - e.y * h, e.r * h, 0.2, 0.35);
+  for (const [i, a] of k.arms.entries()) { const o = i ? 1 : -1, x = bx + (a.x - 0.5) * w, y = by - a.y * h; g.strokeStyle = '#1d1a26'; g.lineWidth = 9 * u; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + o * 34 * u, y + 8 * u, x + o * 32 * u, y + 48 * u); g.stroke(); g.fillStyle = '#fff'; g.lineWidth = 3 * u; g.beginPath(); g.arc(x + o * 32 * u, y + 56 * u, 13 * u, 0, 7); g.fill(); g.stroke(); } return c; };
+const cell = (n, text, ...c) => { const box = document.createElement('div'); box.style.cssText = 'text-align:center;background:' + ['#8fc46a', '#d8894e', '#6aa8c9', '#b98ad0'][n % 4] + ';border-radius:12px;padding:6px'; box.append(...c); if (text) { const t = document.createElement('div'); t.textContent = text; box.append(t); } document.body.append(box); };
+const tile = t => { const c = still({ s: sheet(t), e: [] }, 200, true), b = document.createElement('div'); b.style.cssText = 'width:86px;height:86px;margin:auto;background:#fff;border-radius:16px;display:grid;place-items:center'; c.style.cssText = 'max-width:70px;max-height:70px'; b.append(c); return b; };
+list.forEach((t, n) => { if (t.missing) { cell(n, t.id); return; }
+  try {
+    const s = sheet(t), pts = s.reduce((a, q) => a + q.p.length / 2, 0), b = inkBox({ s, e: [] }), dressed = i => { const d = who(i); return dressUp(d, put(t, d, 1), [t.id]); }, raw = { s: s, e: [[500, 500, 60]] };
+    notes.push([t.id, t.on, s.length + ' pieces', pts + ' points', JSON.stringify(s).length + ' letters', 'box ' + [b.x, b.y, b.x + b.w, b.y + b.h].map(Math.round).join(' '), cleanDoodle(raw).s.length === s.length && cleanDoodle(raw).s.every((q, i) => ['c', 'w', 'f', 'a', 'h'].every(k => q[k] === s[i][k]) && String(q.p) === String(s[i].p)) ? '' : 'CHANGED BY CLEANING', pts > 330 ? 'TOO MANY POINTS' : '', b.x < 14 || b.y < 14 || b.x + b.w > 986 || b.y + b.h > 986 ? 'OUTSIDE THE PAPER' : '']);
+    if (everybody) { STARS.forEach((q, i) => cell(i, q.id, figure(dressed(q.id), 170, 206, i))); return; }
+    if (small) { cell(n, t.name, figure(dressed('dummy'), 200, 243, n), tile(t)); return; }
+    cell(n, t.name + ' (' + t.on + ')', figure(dressed('dummy'), 250, 304, n)); (on.length ? on : SETS[n % SETS.length]).slice(0, 4).forEach(i => cell(n, i, figure(dressed(i), 200, 243, n))); cell(n, 'tile', tile(t));
+  } catch (e) { cell(n, t.id + ': ' + e.message); notes.push([t.id, 'BROKEN', e.message]); }
+}); window.notes = notes;`;
+const js = (await build({ stdin: { contents: code, resolveDir: root, loader: 'ts' }, bundle: true, write: false, format: 'iife', logLevel: 'error' })).outputFiles[0].text;
+const b = await chromium.launch(); try { const p = await b.newPage({ viewport: { width: 1480, height: 900 } }); p.on('pageerror', e => console.log('error', e.message)); await p.setContent('<!doctype html><body></body>'); await p.addScriptTag({ content: js }); await p.waitForTimeout(200);
+  const box = await p.evaluate(() => { let r = 0, u = 0; for (const e of document.body.children) { const q = e.getBoundingClientRect(); if (e.tagName === 'DIV') { r = Math.max(r, q.right); u = Math.max(u, q.bottom); } } return { x: 0, y: 0, width: Math.ceil(r + 14), height: Math.ceil(u + 14) }; });
+  await p.setViewportSize({ width: Math.max(300, box.width), height: Math.max(200, box.height) }); await p.screenshot({ path: resolve(opt('out') ?? '/tmp/wardrobe.png'), clip: box }); for (const n of await p.evaluate(() => window.notes ?? [])) console.log(n.join('  ')); console.log('picture: ' + resolve(opt('out') ?? '/tmp/wardrobe.png')); } finally { await b.close(); }

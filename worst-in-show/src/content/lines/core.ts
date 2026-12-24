@@ -116,7 +116,7 @@ export const CORE: Lines = {
 
   // ---------------------------------------------------------------- half time
   'makeover': [
-    { w: 'D', t: 'Half time! Everybody gets a makeover!' }, { w: 'R', t: 'Add one thing to your contestant. One. I am looking at you.' }, { w: 'D', t: 'Makeover! Give them wings! Give them a hat! Give them both!' },
+    { w: 'D', t: 'Half time! Everybody gets a makeover!' }, { w: 'R', t: 'The wardrobe is open. Kindly leave some of it for the others.' }, { w: 'D', t: 'Makeover! Give them wings! Give them a hat! Give them both!' },
   ],
   'makeover.done': [
     { w: 'D', t: 'Look at them! Look at their little faces!' }, { w: 'R', t: 'Magnificent. The world is not ready.' }, { w: 'D', t: 'I want that one. And that one. And that one.' }, { w: 'R', t: 'I have never felt so many things at once.' },
@@ -125,6 +125,9 @@ export const CORE: Lines = {
   'draw.late': [{ w: 'R', t: 'Pencils down!' }, { w: 'R', t: 'Stop drawing!' }],
 
   // ---------------------------------------------------------------- the end
+  'final.trap': [
+    { w: 'R', t: 'With warm regards from {p}.' }, { w: 'R', t: 'Revenge, by {p}.' }, { w: 'D', t: 'Oh, that one was personal!' }, { w: 'R', t: 'Somebody has asked for this. It was {p}.' }, { w: 'D', t: 'Somebody has been waiting all evening for this!' }, { w: 'R', t: 'Kindly thank {p}.' },
+  ],
   'final.next': [
     { w: 'R', t: 'One event remains. It is worth a fortune.' }, { w: 'D', t: 'The Grand Final! Anybody can still win this! Anybody!' }, { w: 'R', t: 'Everything is still possible. Unfortunately.' },
   ],

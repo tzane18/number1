@@ -76,7 +76,7 @@ const shotAt = (mid: number, h: number, x = 0) => ({ x: x * 0.6, y: mid + Math.s
 const rider = (g: Game, p: Player, sc: number) => { const u = g.world.extra((p.look ?? p.d ?? GOOSE) as Doodle, p.c); u.scale = sc; u.mood = 'cheer'; u.visible = false; foes.add(u); return u; };
 
 const climb: Round = {
-  id: 'climb', name: 'The Climb', how: 'Tap to jump. The custard is rising!', mood: 'chaos', thumb: 'btn', min: 2, max: 40, secs: 60, music: 'finale', light: 'day',
+  id: 'climb', final: true, name: 'The Climb', how: 'Tap to jump. The custard is rising!', mood: 'chaos', thumb: 'btn', min: 2, max: 40, secs: 60, music: 'finale', light: 'day',
   lines: {
     'climb.title': [{ w: 'R', t: 'One tower. One throne. An unreasonable amount of custard.' }, { w: 'R', t: 'The grand final. My moustache is trembling.' }, { w: 'D', t: 'This is it! Somebody hold my bow!' }, { w: 'R', t: 'Every champion has stood on that throne. Briefly.' }, { w: 'D', t: 'We built it ourselves! Please do not lean on it!' }],
     'climb.up': [{ w: 'D', t: 'The custard is coming, sweethearts! Up, up, up!' }, { w: 'R', t: 'Do hurry. It is still warm.' }, { w: 'D', t: 'Do not look down! It is delicious down there!' }, { w: 'R', t: 'Nobody has checked if this is safe.' }],

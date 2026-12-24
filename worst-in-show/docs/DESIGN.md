@@ -28,6 +28,10 @@ Everybody draws themselves once. The drawing stands up, grows noodle arms and le
 
 For most people a terrible drawing is the joke. For some it is a small embarrassment that then stands on a television for an hour. So the first question on the phone is "Who are you tonight?", with two equal answers: pick one of sixty characters, or draw your own. The characters are made of the same material as the drawings (`src/content/stars`, closed shapes of coloured paper with a pen line around them), so they get the same legs, hats, plasters and prizes and stand next to a scribble without looking like guests from another game. A character has one owner at a time. None of them is better at anything: their bodies are measured with the same rule as a drawing, and a test keeps them close together.
 
+### A wardrobe instead of a blank page
+
+Half time used to ask for one more drawing, on top of a picture that was already finished. Somebody who does not like to draw had nothing to do there, and somebody who had picked a character spoiled it. So now there is a wardrobe (`src/content/wardrobe`): hats, things on top, hair, glasses, faces, necks, wings and extras, made of the same paper as the characters. A tap puts something on where it belongs, whatever the contestant looks like, and then it can be dragged, turned, made bigger or taken off again. The pen is still there, in the last drawer, and what somebody draws becomes one more thing that can be moved. What everybody wears is written on the cover of the magazine, and the two announcers have opinions about it. Clothes never change how well somebody plays.
+
 ## The shape of an evening
 
 | Part | Length | Why it is there |
@@ -35,7 +39,7 @@ For most people a terrible drawing is the joke. For some it is a small embarrass
 | The green | as long as you like | Arriving is a toy, because the last cousin always takes ten minutes |
 | Opening | 10 s | Tonight's venue, and "Previously, on Worst in Show" |
 | Two events | 60 to 75 s each | One thumb, one verb, one sentence of rules |
-| Makeover | 25 s | Everybody adds one thing to their creature. The longer the evening, the worse they look |
+| Makeover | 45 s | Everybody dresses up their contestant for the catwalk: 78 ready made things from eight drawers, or their own pen. The longer the evening, the worse they look |
 | Two more events | 60 to 75 s each | The person who needs it most chooses what comes next, and nobody chooses twice |
 | The Grand Final | 60 to 70 s | Worth about 40 percent of all points, so nobody is out of it |
 | Prizes | 60 s | A podium, a silly prize for every single person, a family photo |

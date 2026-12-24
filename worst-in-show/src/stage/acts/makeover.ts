@@ -1,8 +1,9 @@
 import { addLines } from '../../content/lines';
-import { cleanDoodle, type Doodle } from '../../shared/doodle';
+import { drawerOf, outfit, thingOf, wearAll } from '../../content/wardrobe';
+import { bare, cleanDoodle, type Doodle } from '../../shared/doodle';
 import { roomy } from '../../shared/body';
 import { clamp, lerp, smooth } from '../../shared/rng';
-import type { Game } from '../game';
+import { BLOB, type Game } from '../game';
 import { isHouse, type Player } from '../players';
 import { h } from '../ui/hud';
 import { makeCutout } from '../world/cutout';
@@ -23,8 +24,8 @@ const POSES: { mood: Mood; spin?: number; up?: number; punch?: number }[] = [
 ];
 
 /**
- * Half time. Everybody adds one thing to their creature in a changing booth, then everybody walks the runway.
- * `dress` puts the new drawing on the contestant (p.look) and changes how it performs (p.body).
+ * Half time. Everybody goes through the wardrobe in a changing booth, then everybody walks the runway.
+ * `dress` puts it all on the contestant (p.look) and changes how it performs (p.body).
  */
 export async function makeover(g: Game, ps: Player[], dress: (p: Player) => void): Promise<void> {
   if (!ps.length) return;
@@ -43,15 +44,17 @@ type Quiet = (q: Promise<unknown>) => void;
 async function backstage(g: Game, ps: Player[], dress: (p: Player) => void, during: During, quiet: Quiet): Promise<Player | null> {
   const w = g.world, r = g.rng;
   await g.hud.close(); w.strike(); g.hud.clear(); g.sound.hurry(1); g.sound.dip(1, 0.2); g.sound.music('sneaky');
-  g.hud.title('The Makeover', 'Add one thing to your contestant.', 'Half time'); g.play('stamp'); quiet(g.say('makeover', { now: true }));
+  g.hud.title('The Makeover', 'Dress up your contestant.', 'Half time'); g.play('stamp'); quiet(g.say('makeover', { now: true }));
   const t0 = g.now, B = buildBackstage(g, ps), by = new Map(B.booths.map(b => [b.p, b])), { reginald, dot, chicken } = B;
   w.look({ ...B.shot, z: B.shot.z * 0.93, y: B.shot.y + 0.5 }, 0);
-  await g.wait(Math.max(0.2, 2.2 - (g.now - t0))); w.look(B.shot, 1.6); await g.hud.open(); g.hud.prompt('Add one thing!', 'A hat. Wings. A bigger bottom.');
+  await g.wait(Math.max(0.2, 2.2 - (g.now - t0))); w.look(B.shot, 1.6); await g.hud.open(); g.hud.prompt('Dress them up!', 'A hat. Wings. A tutu. All of it.');
 
   // some drawings are so rich, and some characters so big, that there would be no room for a hat
-  for (const p of ps) if (p.d) p.d = roomy({ ...p.d, s: p.d.s.slice(0, 120) });
-  g.robotArt = p => addOne(p.d, r);
-  const who = ps.filter(p => p.extra !== 'walk'), pool = who.filter(p => !isHouse(p)), from = g.now, end = from + 25;
+  for (const p of ps) if (p.d) p.d = roomy(p.d, 600, 640);
+  /** what they came in, apart from their skin */ const wears = (d: Doodle | null): Doodle | undefined => { const s = d?.s.filter(q => q.a); return s?.length ? { s, e: [], o: d!.o } : undefined; };
+  // robots have taste too, just not always
+  g.robotArt = p => { const a = p.d ? wearAll(bare(p.d), outfit(r.pick([1, 2, 2, 3]), n => r.int(0, n - 1))) : { s: [], o: [] }; return { s: r.chance(0.16) || !a.s.length ? [...a.s, ...addOne(p.d, r).s] : a.s, e: [], o: a.o }; };
+  const who = ps.filter(p => p.extra !== 'walk'), pool = who.filter(p => !isHouse(p)), from = g.now, SECS = 45, end = from + SECS;
   let count = 0, last: Player | null = null, final: Booth | null = null, roll = 0, slim = '', wrote = 0, hurry = false, bird = from + r.range(3, 4.5);
   const ready = (b: Booth) => {
     b.done = true; b.doneAt = g.now; b.shake = 0; for (const m of [b.lamp, b.halo]) (m.material as import('three').MeshBasicMaterial).color.copy(GREEN);
@@ -97,9 +100,9 @@ async function backstage(g: Game, ps: Player[], dress: (p: Player) => void, duri
   });
   g.later(5.2, () => quiet(g.say('mk.back')));
 
-  const out = !who.length ? new Map<Player, Doodle>() : await g.draw({ who, ask: 'Add one thing!', sub: 'It changes how they perform', secs: 25, under: p => p.d ?? undefined, eyes: false, keep: false, done: 'Lovely!' });
+  const out = !who.length ? new Map<Player, Doodle>() : await g.draw({ who, dress: true, ask: 'Dress them up!', secs: SECS, under: p => bare(p.d ?? BLOB), start: p => wears(p.d), eyes: false, keep: false, done: 'Lovely!' });
   g.hud.prompt(null); g.sound.dip(1, 0.2);
-  for (const [p, d] of out) { p.d = cleanDoodle({ s: d.s, e: p.d?.e ?? d.e, n: p.d?.n }); dress(p); }
+  for (const [p, d] of out) { p.d = cleanDoodle(d, 7600); dress(p); }
   for (const b of B.booths) if (!b.done && b.p.extra !== 'walk') ready(b);
   g.rest('Straighten your hat!', ps, 'The runway is waiting'); g.play('whistle', { vol: 0.5 }); await g.wait(0.45);
   return last;
@@ -147,12 +150,16 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
 
   // ---------------------------------------------------------------- magazine covers
   const small = r.shuffle(PRICE), u = (v: number) => g.hud.px(v); let issue = 0;
+  /** the small print: what they have put on, from the top down */
+  const print = (p: Player) => { const l = [...(p.d?.o ?? [])].reverse().map(id => thingOf(id)?.name ?? (id === 'drawn' ? 'Something handmade' : '')).filter(Boolean).map((t, i) => (i && /^[A-Z][a-z]/.test(t) ? t[0]!.toLowerCase() + t.slice(1) : t)); return !l.length ? small[issue++ % small.length]! : l.length < 2 ? l[0]! : l.length < 4 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : `${l.slice(0, 3).join(', ')} and more`; };
+  /** Nobody hears the same remark about a hat twice in one show. */
+  const said = new Set<string>(), remark = (q: Walk[]) => { const l = q.filter(z => z.p.extra !== 'walk').flatMap(z => { const o = z.p.d?.o ?? []; return o.length ? o.map(id => [z.p, 'mk.x.' + (drawerOf(id) || 'drawn')] as const) : [[z.p, 'mk.x.none'] as const]; }).filter(z => !said.has(z[1])); if (!l.length) return false; const [p, key] = r.pick(l); said.add(key); quiet(g.say(key, { p })); return true; };
   const cover = (q: Walk[]) => {
     const m = q.length, W = m === 1 ? 760 : Math.min(g.hud.wide - 130, 560 + m * 330), x0 = Math.min(...q.map(z => z.x)), x1 = Math.max(...q.map(z => z.x)), c = w.screen((x0 + x1) / 2, 2.6, 5.7), left = clamp((c.x / innerWidth) * g.hud.wide - W / 2, 26, g.hud.wide - 26 - W), names = [...q].sort((a, b) => a.x - b.x);
     const F = (t: string) => Math.min(m === 1 ? 92 : 66, ((W - 80) / m / Math.max(3, t.length)) * 1.62);
     const el = h('div.mk', { style: `position:absolute;left:${u(left)};top:${u(34)};width:${u(W)};height:${u(880)};border:${u(16)} solid #fffaf0;box-shadow:0 ${u(10)} ${u(30)} rgba(0,0,0,.45), inset 0 0 0 ${u(3)} rgba(29,26,38,.5);transform:rotate(${issue % 2 ? 1.6 : -1.6}deg);z-index:3` },
       h('div.show', { style: `position:absolute;left:0;right:0;top:${u(2)};text-align:center;font-size:${u(m === 1 ? 168 : 150)};line-height:1;letter-spacing:${u(m === 1 ? 6 : 26)};color:#fffaf0;opacity:.94;text-shadow:0 ${u(4)} ${u(10)} rgba(0,0,0,.45)` }, 'VAGUE'),
-      h('div', { style: `position:absolute;left:${u(-2)};right:${u(-2)};bottom:${u(-2)};background:#fffaf0;display:flex;justify-content:space-around;padding:${u(8)} ${u(10)} ${u(4)};text-align:center;color:#1d1a26` }, ...names.map(z => h('div', { style: `flex:1 1 0;min-width:0;line-height:1.02;border-bottom:${u(12)} solid ${z.p.c};margin:0 ${u(8)}` }, h('b', { style: `display:block;white-space:nowrap;font-size:${u(F(z.p.name))};font-weight:800` }, z.p.name), m <= 2 ? h('span', { style: `display:block;white-space:nowrap;font-size:${u(Math.min(42, ((W - 120) / m / 22) * 1.75))};font-weight:700;opacity:.75;padding-bottom:${u(4)}` }, z.p.extra === 'walk' ? 'Nightwear' : small[issue++ % small.length]!) : null))));
+      h('div', { style: `position:absolute;left:${u(-2)};right:${u(-2)};bottom:${u(-2)};background:#fffaf0;display:flex;justify-content:space-around;padding:${u(8)} ${u(10)} ${u(4)};text-align:center;color:#1d1a26` }, ...names.map(z => h('div', { style: `flex:1 1 0;min-width:0;line-height:1.02;border-bottom:${u(12)} solid ${z.p.c};margin:0 ${u(8)}` }, h('b', { style: `display:block;white-space:nowrap;font-size:${u(F(z.p.name))};font-weight:800` }, z.p.name), m <= 2 ? (t => h('span', { style: `display:block;white-space:nowrap;font-size:${u(Math.min(42, ((W - 120) / m / Math.max(16, t.length)) * 1.75))};font-weight:700;opacity:.75;padding-bottom:${u(4)}` }, t))(z.p.extra === 'walk' ? 'Nightwear' : print(z.p)) : null))));
     if (m > 2) issue++;
     const white = h('div.mk', { style: 'position:absolute;inset:0;background:#fff;z-index:2' }); g.hud.layer.append(white, el);
     el.animate([{ transform: `scale(1.35) rotate(${issue % 2 ? 7 : -7}deg)`, opacity: 0 }, {}], { duration: 190 / g.clock.speed, easing: 'cubic-bezier(.2,1.5,.4,1)' }); white.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 260 / g.clock.speed, fill: 'forwards' }); g.later(0.4, () => white.remove());
@@ -199,7 +206,7 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
     if (k === 0) { w.light('theatre', { sky: '#1b1130', spread: 13 }); g.play('cymbal', { vol: 0.8 }); g.play('cheer', { vol: 0.5 }); w.punch(0.8); }
     R.part = 1; g.play('curtain', { vol: 0.5, rate: 1.4 }); for (const z of q) { const v = z.u; v.visible = true; v.place((z.i - (z.n - 1) / 2) * 1.2, RUN.y + RUN.high, RUN.door + 0.5); z.state = 'walk'; g.up(z.p, { label: 'THIS IS YOU!', sub: 'tap to show off', note: 'Look at the TV' }); if (z.oops === 'hood') { R.hood.visible = true; g.play('stretch', { vol: 0.8 }); } }
     w.bits.burst('spark', 0, RUN.y + RUN.high + 2, RUN.door + 1, 12, { colours: [GOLD, '#ffffff'], speed: 5 }); g.later(0.45, () => { R.part = 0; for (const s of R.shades) s.u = null; });
-    if (!bad && !(k === 0 && g.talk.busy)) { if (q.length === 1 && !g.talk.busy) quiet(g.say('mk.walk', { p: q[0]!.p })); else if (q.length > 1 && k % 2) quiet(g.say('mk.squad')); }
+    if (!bad && !g.talk.busy) { if (r.chance(0.72) && remark(q)) { /* that was about the hat */ } else if (q.length === 1) quiet(g.say('mk.walk', { p: q[0]!.p })); else if (k % 2) quiet(g.say('mk.squad')); }
     let bumped = k === 0;
     await g.loop((dt, t) => { const e = clamp(1 - (P - g.now) / WALK); for (const z of q) strut(z, e, dt, t); if (!bumped && e > 0.84) { bumped = true; g.play('boing', { vol: 0.6 }); g.play('thud', { vol: 0.5 }); for (const z of groups[k - 1]!) shove(z); } return e >= 1; });
     // click

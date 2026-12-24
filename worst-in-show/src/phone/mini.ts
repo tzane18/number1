@@ -69,10 +69,10 @@ export function eye(c: CanvasRenderingContext2D, x: number, y: number, r: number
   c.fillStyle = '#fff'; c.beginPath(); c.arc(x + px * r * 0.42 - r * 0.16, y + py * r * 0.42 - r * 0.18, r * 0.13, 0, 7); c.fill();
 }
 
-/** A still picture of a drawing, for buttons and lists. */
-export function still(d: Doodle | null | undefined, res = 160): HTMLCanvasElement {
+/** A still picture of a drawing, for buttons and lists. `blind`: of a thing without eyes. */
+export function still(d: Doodle | null | undefined, res = 160, blind = false): HTMLCanvasElement {
   if (!d) { const c = document.createElement('canvas'); c.width = c.height = 8; return c; }
-  const k = papercut(d, res, 1), c = k.still, g = c.getContext('2d')!;
+  const k = papercut(d, res, 1, blind), c = k.still, g = c.getContext('2d')!;
   for (const e of k.eyes) eye(g, e.x * c.width, (1 - e.y) * c.height, e.r * c.height, 0.1, 0.4);
   return c;
 }

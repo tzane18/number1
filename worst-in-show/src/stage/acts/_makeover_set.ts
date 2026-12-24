@@ -6,7 +6,7 @@ import type { Player } from '../players';
 import { bunting, cutShape, disc, FONT, letter, paint, poster, slab, TINT } from '../world/kit';
 import type { Puppet } from '../world/puppet';
 import type { World } from '../world/world';
-import { CHICKEN, GLOVE, JUNK, posh } from './_makeover_art';
+import { CHICKEN, GLOVE, JUNK, LOST, posh } from './_makeover_art';
 
 /** The two rooms of The Makeover: backstage with its changing booths, and the runway. */
 export const GOLD = '#f5b52e';
@@ -69,7 +69,7 @@ export function buildBackstage(g: Game, ps: Player[]): Backstage {
   w.add(bunting([-wide * 1.1, H + 1.2, -rows * 0.8 - 1], [wide * 1.1, H + 1.2, -rows * 0.8 - 1], Math.round(wide * 2)));
 
   // everything that flies out over the top, and then lies about
-  const kinds = JUNK.map(([q, h]) => w.prop(q, h, 0, -30, 0, { still: true, res: 128 }).mesh), pool = Array.from({ length: 45 }, (_, i) => { const m = kinds[i % kinds.length]!.clone(); m.visible = false; w.set.add(m); return { m, vx: 0, vy: 0, vz: 0, spin: 0, live: false, rest: 0, lie: 0 }; }); let at = g.rng.int(0, 44);
+  const kinds = [...JUNK, ...LOST].map(([q, h]) => w.prop(q, h, 0, -30, 0, { still: true, res: 128 }).mesh), pool = Array.from({ length: 45 }, (_, i) => { const m = kinds[i % kinds.length]!.clone(); m.visible = false; w.set.add(m); return { m, vx: 0, vy: 0, vz: 0, spin: 0, live: false, rest: 0, lie: 0 }; }); let at = g.rng.int(0, 44);
   const toss = (b: Booth) => { const q = pool[at = (at + 7) % 45]!; q.m.visible = true; q.live = true; q.lie = 0; q.m.position.set(b.x, b.y + 2.6, b.z + 0.95); q.m.rotation.set(0, 0, 0); const k = 1 + (H / 12) * 0.5; q.vx = g.rng.range(-3.2, 3.2); q.vy = g.rng.range(5, 8.4); q.vz = g.rng.range(1.6, 3.6) * k; q.spin = g.rng.range(-9, 9); q.rest = g.rng.range(0, 0.06); w.bits.burst(g.rng.chance(0.4) ? 'feather' : 'puff', b.x, b.y + 2.7, b.z + 0.9, 4, { speed: 2.4, life: 1.1, ...(g.rng.chance(0.5) ? { colours: ['#fff', '#ffd6e6', b.p.c] } : {}) }); g.play(g.rng.pick(['whoosh', 'pop', 'boing', 'squeak'] as const), { vol: 0.24, rate: g.rng.range(0.8, 1.5), pan: b.x / wide }); };
   w.every(dt => { for (const q of pool) if (q.live) {
     const m = q.m; q.vy -= 15 * dt; m.position.x += q.vx * dt; m.position.y += q.vy * dt; m.position.z = Math.min(6.4, m.position.z + q.vz * dt); m.rotation.z += q.spin * dt;
