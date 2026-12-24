@@ -2,7 +2,7 @@
 //   node tools/build.mjs [--dev] [--only=web|server|worker]
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, rm, writeFile, readdir, stat } from 'node:fs/promises';
+import { cp, mkdir, readFile, rename, rm, writeFile, readdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -69,6 +69,14 @@ if (want('web')) {
     const at = {}, parts = []; let n = 0; for (const f of (await readdir(fx)).sort()) { const b = await readFile(join(fx, f)); at[f] = [n, b.length]; parts.push(b); n += b.length; }
     const all = Buffer.concat(parts), f = `sfx-${createHash('sha1').update(all).digest('hex').slice(0, 8)}.bin`; await writeFile(join(web, 'audio', f), all);
     await writeFile(bank, JSON.stringify({ ...JSON.parse(await readFile(bank, 'utf8')), pack: { f, at } }));
+  }
+  // packs of spoken lines are named after what is in them: a page that is still open from an earlier version must never read the old places in a new pack
+  const talk = join(web, 'audio/voice'), book = join(talk, 'voice.json');
+  if (existsSync(book)) {
+    const man = JSON.parse(await readFile(book, 'utf8')), as = {};
+    for (const f of await readdir(talk)) if (/^l-.+\.bin$/.test(f)) { const n = f.slice(0, -4), to = `${n}.${createHash('sha1').update(await readFile(join(talk, f))).digest('hex').slice(0, 6)}`; await rename(join(talk, f), join(talk, to + '.bin')); as[n] = to; }
+    for (const c of Object.values(man.lines)) c[0] = as[c[0]] ?? c[0];
+    await writeFile(book, JSON.stringify(man));
   }
   for (const [page, file] of [['phone', 'index.html'], ['stage', 'tv.html'], ['solo', 'solo.html'], ['phones', 'phones.html']]) {
     let html = await readFile(join(root, 'src', page, 'index.html'), 'utf8');

@@ -12,7 +12,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import WebSocket from 'ws';
-import { freePort, slot } from './slot.mjs';
+import { freePort, slot, up } from './slot.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), dist = process.env.WIS_OUT || join(root, 'dist'), N = +(a.phones || 30), speed = +(a.speed || 1), secs = +(a.for || 100), port = await freePort();
@@ -23,7 +23,7 @@ const { botThink, newBot, botDoodle, testerName, Rng, CALM, gather, PROTO, STARS
 
 const free = await slot({ light: true }), log = [], say = s => { log.push(s); console.log(s); }; let bad = 0;
 const srv = a.url ? null : spawn(process.execPath, [join(dist, 'server.mjs'), String(port)], { stdio: 'ignore', env: { ...process.env, WIS_LAG: String(a.lag || 0) } });
-const base = a.url || `http://localhost:${port}`, ws = base.replace(/^http/, 'ws'); await new Promise(ok => setTimeout(ok, 500));
+const base = a.url || `http://localhost:${port}`, ws = base.replace(/^http/, 'ws'); if (srv) await up(port);
 const count = { phones: 0, bytes: 0, joins: 0, lost: 0, kinds: {} };
 
 class Phone {

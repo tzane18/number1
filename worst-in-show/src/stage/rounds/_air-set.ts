@@ -171,3 +171,17 @@ export function jet(): { o: THREE.Group; set(h: number, wide: number): void } {
   const o = new THREE.Group(), a = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.3), lit('#c2eef0')), b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1, 0.34), lit('#ffffff')), c = puffy(3.6, 41, '#ffffff', '#c2eef0'); for (const m of [a, b]) { m.geometry.translate(0, 0.5, 0); o.add(m); } c.position.z = -0.1; o.add(c); o.traverse(q => { q.castShadow = false; }); o.visible = false;
   return { o, set(h, wide) { o.visible = h > 0.05 && wide > 0.03; a.scale.set(wide, Math.max(0.01, h), 1); b.scale.set(wide, Math.max(0.01, h), 1); c.position.y = h; c.scale.setScalar(Math.max(0.01, wide * 0.8)); } };
 }
+const dark = (hex: string) => { const c = new THREE.Color(hex); return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b < 0.42; };
+/** The one name that everybody should read, as big as the armchair. It hangs from the balloons it was paid with. */
+export function nameBanner(name: string, c: string): THREE.Group {
+  const o = new THREE.Group(), m = poster(13.6, 2.8, (g, W, H) => {
+    g.fillStyle = c; g.fillRect(0, 0, W, H); g.fillStyle = '#fffaf0'; g.fillRect(H * 0.09, H * 0.09, W - H * 0.18, H * 0.82); g.strokeStyle = c; g.lineWidth = H * 0.025; g.setLineDash([H * 0.09, H * 0.06]); g.strokeRect(H * 0.15, H * 0.15, W - H * 0.3, H * 0.7); g.setLineDash([]);
+    letter(g, name, W / 2, H * 0.53, W * 0.86, H * 1.06, { font: FONT.show, weight: 400, colour: '#24305e' });
+  }, { px: 80, depth: 0.14 }); m.castShadow = false; o.add(m); o.position.z = 0.5; return o;
+}
+/** The names under the columns of the chart, written upwards as on every proper chart. All of them are one picture. */
+export function namesBelow(l: { name: string; c: string }[], gap: number): THREE.Mesh {
+  const px = Math.min(52, 4000 / (l.length * gap)), H = 4.1, c = document.createElement('canvas'); c.width = Math.round(l.length * gap * px); c.height = Math.round(H * px); const g = c.getContext('2d')!, wide = Math.min(1.35, gap * 0.88) * px;
+  l.forEach((q, i) => { const x = (i + 0.5) * gap * px; g.fillStyle = '#fffaf0'; g.beginPath(); g.roundRect(x - wide / 2, 0, wide, c.height, wide * 0.24); g.fill(); g.fillStyle = q.c; g.beginPath(); g.roundRect(x - wide / 2 + 3, 3, wide - 6, c.height - 6, wide * 0.2); g.fill(); g.save(); g.translate(x, c.height / 2); g.rotate(-Math.PI / 2); letter(g, q.name, 0, wide * 0.04, c.height * 0.9, wide * 0.78, { colour: dark(q.c) ? '#ffffff' : '#1d1a26' }); g.restore(); });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const p = new THREE.PlaneGeometry(l.length * gap, H); p.translate(0, H / 2, 0); return new THREE.Mesh(p, new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5 }));
+}

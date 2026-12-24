@@ -8,7 +8,7 @@ import type { World } from '../world/world';
  * Tiny, the big dog. She stands along the x axis: her bottom is at 0, the collar at 44, the crown of her head at 50 and the tip of her nose at 60.
  * `back(x, t)` is the height of her back, and everything reads it: feet, fur, traps, eyes, camera. A shake is a hump that travels along it.
  */
-export const NOSE = 58.9, CROWN = 49.2, COLLAR = 44.6, STAND = 19, LYING = -10.4;
+export const NOSE = 58.9, CROWN = 46.8, COLLAR = 44.6, STAND = 19, LYING = -10.4;
 
 export interface Hump {
   /** when it sets off, on the dog's clock */ t0: number;
@@ -39,7 +39,7 @@ const FAT = 3.9;
 /** everything about her that can change. The show moves these numbers, and the picture follows */
 export class Pose {
   /** her own clock, which slow motion slows down */ t = 0; /** 0 stands, LYING lies down */ lift = LYING; /** nose up */ pitch = 0; /** bottom up, front down, 0 to 1 */ bow = 0; /** the slope of a leap */ tilt = 0; /** how wide the mouth is open, 0 to 1 */ jaw = 0;
-  /** where the end of her tail is */ tx = -8; ty = 6; /** eyelids: 1 shut */ lid = 1; /** what she looks at */ ex = 70; ey = 24; /** the nose trembles */ twitch = 0; walk = 0; step = 0; wet = 0;
+  /** where the end of her tail is */ tx = -8; ty = 6; /** eyelids: 1 shut */ lid = 1; /** what she looks at */ ex = 70; ey = 24; /** the nose trembles */ twitch = 0; /** her eyes come out on stalks: 0 to 1 */ pop = 0; walk = 0; step = 0; wet = 0;
 }
 export class Dog {
   readonly pose = new Pose(); humps: Hump[] = [];
@@ -124,9 +124,9 @@ export class Dog {
     // legs: folded away when she lies down
     for (const l of this.legs) { const top = this.low(l.x, p) + 2.4, long = Math.max(0.14, clamp(top / 10.85, 0, 1.3)), sw = Math.sin(p.step + l.ph) * 0.2 * Math.min(1, p.walk) + p.tilt * 2.6 * (l.x < 20 ? 1 : -1); l.o.position.set(l.x, top + (p.tilt || p.lift > 1 ? 0.6 : 0), l.o.position.z); l.o.scale.set(1, long, 1); l.o.rotation.z = sw - p.bow * (l.x > 20 ? 0.5 : 0); }
     // eyes
-    for (const e of this.eyes) { const y = this.back(e.x, p) + e.r * 0.62; e.o.position.x = e.x; e.o.position.y = y; const dx = p.ex - e.x, dy = p.ey - y, d = Math.hypot(dx, dy) || 1, q = Math.min(1, d / 3) * e.r * 0.46; e.pupil.position.set((dx / d) * q, (dy / d) * q, 0.1); const shut = clamp(p.lid + (Math.sin(this.wob * 0.9) > 0.995 ? 1 : 0)); e.lid.rotation.z = (e.x < 52 ? 1 : -1) * 0.14 * (1 - shut); if (Math.abs(shut - e.shut) > 0.004) { e.shut = shut; const a = e.lid.geometry.attributes.position as THREE.BufferAttribute, l = e.lid.userData.y as Float32Array, cut = lerp(e.r * 0.8, -e.r * 1.1, shut); for (let i = 0; i < l.length; i++) a.setY(i, Math.max(l[i]!, cut)); a.needsUpdate = true; }
+    for (const e of this.eyes) { const big = 1 + p.pop * 0.3, y = this.back(e.x, p) + e.r * (0.62 + p.pop * 0.95), ex = e.x + p.pop * (e.x < 52 ? -0.75 : 0.35); e.o.position.x = ex; e.o.position.y = y; e.o.scale.setScalar(big); const dx = p.ex - ex, dy = p.ey - y, d = Math.hypot(dx, dy) || 1, q = Math.min(1, d / 3) * e.r * 0.46; e.pupil.position.set((dx / d) * q, (dy / d) * q, 0.1); const shut = clamp(p.lid + (Math.sin(this.wob * 0.9) > 0.995 ? 1 : 0)); e.lid.rotation.z = (e.x < 52 ? 1 : -1) * 0.14 * (1 - shut); if (Math.abs(shut - e.shut) > 0.004) { e.shut = shut; const a = e.lid.geometry.attributes.position as THREE.BufferAttribute, l = e.lid.userData.y as Float32Array, cut = lerp(e.r * 0.8, -e.r * 1.1, shut); for (let i = 0; i < l.length; i++) a.setY(i, Math.max(l[i]!, cut)); a.needsUpdate = true; }
       // a fringe over each eye, which flies up when she is surprised
-      const n0 = e.x < 52 ? 0 : 9, up = 1 - clamp(p.lid * 5); for (let i = 0; i < 9; i++) { const q = i / 8, a = lerp(2.75, 0.4, q), c = Math.cos(a), s = Math.sin(a), w = Math.sin(this.wob * 2 + i) * 0.06; this.D.set(c * 0.75 - 0.25 + w, -0.75 + up * 0.85 + s * up * 0.5, 0.35).normalize(); this.N.set(0, 0.35, 1); this.put(this.fringe, n0 + i, e.x + c * e.r * 1.02, y + s * e.r * 1.08 + 0.12, e.o.position.z + 0.3 + (i % 2) * 0.06, this.D, this.N, e.r * 0.95, e.r * (0.95 + (i % 3) * 0.16)); } }
+      const n0 = e.x < 52 ? 0 : 9, up = 1 - clamp(p.lid * 5); for (let i = 0; i < 9; i++) { const q = i / 8, a = lerp(2.75, 0.4, q), c = Math.cos(a), s = Math.sin(a), w = Math.sin(this.wob * 2 + i) * 0.06; this.D.set(c * 0.75 - 0.25 + w, -0.75 + up * 0.85 + s * up * 0.5, 0.35).normalize(); this.N.set(0, 0.35, 1); this.put(this.fringe, n0 + i, ex + c * e.r * 1.02 * big, y + s * e.r * 1.08 * big + 0.12, e.o.position.z + 0.3 + (i % 2) * 0.06, this.D, this.N, e.r * 0.95 * big, e.r * (0.95 + (i % 3) * 0.16)); } }
     this.fringe.instanceMatrix.needsUpdate = true;
     const tw = p.twitch * Math.sin(this.wob * 47) * 0.22; this.nose.position.set(60.5 + tw, this.back(60.4, p) - 0.55 + Math.abs(tw) * 0.6, 0.1); this.nose.rotation.z = p.pitch * 0.6 + tw * 0.6; this.nose.scale.set(1 + p.twitch * 0.1, 1 + p.twitch * 0.16, 1);
     const jx = 53, jy = this.low(jx, p) + 0.7, up = Math.atan(p.pitch); this.jawO.position.set(jx, jy, 0); this.jawO.rotation.z = up * 0.75 - p.jaw * 0.62; this.throat.position.set(jx + 0.4, jy + 0.3, -0.4); this.throat.rotation.z = up - p.jaw * 0.3; this.throat.scale.y = Math.max(0.05, p.jaw * 1.15); this.throat.visible = p.jaw > 0.05;

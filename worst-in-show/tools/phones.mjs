@@ -14,7 +14,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { freePort, slot } from './slot.mjs';
+import { freePort, slot, up } from './slot.mjs';
 const pw = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = a.out || '/tmp/phones', N = +(a.phones || 3), port = +(a.port || await freePort()), secs = +(a.for || 60), every = +(a.every || 8);
@@ -22,7 +22,7 @@ rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true 
 const log = [], say = s => { log.push(s); console.log(s); }, wait = ms => new Promise(ok => setTimeout(ok, ms)); let bad = 0;
 await slot();
 const srv = a.url ? null : spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore', env: { ...process.env, WIS_LAG: String(a.lag || 0) } });
-const base = a.url || `http://localhost:${port}`; await wait(500);
+const base = a.url || `http://localhost:${port}`; if (srv) await up(port);
 const browser = await pw[a.engine || 'chromium'].launch(!a.engine || a.engine === 'chromium' ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'] } : {});
 const NAMES = ['Mum', 'Theo', 'Grandma', 'Uncle Rob', 'Mia', 'Dad', 'Zoe', 'Grandpa'], KINDS = ['iPhone 13', 'Pixel 7', 'iPhone SE', 'Galaxy S9+', 'iPad Mini'], ph = [];
 const rounds = join(root, 'src/stage/rounds'), FINALS = readdirSync(rounds).filter(f => !f.startsWith('_') && /\bfinal: true/.test(readFileSync(join(rounds, f), 'utf8'))).map(f => f.slice(0, -3));

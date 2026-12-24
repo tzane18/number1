@@ -47,7 +47,7 @@ export class Wall {
   }
   private stamp(c: Cell) {
     const { card } = c, name = card.by?.[0].replace(/ and \d+ others?$/, ''), d = name ? this.o.face(name) : null; c.el.classList.toggle('played', card.n > 0); c.el.classList.toggle('due', !!card.due);
-    c.who.textContent = card.due ? 'Tonight!' : card.by ? card.by[0] : card.n ? 'Played' : 'Not yet'; c.ring.replaceChildren(d ? pic(d, 150) : card.n ? '✓' : '');
+    c.who.textContent = card.due ? 'The ending' : card.by ? card.by[0] : card.n ? 'Played' : 'Not yet'; c.ring.replaceChildren(d ? pic(d, 150) : card.n ? '✓' : '');
     if (card.by) c.ring.style.setProperty('--k', card.by[1]);
   }
   /** The face of whoever has just won this one lands on it. */

@@ -10,12 +10,12 @@ const plain = (name: string) => name.toLowerCase().normalize('NFD').replace(/ß/
 export function rough(name: string): string {
   return name
     .replace(/(.)\1{2,}/g, '$1$1') // "tristannnn"
-    .replace(/ph/g, 'f').replace(/^kn/, 'n').replace(/^wr/, 'r')
+    .replace(/ph/g, 'f').replace(/^kn/, 'n').replace(/^wr/, 'r').replace(/^y/, 'Y')
     .replace(/(eigh|ighe|ie|ey|ee|ea|y|i)$/, 'i') // Kati, Katie, Katey, Kateigh
     .replace(/([aeiouy])h(?![aeiouy])/g, '$1') // Sarah and Sara, John and Jon
     .replace(/([^aeiouycstgp])h/g, '$1') // Jhon, Rhian
     .replace(/c?ks|xs|cs|x/g, 'x') // Jaxon, Jackson, Jakson, Jaxson
-    .replace(/ck|qu?/g, 'k').replace(/c(?![eiyh])/g, 'k').replace(/c(?=[eiy])/g, 's')
+    .replace(/ck|que?$|q(?!u)/g, 'k').replace(/qu/g, 'kw').replace(/c(?![eiyh])/g, 'k').replace(/c(?=[eiy])/g, 's')
     .replace(/a[iey]|e[iy]/g, 'A') // Jaiden, Jayden, Jaeden
     .replace(/y/g, 'i')
     .replace(/(.)\1+/g, '$1')

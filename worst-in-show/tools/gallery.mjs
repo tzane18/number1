@@ -5,13 +5,13 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { freePort, slot } from './slot.mjs';
+import { freePort, slot, up } from './slot.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = a.out || '/tmp/gallery', port = await freePort(), base = `http://localhost:${port}`, sleep = ms => new Promise(r => setTimeout(r, ms)); mkdirSync(out, { recursive: true });
 let bad = 0; const ok = (what, v, more = '') => { if (!v) bad++; console.log(v ? 'fine ' : 'WRONG', what, typeof more === 'string' ? more : JSON.stringify(more)); };
 const until = async (f, ms = 8000) => { for (let t = Date.now(); Date.now() - t < ms; await sleep(100)) { const v = await f().catch(() => null); if (v) return v; } return false; };
-const free = await slot(), srv = spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' }); await sleep(500);
+const free = await slot(), srv = spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' }); await up(port);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
 const watch = (p, who) => { p.on('pageerror', e => { bad++; console.log('CRASH', who, String(e.stack || e).slice(0, 600)); }); p.on('console', m => { const t = m.text(); if (m.type() === 'error' && !/GPU stall|GL Driver|swiftshader|navigator\.vibrate/i.test(t) && !/\/audio\//.test(m.location().url)) { bad++; console.log('ERROR', who, t.slice(0, 400)); } }); };
 

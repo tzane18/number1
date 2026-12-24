@@ -126,7 +126,8 @@ export class Giant {
     this.t += dt; const t = this.t, q = this.quick, a = this.at, h = this.hold;
     for (const k of ['x', 'y', 'z', 'r'] as const) a[k] = damp(a[k], h[k], q, dt); for (const k of ['x', 'y', 'z'] as const) this.hand2At[k] = damp(this.hand2At[k], this.hand2[k], 5, dt);
     this.tip = damp(this.tip, this.tipTo, 7, dt); this.frown = damp(this.frown, this.frownTo, 5, dt); this.lean = damp(this.lean, this.leanTo, 3, dt);
-    this.joltV += (-this.jolt * 170 - this.joltV * 9) * dt; this.jolt += this.joltV * dt; this.bellyV += (-this.belly * 120 - this.bellyV * 5) * dt; this.belly += this.bellyV * dt; this.wigV += (-this.wig * 90 - this.wigV * 5) * dt; this.wig += this.wigV * dt;
+    // springs burst when a step is long, so a long step is cut up. Thirty people on one moustache must not tear it off either
+    for (let n = Math.min(40, Math.max(1, Math.ceil(dt / 0.017 - 0.01))), i = 0, d = dt / n; i < n; i++) { this.joltV += (-this.jolt * 170 - this.joltV * 9) * d; this.jolt = clamp(this.jolt + this.joltV * d, -2.2, 2.2); this.bellyV += (-this.belly * 120 - this.bellyV * 5) * d; this.belly = clamp(this.belly + this.bellyV * d, -1.6, 1.6); this.wigV += (-this.wig * 90 - this.wigV * 5) * d; this.wig = clamp(this.wig + this.wigV * d, -1.5, 1.5); }
     this.stride += dt * this.walking * 4.2; const st = this.stride, bob = Math.abs(Math.sin(st)) * 0.7 * this.walking, breath = Math.sin(t * 1.5) * 0.006;
     const r = this.root; r.position.y = bob * 1; r.rotation.z = Math.sin(st) * 0.03 * this.walking + this.lean; r.scale.setScalar(this.size);
     const bw = 1 + this.belly * 0.12 + this.puff * 0.1 + breath, bh = 1 - this.belly * 0.05 + this.puff * 0.05 - breath; this.body.mesh.scale.set(bw, bh, 1);

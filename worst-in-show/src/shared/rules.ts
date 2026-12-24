@@ -26,7 +26,7 @@ export interface Knob { id: RuleId; name: string; /** one line underneath */ not
 const YES: [number, string][] = [[1, 'On'], [0, 'Off']], LOUD: [number, string][] = [[0, 'Off'], [1, 'Quiet'], [2, 'Normal'], [3, 'Loud']];
 export const KNOBS: { name: string; all: Knob[] }[] = [
   { name: 'The show', all: [
-    { id: 'n', name: 'Games in a show', opts: [[3, '3'], [4, '4'], [6, '6'], [10, '10'], [15, 'All 15']] },
+    { id: 'n', name: 'Games in a show', opts: [[3, '3'], [4, '4'], [6, '6'], [10, '10'], [20, 'All 20']] },
     { id: 'len', name: 'Length of each game', opts: [[-1, 'Quick'], [0, 'Normal'], [1, 'Long']] },
     { id: 'lvl', name: 'Difficulty', opts: [[-1, 'Easy'], [0, 'Normal'], [1, 'Hard']] },
     { id: 'pick', name: 'Who picks the next game?', opts: [[0, 'Last place'], [1, 'The host'], [2, 'Everybody'], [3, 'Luck']] },
@@ -53,6 +53,8 @@ const ALL = KNOBS.flatMap(g => g.all);
 export function mendRules(from: unknown, base: Rules = USUAL): Rules {
   const out = { ...base }, src = (from ?? {}) as Record<string, unknown>;
   for (const k of ALL) if (k.opts.some(([v]) => v === src[k.id])) out[k.id] = src[k.id] as number;
+  // "all of them" used to be fifteen
+  if (src.n === 15) out.n = 20;
   return out;
 }
 

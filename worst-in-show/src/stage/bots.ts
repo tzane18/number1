@@ -6,7 +6,7 @@ import type { Bot, Player } from './players';
 
 /** Names and drawings for computer players. The cast members come back every night. */
 export const CAST: { name: string; d: number }[] = [
-  { name: 'Gary', d: 1 }, { name: 'Brenda', d: 3 }, { name: 'Clive', d: 4 }, { name: 'Mister Beans', d: 7 }, { name: 'Pam', d: 5 }, { name: 'Lance', d: 0 }, { name: 'Old Kevin', d: 2 }, { name: 'Doris', d: 8 },
+  { name: 'Gary', d: 1 }, { name: 'Brenda', d: 3 }, { name: 'Clive', d: 4 }, { name: 'Mister Toast', d: 7 }, { name: 'Pam', d: 5 }, { name: 'Lance', d: 0 }, { name: 'Old Kevin', d: 2 }, { name: 'Doris', d: 8 },
 ];
 const TESTERS = ['Mum', 'Dad', 'Grandma', 'Theo', 'Uncle Rob', 'Mia', 'Auntie Jo', 'Sam', 'Grandpa', 'Zoe', 'Leo', 'Priya', 'Marcus', 'Ellie', 'Noah', 'Olivia', 'James', 'Sophie', 'Ben', 'Chloe', 'Max', 'Ruth', 'Dave', 'Kate', 'Finn', 'Ivy', 'Oscar', 'Lily', 'Hugo', 'Nina', 'Jack', 'Ava'];
 export const testerName = (i: number) => TESTERS[i % TESTERS.length]!;

@@ -109,7 +109,7 @@ export class Plate {
   private draw() {
     const [big, small, bg] = this.want as [string, string, string], k = big + '|' + small + bg; if (k === this.key) return; this.key = k; const g = this.c.getContext('2d')!, W = this.c.width, H = this.c.height;
     g.fillStyle = bg; g.fillRect(0, 0, W, H); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 6; g.strokeRect(16, 16, W - 32, H - 32); const n = parseInt(bg.slice(1), 16), dark = ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) < 150;
-    letter(g, big, W / 2, small ? H * 0.38 : H * 0.53, W * 0.9, H * (small ? 0.54 : 0.66), { colour: dark ? '#ffffff' : TINT.ink }); if (small) letter(g, small, W / 2, H * 0.8, W * 0.9, H * 0.27, { colour: dark ? '#ffe9a0' : TINT.ink, weight: 700 }); this.t.needsUpdate = true;
+    letter(g, big, W / 2, small ? H * 0.36 : H * 0.53, W * 0.9, H * (small ? 0.52 : 0.66), { colour: dark ? '#ffffff' : TINT.ink }); if (small) letter(g, small, W / 2, H * 0.79, W * 0.92, H * 0.33, { colour: dark ? '#ffe9a0' : TINT.ink, weight: 700 }); this.t.needsUpdate = true;
   }
 }
 

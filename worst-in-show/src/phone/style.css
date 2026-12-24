@@ -23,7 +23,7 @@ button { border: 0; background: none; padding: 0; touch-action: manipulation; }
 .off .dot { background: #ffd23e; animation: blink .6s infinite alternate; }
 @keyframes blink { to { opacity: .2; } }
 .pad { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px calc(16px + var(--sr)) calc(16px + var(--sb)) calc(16px + var(--sl)); text-align: center; color: var(--on); animation: in .28s cubic-bezier(.05,.7,.1,1); }
-@keyframes in { from { transform: translateY(26px) scale(.98); opacity: 0; } }
+@keyframes in { from { transform: translateY(26px) scale(.98); opacity: .35; } }
 .big { font-size: clamp(30px, 9.4vw, 62px); line-height: 1.02; font-weight: 800; text-wrap: balance; }
 .mid { font-size: clamp(20px, 5.6vw, 34px); line-height: 1.14; text-wrap: balance; }
 .small { font-size: clamp(16px, 4.2vw, 24px); line-height: 1.2; opacity: .85; text-wrap: balance; }

@@ -7,7 +7,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { freePort, slot } from './slot.mjs';
+import { freePort, slot, up } from './slot.mjs';
 const pw = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = a.out || '/tmp/solo', port = +(a.port || await freePort()), secs = +(a.for || 900), every = +(a.every || 3);
@@ -15,7 +15,7 @@ rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true 
 const log = [], say = s => { log.push(s); console.log(s); }; let bad = 0, bytes = 0;
 const free = await slot();
 const srv = a.url ? null : spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' });
-const base = a.url || `http://localhost:${port}`; await new Promise(ok => setTimeout(ok, 500));
+const base = a.url || `http://localhost:${port}`; if (srv) await up(port);
 const engine = a.engine || 'chromium', browser = await pw[engine].launch(engine === 'chromium' ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'] } : {});
 const wait = ms => new Promise(ok => setTimeout(ok, ms)), dev = { ...pw.devices[String(a.phone || 'iPhone 13') + (a.side ? ' landscape' : '')] }; if (engine === 'firefox') delete dev.isMobile;
 if (a.size) { const [width, height] = String(a.size).split('x').map(Number); dev.viewport = { width, height }; }
@@ -58,10 +58,10 @@ try {
   const t9 = Date.now(), keys = ['only', 'edition', 'seed', 'speed', 'events', 'venue', 'traps', 'played', 'level', 'length', 'help', 'draft', 'blind'].filter(k => a[k] !== undefined);
   await page.goto(`${base}/solo${keys.length ? '?' + new URLSearchParams(Object.fromEntries(keys.map(k => [k, a[k] === true ? '1' : String(a[k])]))) : ''}`); await wait(350); await snap('cover');
   await page.locator('#go:not([disabled])').waitFor({ timeout: 40000 }); say(`ready after ${((Date.now() - t9) / 1000).toFixed(1)} s, ${(bytes / 1e6).toFixed(1)} MB`); await page.locator('#go').click();
-  await pad().waitForSelector('input', { timeout: 8000 }); await wait(700); await snap('name'); await pad().fill('input', a.name || 'Theo'); await pad().press('input', 'Enter'); await pad().locator('.duo').waitFor(); await wait(500); await snap('choice');
+  await pad().waitForSelector('input', { timeout: 60000 }); await wait(700); await snap('name'); await pad().fill('input', a.name || 'Theo'); await pad().press('input', 'Enter'); await pad().locator('.duo').waitFor(); await wait(500); await snap('choice');
   if (a.star) { await pad().locator('.pickme').click(); await pad().locator('.star').first().waitFor(); await wait(900); await snap('gallery'); await pad().locator('.star', { hasText: a.star === true ? 'Lion' : a.star }).first().click(); await wait(400); await snap('marked'); await pad().locator('.stars .btn.go').click(); }
-  else { await pad().locator('.drawme').click(); await pad().waitForSelector('.sheet canvas', { timeout: 8000 }); await wait(600); await snap('paper'); await draw(); await snap('drawn'); await pad().locator('.acts .btn.go').click(); await wait(1000); await snap('done'); }
-  await pad().waitForSelector('.doors .btn.go', { timeout: 9000 }); await wait(2600); await snap('green'); await listen(); await wait(1500); await pad().locator('.hop').click({ timeout: 900 }).catch(() => {}); await wait(300); await snap('green2');
+  else { await pad().locator('.drawme').click(); await pad().waitForSelector('.sheet canvas', { timeout: 60000 }); await wait(600); await snap('paper'); await draw(); await snap('drawn'); await pad().locator('.acts .btn.go').click(); await wait(1000); await snap('done'); }
+  await pad().waitForSelector('.doors .btn.go', { timeout: 60000 }); await wait(2600); await snap('green'); await listen(); await wait(1500); await pad().locator('.hop').click({ timeout: 900 }).catch(() => {}); await wait(300); await snap('green2');
   if (a.lobby) { await pad().locator('.top .menu').click(); await wait(400); await snap('more'); await pad().locator('.host .btn', { hasText: 'Close' }).click(); await pad().locator('.doors .btn.pale').click(); await wait(400); await snap('list'); await pad().locator('.host .btn', { hasText: 'Close' }).click(); await pad().locator('.top .face').click(); await wait(400); await snap('face'); await pad().locator('.host .btn', { hasText: 'Close' }).click(); await wait(300); }
   await pad().locator('.doors .btn.go').click();
   const t0 = Date.now(); let last = '', over = false, tested = false, again = 0, k = 0, rest = false, busy = false;
@@ -72,7 +72,7 @@ try {
     k++; await snap(s?.now.replace(/ /g, '-'));
     if (s?.errors.length) { bad += s.errors.length; say('SHOW ERRORS ' + s.errors.join('\n')); break; }
     if (a.pause && !tested && (Date.now() - t0) / 1000 > +a.pause) { tested = rest = true; while (busy) await wait(50); await pad().locator('.top .menu').click({ timeout: 5000 }); await wait(700); await snap('paused'); rest = false; }
-    if (a.reload && !tested && (Date.now() - t0) / 1000 > +a.reload) { tested = true; await diary(); await page.reload(); await wait(500); await snap('back'); await page.locator('#go:not([disabled])').waitFor({ timeout: 40000 }); await page.locator('#go').click(); await pad().waitForSelector('.doors .btn.go', { timeout: 9000 }); await wait(2500); await snap('back-green'); await listen(); await pad().locator('.doors .btn.go').click(); }
+    if (a.reload && !tested && (Date.now() - t0) / 1000 > +a.reload) { tested = true; await diary(); await page.reload(); await wait(500); await snap('back'); await page.locator('#go:not([disabled])').waitFor({ timeout: 40000 }); await page.locator('#go').click(); await pad().waitForSelector('.doors .btn.go', { timeout: 60000 }); await wait(2500); await snap('back-green'); await listen(); await pad().locator('.doors .btn.go').click(); }
     if (s?.phase === 'end' && !(a.again && again < +a.again)) { await wait(2500); await snap('end'); await wait(1500); await snap('end2'); say('results ' + JSON.stringify(s.hist)); break; }
     if (s?.phase === 'end') { again++; await wait(3000); await snap('end'); await pad().locator('.doors .btn.go').click(); await wait(800); }
     if ((Date.now() - t0) / 1000 > secs) { say('results ' + JSON.stringify(s?.hist)); break; }

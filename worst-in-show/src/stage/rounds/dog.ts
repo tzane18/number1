@@ -62,7 +62,7 @@ const round: Round = {
     w.light('dusk', { sky: m.sky[1]![0], spread: 19 }); const hemi = w.scene.children.find(o => o instanceof THREE.HemisphereLight) as THREE.HemisphereLight | undefined; if (hemi) { hemi.color.set('#fff4e6'); hemi.groundColor.set(m.ground); hemi.intensity = m.glow; } w.sun.color.set(m.light); w.sun.intensity = 2.5; w.cam.far = 300;
     scene = land(w, r, m); dog = new Dog(); dog.build(w, g.edition === 'soap');
     notice = noDogs(); w.set.add(notice); w.film(notice); bone = biscuit(); bone.visible = false; w.set.add(bone); w.film(bone); hand = glove(); hand.visible = false; w.set.add(hand); hat = crown(); hat.visible = false; w.set.add(hat); w.film(hat);
-    nest = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 14), paint('#ffcf6e')); nest.scale.set(2.1, 1.1, 1.5); nest.visible = false; nest.castShadow = true; w.set.add(nest);
+    nest = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 14), paint('#ffcf6e')); nest.scale.set(2.1, 1.1, 1.5); nest.visible = false; nest.castShadow = true; w.set.add(nest); w.film(nest);
     for (const [d, c, x] of [[REGINALD, '#24305e', 13.4], [DOT, '#f56fae', 15.4]] as const) { const u = w.extra(d, c); u.scale = SC * 1.05; u.mood = 'idle'; u.face = -1; u.place(x, dog.back(x), -0.6); judges.push(u); }
     if (n > 8) for (const [s, hex] of [[1.4, '#1d1a26'], [1, '#ffffff']] as const) { const a = new THREE.InstancedMesh(new THREE.ConeGeometry(0.22 * s, 0.4 * s, 4), new THREE.MeshBasicMaterial({ color: hex }), n), c = new THREE.Color(); a.frustumCulled = false; g.players.forEach((p, i) => a.setColorAt(i, c.set(s > 1 ? '#ffffff' : p.c))); arrows.push(a); w.set.add(a); }
     w.paint(() => { const x = w.shot.lx; scene.sky.position.x = x * 0.97; for (const a of arrows) a.visible = !w.replaying; });
@@ -71,8 +71,9 @@ const round: Round = {
 
   async play(g) {
     const w = g.world, r = g.rng, n = g.players.length, soap = g.edition === 'soap', reverse = g.edition === 'back', may = new Set(rivals(g)), pose = dog.pose, first = leaders(g);
-    const SPEED = 1.95, SLIDE = g.tough(6.5, 5, 4) * (soap ? 0.42 : 1), RACE = g.span(15, 30.5, 60), GRACE = g.tough(180, 100, 60);
-    let phase: 'open' | 'race' | 'lake' | 'bow' | 'nose' | 'end' = 'open', clock = 0, view = 8, viewY = 0, lead = 6, lastSay = -9, cam = true, flown = 0, shakes = 0, float = 0, tailKick = 0, champ: Runner | null = null, walk = 0, twitchAt = -1, sneezed = false, rankAt = 0, wide = WIN, sneezeHump: Hump | null = null, helpHold = 0;
+    const SPEED = 1.95, SLIDE = g.tough(6.5, 5, 4) * (soap ? 0.42 : 1), RACE = g.span(11.5, 29.5, 56), GRACE = g.tough(180, 100, 60);
+    let phase: 'open' | 'race' | 'lake' | 'bow' | 'nose' | 'end' = 'open', clock = 0, view = 8, viewY = 0, lead = 6, lastSay = -9, cam = true, flown = 0, shakes = 0, float = 0, tailKick = 0, champ: Runner | null = null, walk = 0, twitchAt = -1, sneezed = false, rankAt = 0, wide = WIN, sneezeHump: Hump | null = null, size = SC; const SMALL = SC * (n > 20 ? 0.74 : n > 12 ? 0.76 : n > 6 ? 0.82 : 0.9);
+    /** whoever has gone home, or has never once touched the button while others play, is not given the biscuit */ let played = false, stare = 0.55; const duel = g.people.length === 1, ours = (p: Player) => duel && !!p.bot?.npc; const able = (f: Runner) => may.has(f.p) && (!played || (f.p.on && f.holds.length > 0));
     const talk = (key: string, p?: Player, gap = 5) => { if (g.now - lastSay < gap) return; lastSay = g.now; void g.say(key, p ? { p } : {}).catch(() => {}); };
     const geese: Goose[] = [], lumps: Lump[] = [], drops: Drop[] = [], fleas: Flea[] = [], rs: Runner[] = [], of = new Map<Player, Runner>();
 
@@ -88,22 +89,22 @@ const round: Round = {
     const gripped = (f: Runner, t: number) => { const late = g.kind(f.p, GRACE, GRACE + 150); return f.holds.some(h => h.a <= t + late && h.b >= t - 90); };
     const shame = (f: Runner, how: number, why: string) => { if (how < f.how) return; f.how = how; f.why = why; g.moment(f.p, how); };
     const pan = (x: number) => clamp((x - view) / 14, -1, 1);
-    const name = (f: Runner, secs = 1.5, size = 0.95) => { if (n > 8) w.tag(f.u, f.p.name, { c: f.p.c, secs, size }); };
+    let named = -9; const name = (f: Runner, secs = 1.5, size = 0.95) => { if (n > 12 && g.now - named < 0.3) return; named = g.now; if (n > 8) w.tag(f.u, f.p.name, { c: f.p.c, secs, size }); };
 
     // ---------------------------------------------------------------- what can happen to somebody
     const fly = (f: Runner, st: State, x1: number, secs: number, h: number, spin: number) => { f.x0 = f.x; f.y0 = f.y; f.x1 = x1; f.st = st; f.t = 0; f.len = secs; f.h = h; f.spin = spin; f.pend = null; f.grip = 0; f.slip = false; };
     /** off she goes: into the sky, on to the tail, slap, slap, and back on to the dog */
     const fling = (f: Runner, q: Pending) => {
       f.flights++; flown++; const h = r.range(6.5, 10.5) * (SC / 1.2); f.metres += Math.round(h * 6 + Math.abs(f.s - pose.tx) * 3); fly(f, 'fly', pose.tx, r.range(1.15, 1.5), h, (q.dir < 0 ? 1 : -1) * r.range(10, 16)); f.u.punch(0.6);
-      const by = q.by && q.by !== f.p ? q.by.name : ''; shame(f, 1 + f.flights * 0.6 + (q.kind === 'piano' ? 1 : 0) + (q.kind === 'sneeze' ? 2.2 : 0), q.kind === 'sneeze' ? 'Sneezed off the nose, three steps too greedy' : q.kind === 'piano' ? (by ? `Launched by a piano from ${by}` : 'Launched by a piano, as in a circus') : f.flights > 1 ? `Fired over the church ${times(f.flights)}` : 'Left the dog without saying goodbye');
+      const by = q.by && q.by !== f.p ? q.by.name : ''; shame(f, 1 + f.flights * 0.6 + (q.kind === 'piano' ? 1 : 0) + (q.kind === 'sneeze' ? (r.chance(0.5) ? 1.3 : -0.7) : 0), q.kind === 'sneeze' ? (f.flights > 1 ? r.pick([`Flew ${times(f.flights)}, the last time on a sneeze`, 'Sneezed off the nose, three steps too greedy']) : r.pick(['Sneezed off the nose, three steps too greedy', 'Could smell the biscuit. Then she sneezed', 'Left the final inside a sneeze'])) : q.kind === 'piano' ? (by ? `Launched by a piano from ${by}` : 'Launched by a piano, as in a circus') : f.flights > 1 ? r.pick([`Fired over the church ${times(f.flights)}`, `Slapped by the tail ${times(f.flights * 2)}`, `Boarded the same dog ${times(f.flights + 1)}`]) : 'Left the dog without saying goodbye');
       const loud = n > 12 ? 0.35 : 0.7; g.play('whoosh', { vol: loud, pan: pan(f.x) }); g.play(r.pick(['whistle', 'slide', 'boing'] as const), { vol: loud, rate: r.range(0.9, 1.35), pan: pan(f.x) }); w.bits.burst('feather', f.x, f.y + 1, f.z + 0.5, n > 12 ? 4 : 9, { colours: ['#f6bd52', '#ffcf6e', '#fff3d6'], speed: 5, up: 6, size: 0.36 }); w.shake(0.12);
-      g.fx(f.p, { m: r.pick(['WHEEEE!', 'BYE BYE!', 'WHOOSH!']), sub: q.kind === 'sneeze' ? 'Bless you' : 'Hold on next time', v: [180, 40, 60], s: 'whee', ms: 1300, f: f.p.c }); name(f, 2.4, 1); if (n <= 8 || flown % 3 === 1) talk('dog.fling', f.p, 6);
+      g.fx(f.p, { m: r.pick(['WHEEEE!', 'BYE BYE!', 'WHOOSH!']), sub: q.kind === 'sneeze' ? 'Bless you' : 'Hold on next time', v: [180, 40, 60], s: 'whee', ms: 1300, f: f.p.c }); name(f, 2.4, 1); if (phase === 'race' && (n <= 8 || flown % 3 === 1)) talk('dog.fling', f.p, 6);
     };
     const gotIt = (f: Runner, q: Pending) => {
       if (q.kind === 'goose') { f.u.punch(-0.7); g.play('squeak', { pan: pan(f.x) }); g.fx(f.p, { m: 'OOF!', sub: 'She walked over you. Well held!', v: [40, 30, 40], ms: 800 }); }
       else if (q.kind === 'piano') { f.u.punch(-0.9); g.fx(f.p, { m: 'HELD!', sub: 'Under a piano', v: [40, 30, 40], ms: 800 }); }
       else g.fx(f.p, { m: 'HELD!', v: [30], s: 'pop', ms: 450 });
-      if (shakes < 3 && helpHold < 1e9) f.safe = Math.max(f.safe, pose.t);
+      if (shakes < 3) f.safe = Math.max(f.safe, pose.t);
     };
     const judge = (f: Runner, q: Pending) => {
       f.pend = null; if (f.st !== 'run' || phase === 'end') return; if (gripped(f, q.at)) { gotIt(f, q); return; }
@@ -127,7 +128,7 @@ const round: Round = {
       else if (kind === 'turn') { jingle(0.9, -1); hump([L, Math.min(46, lead + 4.5), L - 4], 11.5 * k, 2.7, 3.3, 0.7); }
       else { jingle(0.7, dir); hump(way, 14 * k, 2.2, 2.8, 0.6); hump(way, 14 * k, 2.2, 3.2, 0.6 + g.tough(1.15, 0.95, 0.85)); }
       if (shakes === 1 || r.chance(0.45)) g.later(0.4, () => talk('dog.shake', undefined, 5));
-      if (shakes === 1) { g.hud.prompt('Here it comes! Hold tight!', undefined, true); g.later(3.2, () => { if (phase === 'race' && shakes === 1) g.hud.prompt(null); }); }
+      if (shakes === 1) { g.hud.prompt('Here it comes! Hold tight!', undefined, true); g.later(3.2, () => { if (phase === 'race') g.hud.prompt(null); }); }
     };
     /** when a hump comes past a place, on the dog's clock, or never */
     const arrival = (h: Hump, s: number, after: number) => { let d = 0; for (let i = 1; i < h.way.length; i++) { const a = h.way[i - 1]!, b = h.way[i]!; if ((s - a) * (s - b) <= 0) { const t = h.t0 + (d + Math.abs(s - a)) / h.v; if (t > after) return t; } d += Math.abs(b - a); } return Infinity; };
@@ -149,12 +150,15 @@ const round: Round = {
     };
     /** Deep fur slows the leaders down a little and the tail helps whoever is behind, so everybody stays in the picture and the order still means something. */
     const pace = (f: Runner) => {
-      const own = 0.72 + 0.28 * f.p.body.stride; if (phase === 'nose') return 1.5 * own * (1 + clamp((lead - f.s) * 0.045, 0, 0.5)) * g.kind(f.p, 1, 1.08);
-      const par = lerp(6, 38.5, clamp(clock / RACE)); return SPEED * own * clamp(1 - (f.s - par) * 0.06, 0.45, 1.3) * (1 + clamp((lead - 9 - f.s) * 0.12, 0, 0.8));
+      const own = 0.72 + 0.28 * f.p.body.stride; if (phase === 'nose') return 1.5 * own * (1 + clamp((lead - f.s) * 0.045, 0, 0.5)) * (ours(f.p) ? g.tough(0.86, 0.93, 1) : g.kind(f.p, 1, 1.08));
+      const par = lerp(6, 38.5, clamp(clock / RACE)); return SPEED * own * clamp(1 - (f.s - par) * 0.04, 0.55, 1.25) * (1 + clamp((lead - 9 - f.s) * 0.12, 0, 0.8));
     };
 
     /** a picture for one phone: close, and leaning towards the hump that comes next. Only for the eye */
     let lean = 2.4; const mine = (u: Puppet) => { const f = rs.find(q => q.u === u), far = !!f && f.st !== 'run' && f.st !== 'down'; let near = Infinity, side = 1; if (f) for (const h of dog.humps) { if (pose.t < h.t0 - 0.8 || pose.t > ends(h)) continue; const at = arrival(h, f.s, pose.t), q = where(h, Math.max(h.t0, pose.t)); if (q && at < near) { near = at; side = q.x > f.s ? 1 : -1; } } lean += ((far ? 0 : side * 2.6) - lean) * 0.05; return { x: u.x + lean, y: u.y + 4.6, z: 24, lx: u.x + lean, ly: u.y + (far ? 0.8 : 1.9), lz: 0, fov: far ? 27 : 22.5 }; };
+
+    /** on one phone the forehead comes closer the further you get: you, the biscuit, and what is in between. Only for the eye */
+    const near = (u: Puppet, s: { ly: number }) => { if (u.y > s.ly + 4) return null; const b = NOSE + 3.4, k = clamp(b - Math.max(38.5, u.x - 3), 13, 24); return shot(b - k / 2, s.ly - 0.2, k); };
 
     // ---------------------------------------------------------------- robots
     const plan = (f: Runner, id: object, at: number, dread = 0) => { if (f.plans.some(q => q.id === id)) return; const b = f.p.bot!, slip = r.chance(0.07 + (1 - b.skill) * 0.4), early = 0.2 + (1 - b.nerve) * 0.75 + dread, from = slip ? at + r.range(0.12, 0.4) : at - early; f.plans.push({ id, from, to: Math.max(at, from) + r.range(0.18, 0.6) }); if (f.plans.length > 8) f.plans.shift(); };
@@ -166,7 +170,7 @@ const round: Round = {
         for (const o of geese) if (!o.met.has(f) && o.s > f.s && o.s - f.s < 5) plan(f, o, t + (o.s - f.s) / 5.6);
         for (const o of drops) if (!o.down && Math.abs(o.s - f.s) < 2.4 && o.t < 1.4) plan(f, o, t + o.t);
         if (phase === 'lake') plan(f, scene, t + 0.9, 1.2);
-        if (twitchAt >= 0 && phase === 'nose') { const wait = 0.2 + (1 - b.speed) * 0.55 + b.nerve * 0.25, id = twitches; if (!f.plans.some(q => q.id === id)) f.plans.push({ id, from: t + wait * r.range(0.7, 1.5) + (r.chance(0.12 + (1 - b.skill) * 0.3) ? 1.2 : 0), to: t + r.range(1.5, 2.5) }); }
+        if (twitchAt >= 0 && phase === 'nose') { const wait = 0.2 + (1 - b.speed) * 0.55 + b.nerve * 0.25, id = twitches; if (!f.plans.some(q => q.id === id)) f.plans.push({ id, from: t + wait * r.range(0.7, 1.5) + (r.chance(ours(p) ? g.tough(0.6, 0.47, 0.28) : 0.12 + (1 - b.skill) * 0.3) ? 1.2 : 0), to: t + r.range(1.5, 2.5) }); }
       }
       const want = f.st === 'run' && f.plans.some(q => t >= q.from && t < q.to); if (want !== holding(f)) tell({ v: want ? 1 : 0, t: g.ms }); return true;
     };
@@ -184,15 +188,15 @@ const round: Round = {
       else if (f.st === 'slide') { u.mood = 'sit'; u.spin = damp(wrap(u.spin), -0.35, 10, dt); u.vx = 6; }
       else if (f.st === 'down') { f.x = f.s; f.y = floor(f.x, f.z); u.mood = 'dizzy'; u.spin = damp(wrap(u.spin), 0, 14, dt); u.vx = 0; f.oy = 0; }
       else if (f.st !== 'champ') { u.spin += f.spin * dt; u.mood = f.st === 'slap' ? 'dizzy' : f.st === 'goose' ? 'sit' : 'flail'; u.vx = 0; f.oy = 0; if (f.st === 'slap' || f.st === 'goose') u.spin = damp(wrap(u.spin), f.st === 'goose' ? 0.3 : 0, 10, dt); }
-      if (f.st === 'champ') return; u.scale = SC; u.x = f.x + f.ox; u.y = f.y + f.oy + (f.flap > 0.2 && hold ? f.flap * 0.5 : 0); u.z = damp(u.z, f.st === 'fly' || f.st === 'slap' || f.st === 'flick' ? 2.6 : f.z, 10, dt); u.visible = f.st !== 'gone';
+      if (f.st === 'champ') return; u.scale = size; u.x = f.x + f.ox; u.y = f.y + f.oy + (f.flap > 0.2 && hold ? f.flap * 0.5 : 0); u.z = damp(u.z, f.st === 'fly' || f.st === 'slap' || f.st === 'flick' ? 2.6 : f.z, 10, dt); u.visible = f.st !== 'gone';
     };
-    const nameEvery = n > 8;
     g.during(real => {
       const dt = slowed(g, real); pose.t += dt; pose.step += dt * (1.2 + walk * 1.4); pose.walk = walk; if (phase === 'race' || phase === 'open') scene.group.position.x -= walk * dt * 1.5;
       if (phase === 'race') clock += dt;
       // ---- the tail waits at the edge of the picture
+      size = damp(size, phase === 'nose' || phase === 'end' ? SMALL : SC, 3, dt); pose.pop = damp(pose.pop, phase === 'nose' ? 1 : phase === 'end' ? stare : 0, 4, dt); played = rs.some(f => may.has(f.p) && f.p.on && f.holds.length > 0);
       const live = up(), real_ = live.filter(f => f.st === 'run' || f.st === 'down' || f.st === 'bounce'), front = real_.length ? Math.max(...real_.map(f => f.s)) : lead; lead = damp(lead, front, front > lead ? 6 : 1.6, dt); tailKick = damp(tailKick, 0, 7, dt);
-      const tx = phase === 'open' ? -7 : view - wide * 0.4; pose.tx = damp(pose.tx, tx + Math.sin(pose.t * 5.2) * 0.5, 5, dt); pose.ty = damp(pose.ty, dog.back(clamp(tx, 0, 60)) + (phase === 'open' ? 5 : wide * 0.2) + Math.sin(pose.t * 5.2) * 0.8, 6, dt) - tailKick * dt * 30;
+      const tx = phase === 'open' ? -7 : stare === 0 ? 37 : view - wide * 0.4; pose.tx = damp(pose.tx, tx + Math.sin(pose.t * 5.2) * 0.5, 5, dt); pose.ty = damp(pose.ty, dog.back(clamp(tx, 0, 60)) + (phase === 'open' ? 5 : stare === 0 ? 1.5 : wide * 0.2) + Math.sin(pose.t * 5.2) * 0.8, 6, dt) - tailKick * dt * 30;
       // ---- humps on their way
       for (const h of dog.humps) { const q = where(h, pose.t); if (!q) continue; if (h.wet && r.chance(dt * 40)) w.bits.burst('drop', q.x + r.range(-1, 1), dog.back(q.x), r.range(-1, 2.5), 3, { colours: ['#bfeaf5', '#7fd0e6', '#ffffff'], speed: 6, up: 9, size: 0.34 });
         const was = where(h, Math.max(h.t0, pose.t - dt)), x0 = was && was.leg === q.leg ? was.x : h.way[q.leg - 1]!, a = Math.min(x0, q.x), b = Math.max(x0, q.x), dir = Math.sign(h.way[q.leg]! - h.way[q.leg - 1]!);
@@ -202,24 +206,25 @@ const round: Round = {
       // the notice and the judges leave with the first shake
       if (loose) { loose += dt; notice.position.x -= dt * 9; notice.position.y += (17 - loose * 15) * dt; notice.rotation.z += dt * 7; if (loose > 3.5) notice.visible = false; judges.forEach((u, i) => { thrown[i]! += dt; const t = thrown[i]!; u.x -= dt * (3 + i * 2); u.y += (19 - t * 11) * dt; u.z -= dt * 5; u.spin += dt * (7 + i * 3); if (t > 4) u.visible = false; }); }
       else { notice.position.set(11, dog.back(11) - 0.3, -1.4); judges.forEach((u, i) => { u.y = dog.back(u.x); u.x = 13.4 + i * 2.1; }); }
-      // ---- people
+      // ---- people. Two who run on the very same spot make room for each other: the order stays, and everybody can be seen
+      if (phase === 'race' && n <= 12) { const free = rs.filter(f => f.st === 'run' && !f.pend && !holding(f)), room = n > 6 ? 1.2 : 1.6; for (let i = 0; i < free.length; i++) for (let j = 0; j < i; j++) { const a = free[i]!, b = free[j]!, d = a.s - b.s; if (Math.abs(d) < room) { const q = (room - Math.abs(d)) * 0.4 * dt * (d < 0 ? -1 : 1); a.s += q; b.s -= q; } } }
       rs.forEach((f, i) => {
         if (f.pend && g.ms - f.pend.at >= 350) judge(f, f.pend);
         if (f.st === 'run') {
           const hold = holding(f), go = phase === 'race' || phase === 'nose';
           if (hold && go) { f.grip += dt; f.slip = f.grip > SLIDE * g.kind(f.p, 1, 1.3) && !f.pend; if (f.slip) { f.s -= 2.6 * dt; if (r.chance(dt * 5)) g.play('squeak', { vol: 0.2, pan: pan(f.x) }); } }
           else { f.grip = Math.max(0, f.grip - dt * 4); f.slip = false; if (go && !f.pend) f.s += pace(f) * dt; }
-          if (phase === 'race') f.s = clamp(f.s, Math.max(1.5, lead - wide * 0.62), 43.2); else if (phase === 'nose') f.s = Math.max(f.s, 41.8 + (i % 7) * 0.4);
+          if (phase === 'race') f.s = clamp(f.s, Math.max(1.5, lead - WIN * 0.62), 43.2); else if (phase === 'nose') f.s = Math.max(f.s, 38.6);
           if (go && !f.pend) {
             for (const l of lumps) if (!l.met.has(f) && l.left > 0.5 && !hold && Math.abs(f.s - l.s) < 0.8) { l.met.add(f); l.bump = -0.5; fly(f, 'bounce', Math.min(43, f.s + 3.4), 1.25, 5.2, -6); f.u.punch(0.6); g.play('boing', { vol: 0.8, pan: pan(f.x) }); g.fx(f.p, { m: 'BOING!', sub: 'Nothing to hold on to!', v: [60, 30, 90], s: 'pop', ms: 1000 }); name(f); break; }
             for (const o of geese) if (!o.met.has(f) && Math.abs(o.s - f.s) < 1) { o.met.add(f); o.hop = 0.5; meet(f, 'goose', -1, { o, by: o.n.by }); }
           }
-          if (phase === 'nose' && !champ && f.s >= NOSE - 0.5 && may.has(f.p)) { win(f); }
-          else if (phase === 'nose' && f.s > NOSE - 1.2 && !may.has(f.p)) f.s = NOSE - 1.2;
+          if (phase === 'nose' && !champ && f.s >= NOSE - 0.5 && able(f)) { win(f); }
+          else if (phase === 'nose' && f.s > NOSE - 1.6 && !able(f)) f.s = NOSE - 1.6;
         } else if (f.st !== 'watch' && f.st !== 'gone' && f.st !== 'champ') {
           f.t += dt; const k = clamp(f.t / f.len);
-          if (f.st === 'fly') { const x1 = pose.tx, y1 = pose.ty; f.x = lerp(f.x0, x1, k); f.y = lerp(f.y0, y1, k) + 4 * f.h * k * (1 - k); if (k >= 1) { f.st = 'slap'; f.t = 0; f.len = 0.72; f.hop = 0; f.u.punch(-0.7); tailKick = 1; g.play('splat', { vol: n > 12 ? 0.35 : 0.7, pan: -0.7 }); if (f.flights === 1) talk('dog.tail', undefined, 7); } }
-          else if (f.st === 'slap') { f.x = pose.tx + (i % 3) * 0.3; f.y = pose.ty + Math.abs(Math.sin(k * Math.PI * 2)) * 1.7; if (k > 0.5 && !f.hop) { f.hop = 1; f.u.punch(-0.8); tailKick = 1; g.play('boing', { vol: n > 12 ? 0.35 : 0.7, rate: 1.3, pan: -0.7 }); w.bits.burst('star', f.x, f.y + 1, 3, 4, { speed: 3 }); } if (k >= 1) { const s1 = phase === 'nose' || phase === 'end' ? r.range(43.5, 46) : Math.min(f.s - 2.5, Math.max(r.range(2, 4), lead - wide * 0.36 + r.range(-1.5, 1))); fly(f, 'flick', Math.max(2, s1), 0.75, 3.4, -11); f.s = f.x1; g.play('jump', { vol: 0.4, pan: -0.6 }); } }
+          if (f.st === 'fly') { const x1 = pose.tx, y1 = pose.ty; f.x = lerp(f.x0, x1, k); f.y = lerp(f.y0, y1, k) + 4 * f.h * k * (1 - k); if (k >= 1) { f.st = 'slap'; f.t = 0; f.len = 0.72; f.hop = 0; f.u.punch(-0.7); tailKick = 1; g.play('splat', { vol: n > 12 ? 0.35 : 0.7, pan: -0.7 }); if (f.flights === 1 && phase === 'race') talk('dog.tail', undefined, 7); } }
+          else if (f.st === 'slap') { f.x = pose.tx + (i % 3) * 0.3; f.y = pose.ty + Math.abs(Math.sin(k * Math.PI * 2)) * 1.7; if (k > 0.5 && !f.hop) { f.hop = 1; f.u.punch(-0.8); tailKick = 1; g.play('boing', { vol: n > 12 ? 0.35 : 0.7, rate: 1.3, pan: -0.7 }); w.bits.burst('star', f.x, f.y + 1, 3, 4, { speed: 3 }); } if (k >= 1) { const s1 = phase === 'nose' || phase === 'end' ? r.range(43.5, 46) : Math.min(f.s - 2.5, Math.max(r.range(2, 4), lead - WIN * 0.42 + r.range(-1, 1))); fly(f, 'flick', Math.max(2, s1), 0.75, 3.4, -11); f.s = f.x1; g.play('jump', { vol: 0.4, pan: -0.6 }); } }
           else if (f.st === 'goose') { const o = geese.find(q => q.met.has(f) && q.u.visible); if (o) { f.x = o.s - 1.35 * SC; f.y = o.u.y + 0.9 * SC; } if (k >= 1 || !o) { f.s = Math.max(1.5, f.x); f.st = 'down'; f.t = 0; f.len = 0.4; f.safe = pose.t + 0.5; } }
           else if (f.st === 'slide') { const q = smooth(k); f.x = lerp(f.x0, f.x1, q); f.y = lerp(f.y0, floor(f.x, f.z), clamp(k * 5)); f.s = f.x; if (k >= 1) { f.s = f.x1; f.st = 'run'; f.holds = f.holds.slice(-1); } }
           else if (f.st === 'flick' || f.st === 'bounce') { f.x = lerp(f.x0, f.x1, k); f.y = lerp(f.y0, floor(f.x1, f.z), k) + 4 * f.h * k * (1 - k); f.s = f.x; if (k >= 1) { f.s = f.x1; f.st = 'down'; f.t = 0; f.len = f.st === 'down' && f.h > 6 ? 0.45 : 0.3; f.safe = pose.t + 0.35; f.u.punch(-0.5); g.play('land', { vol: 0.35, pan: pan(f.x) }); w.bits.burst('feather', f.x, f.y + 0.2, f.z + 0.5, 3, { colours: ['#f6bd52', '#ffcf6e'], speed: 2, up: 3, size: 0.3 }); } }
@@ -238,7 +243,7 @@ const round: Round = {
       for (const q of fleas) { if (!q.u.visible) continue; q.t += dt / 1.15; const k = clamp(q.t); q.s = lerp(q.from, q.to, k); q.u.x = q.s; q.u.y = dog.back(q.s) + Math.sin(k * Math.PI) * 4.4; q.u.z = q.z; q.u.vy = Math.cos(k * Math.PI) * 9; q.u.mood = 'air';
         if (k >= 1) { q.u.punch(-0.7); g.play('boing', { vol: 0.3, rate: 1.6, pan: pan(q.s) }); for (const f of rs) if (Math.abs(f.s - q.s) < 1.05 && phase === 'race') meet(f, 'flea', -1); q.from = q.s; q.t = 0; const l = rs.filter(f => f.st === 'run'); q.to = clamp((l.length && r.chance(0.6) ? r.pick(l).s + 1.3 : lead + r.range(-9, 4)), Math.max(2, q.s - 7), Math.min(43, q.s + 7)); q.u.face = q.to > q.from ? 1 : -1; if (phase !== 'race') { q.u.visible = false; } } }
       // ---- camera: a window around the front runners
-      if (cam && (phase === 'race' || phase === 'nose')) { const x = phase === 'nose' ? clamp(lerp(lead + 1.5, NOSE - 2, 0.45), 46, 56) : lead - wide * 0.17; wide = damp(wide, phase === 'nose' ? lerp(WIN, 17.5, clamp((lead - 47) / 8)) : WIN, 1.2, dt); view = damp(view, x, 2.4, dt); viewY = damp(viewY, STANDS(view, phase === 'nose'), 3, dt); w.chase(shot(view, viewY, wide), 5); }
+      if (cam && (phase === 'race' || phase === 'nose')) { const x = phase === 'nose' ? clamp(lerp(lead + 1.5, NOSE - 2, 0.45), 46, 56) : lead - wide * 0.17; const tail = Math.min(...rs.filter(f => f.st === 'run').map(f => f.s), lead); wide = damp(wide, phase === 'nose' ? lerp(WIN, 17.5, clamp((lead - 47) / 8)) : clamp(lead - tail + 9, WIN * 0.8, WIN), 1.2, dt); view = damp(view, x, 2.4, dt); viewY = damp(viewY, STANDS(view, phase === 'nose'), 3, dt); w.chase(shot(view, viewY, wide), 5); }
       // ---- eyes and nose
       if (phase !== 'end') { const l = rs.filter(f => f.st !== 'gone').sort((a, b) => b.s - a.s)[0]; if (l && phase === 'nose') { pose.ex = damp(pose.ex, l.x, 6, dt); pose.ey = damp(pose.ey, l.y + 1, 6, dt); } }
       dog.remember();
@@ -256,22 +261,25 @@ const round: Round = {
         const label = out ? 'WHEEE!' : warn ? 'HOLD ON!' : f.slip ? 'SLIPPING!' : hold ? 'GOT IT!' : 'HOLD', note = phase === 'nose' ? (i === 0 ? 'You are first! Watch her nose' : `${ordinal(i + 1)}. Watch her nose`) : `${i === 0 ? 'You are winning!' : `You are ${ordinal(i + 1)} of ${n}`}`, meter = Math.round(clamp(f.grip / SLIDE) * 5) / 5;
         if (label === f.label && note === f.note && meter === f.meter) return; f.label = label; f.note = note; f.meter = meter; g.up(f.p, { label, sub: out ? 'The tail has got you' : f.slip ? 'Let go for a moment!' : 'Let go to run', note, meter, tone: out ? '#5aa9d6' : warn || f.slip ? '#d8392f' : hold ? '#23994a' : '#c8641e' });
       });
-      if (nameEvery) for (const f of list.slice(0, 3)) w.tag(f.u, f.p.name, { c: f.p.c, secs: 0.5, size: 0.9 });
+      if (n > (phase === 'nose' ? 4 : 8)) { const at: number[] = []; for (const f of list.slice(0, 5)) { if (at.length > (phase === 'nose' ? 1 : 2)) break; if (at.some(x => Math.abs(x - f.x) < 2.7)) continue; at.push(f.x); w.tag(f.u, f.p.name, { c: f.p.c, secs: 0.5, size: 0.9 }); } }
     };
+
+    /** Her back has just moved: everybody goes with it at once, or a slow television shows them inside the fur. */
+    const stick = () => { for (const f of rs) if (f.st === 'run' || f.st === 'down' || f.st === 'watch' || (f.st === 'slide' && f.t > f.len * 0.2)) { const y = floor(f.x, f.z); f.u.y += y - f.y; f.y = y; } };
 
     // ================================================================ the ending: somebody sits down on the biscuit
     const win = (f: Runner) => { if (champ) return; champ = f; phase = 'end'; f.st = 'champ'; f.pend = null; };
 
     // ================================================================ the running order
     // ---- a lovely hill
-    const quick = g.span(true, false, false); talk('dog.view', undefined, 0); g.play('chime', { vol: 0.4 }); for (const f of rs) f.u.mood = 'idle'; await g.wait(quick ? 1.3 : 2.1);
+    const quick = g.span(true, false, false); talk('dog.view', undefined, 0); g.play('chime', { vol: 0.4 }); for (const f of rs) f.u.mood = 'idle'; await g.wait(quick ? 0.9 : 2.1);
     w.look(shot(50.5, dog.back(51) + 1.2, 17), 1.1); g.play('whoosh', { rate: 0.6, vol: 0.5 }); await g.wait(1.15); g.sound.dip(0.1, 0.2); g.play('creak', { rate: 0.6 });
     // one eye, and then the other
     pose.ex = 40; pose.ey = 14; await g.loop((_, t) => { pose.lid = 1 - smooth(t / 0.45) * 0.92; return t > 0.8; }); g.play('gasp'); pose.ex = 53; pose.ey = 6; await g.wait(0.35); g.play('growl', { rate: 0.7 });
     await g.loop((_, t) => { pose.jaw = Math.sin(clamp(t / 0.9) * Math.PI); pose.pitch = pose.jaw * 0.35; pose.lid = 0.08 + pose.jaw * 0.6; return t > 0.95; }); pose.jaw = pose.pitch = 0; pose.lid = 0.1;
     // and up she gets
     g.sound.dip(1, 0.2); w.look(shot(27, 16.5, 84), 1.25); g.play('stretch', { rate: 0.5 }); g.play('fanfare', { vol: 0.7, delay: 0.5 }); w.shake(0.5); g.later(0.8, () => talk('dog.up', undefined, 0)); for (const f of rs) f.u.mood = 'flail';
-    await g.loop(dt => { pose.lift = Math.min(0, pose.lift + dt * 7.4); pose.tilt = Math.sin(clamp((pose.lift - LYING) / -LYING) * Math.PI) * -0.07; return pose.lift >= 0; }); pose.lift = pose.tilt = 0; g.play('thud', { rate: 0.6 }); pose.ex = 80; pose.ey = 26; await g.wait(quick ? 0.6 : 1.2);
+    await g.loop(dt => { pose.lift = Math.min(0, pose.lift + dt * 7.4); pose.tilt = Math.sin(clamp((pose.lift - LYING) / -LYING) * Math.PI) * -0.07; stick(); return pose.lift >= 0; }); pose.lift = pose.tilt = 0; stick(); g.play('thud', { rate: 0.6 }); pose.ex = 80; pose.ey = 26; await g.wait(quick ? 0.3 : 1.2);
     view = 6 + WIN * 0.1; viewY = STANDS(view, false); w.look(shot(view, viewY, WIN), 1.3); g.play('whoosh', { rate: 0.7 }); await g.wait(1.25);
     if (n <= 8) w.tagAll(g.players); else rs.forEach((f, i) => g.later((i % 3) * 0.55, () => w.tag(f.u, f.p.name, { c: f.p.c, secs: 1.1, size: 0.85 }))); g.hud.prompt('To the head! Let go to run!', 'Hold tight when she shakes'); await g.wait(n > 8 ? 1.5 : 0.9);
     // ---- along the back
@@ -279,37 +287,37 @@ const round: Round = {
     w.own = mine;
     if (g.edition === 'fleas') for (let i = 0; i < 3; i++) { const u = w.extra(FLEA, '#7b4b2d'); u.scale = SC * 0.95; fleas.push({ u, s: 12 + i * 2, from: 14 + i * 3, to: 9 + i * 2, t: -0.4 - i * 0.4, z: 1.3 - i }); }
     const pool: Kind[] = []; const next = (): Kind => { if (!pool.length) pool.push(...r.shuffle(['quick', 'slow', 'tail', 'turn', 'double'] as Kind[])); return pool.pop()!; };
-    const list: { at: number; go: () => void }[] = nasties(g, g.span(4.6, 5.6, 6), RACE - 5, 5.2).map(q => ({ at: q.at, go: () => send(q) })); const gap = g.tough(5.4, 4.9, 4.2); for (let t = 1.1, i = 0; t < RACE - 3.4; t += gap, i++) list.push({ at: t, go: () => shake(i === 0 ? 'first' : next()) }); list.sort((a, b) => a.at - b.at);
+    const list: { at: number; go: () => void }[] = nasties(g, g.span(3.4, 5.6, 6), RACE - g.span(3, 5, 5), g.span(2.4, 5.2, 5.2)).map(q => ({ at: q.at, go: () => send(q) })); const gap = g.tough(5.4, 4.9, 4.2); for (let t = 1.1, i = 0; t < RACE - 3.4; t += gap, i++) list.push({ at: t, go: () => shake(i === 0 ? 'first' : next()) }); list.sort((a, b) => a.at - b.at);
     g.later(2.6, () => { if (shakes === 0) g.hud.prompt(null); });
     await g.loop(() => { while (list.length && list[0]!.at <= clock) list.shift()!.go(); g.sound.hurry(1 + clamp(clock / RACE) * 0.14); return clock >= RACE && !rs.some(f => f.pend); });
 
     // ---- the lake
     phase = 'lake'; w.own = null; cam = false; g.hud.prompt(null); lastSay = -9; talk('dog.lake', undefined, 0); g.play('growl', { rate: 1.9 }); g.play('growl', { rate: 2.1, delay: 0.3 }); pose.ex = 90; pose.ey = 16; w.look(shot(29, 15.5, 76), 0.8); g.ups({ label: 'HOLD', sub: 'She is going to jump!', note: 'Oh no. The lake', tone: '#2f7fc8', meter: 0 });
     const gx = scene.group.position.x; g.play('gallop'); for (let i = 1; i < 6; i++) g.play('gallop', { delay: i * 0.17 });
-    await g.loop((dt, t) => { const k = smooth(t / 1.25); walk = 3; scene.group.position.x = lerp(gx, -236, k); scene.lake.position.x = lerp(150, 26, k); pose.step += dt * 9; pose.lift = -Math.max(0, Math.sin(clamp((t - 0.95) / 0.35) * Math.PI)) * 2.2; return t > 1.3; });
+    await g.loop((dt, t) => { const k = smooth(t / 1.25); walk = 3; scene.group.position.x = lerp(gx, -236, k); scene.lake.position.x = lerp(150, 26, k); pose.step += dt * 9; pose.lift = -Math.max(0, Math.sin(clamp((t - 0.95) / 0.35) * Math.PI)) * 2.2; stick(); return t > 1.3; });
     walk = 0; g.play('whoosh', { rate: 0.5 }); g.play('ooh'); w.slow = 0.5; g.sound.dip(0.25, 0.2); view = clamp(lead - 5, 10, 36); w.look(shot(view, 33, WIN), 0.75);
-    await g.loop((_, t) => { const k = clamp(t / 2.1); pose.lift = Math.sin(clamp(k * 1.12) * Math.PI * 0.86) * 12.5; pose.tilt = lerp(0.12, -0.09, smooth(k)); float = Math.sin(k * Math.PI) * 1.05; w.chase(shot(view, dog.back(view) + 4.9, WIN * 1.16), 9); return k >= 1; });
-    w.slow = 1; w.look(shot(29, 14, 74), 0.35); const top = pose.lift; await g.loop((_, t) => { const k = clamp(t / 0.36); pose.lift = lerp(top, -9.4, k * k); pose.tilt = -0.09 * (1 - k); float = 0.3 * (1 - k); return k >= 1; });
+    await g.loop((_, t) => { const k = clamp(t / 2.1); pose.lift = Math.sin(clamp(k * 1.12) * Math.PI * 0.86) * 12.5; pose.tilt = lerp(0.12, -0.09, smooth(k)); float = Math.sin(k * Math.PI) * 1.05; stick(); w.chase(shot(view, dog.back(view) + 4.9, WIN * 1.16), 9); return k >= 1; });
+    w.slow = 1; w.look(shot(29, 14, 74), 0.35); const top = pose.lift; await g.loop((_, t) => { const k = clamp(t / 0.36); pose.lift = lerp(top, -9.4, k * k); pose.tilt = -0.09 * (1 - k); float = 0.3 * (1 - k); stick(); return k >= 1; });
     // splat
     float = 0; g.sound.dip(1, 0.1); g.play('splash', { rate: 0.6 }); g.play('splash', { delay: 0.1 }); g.play('bang', { vol: 0.6 }); g.play('splat', { rate: 0.6 }); w.shake(0.9); w.punch(1); for (let i = 0; i < 13; i++) for (const z of [-5, 5.5]) w.bits.burst('drop', -4 + i * 5.6, 2, z, 9, { colours: ['#bfeaf5', '#7fd0e6', '#ffffff', '#4fb3cf'], speed: 5, up: 22, size: 1.05, life: 1.7, gravity: 20 }); for (const f of rs) meet(f, 'flop', -1);
-    await g.loop((_, t) => { pose.lift = -9.4 + Math.sin(clamp(t / 0.8) * Math.PI) * 1.6; return t > 0.75; });
-    view = clamp(lead - 4, 10, 38); wide = WIN; w.look(shot(view, 20.5, WIN), 0.8); await g.loop((_, t) => { pose.lift = lerp(-9.4, -1.6, smooth(t / 0.8)); return t > 0.85; }); lastSay = -9; talk('dog.wet', undefined, 0); w.own = mine;
+    await g.loop((_, t) => { pose.lift = -9.4 + Math.sin(clamp(t / 0.8) * Math.PI) * 1.6; stick(); return t > 0.75; });
+    view = clamp(lead - 4, 10, 38); wide = WIN; w.look(shot(view, 20.5, WIN), 0.8); await g.loop((_, t) => { pose.lift = lerp(-9.4, -1.6, smooth(t / 0.8)); stick(); return t > 0.85; }); lastSay = -9; talk('dog.wet', undefined, 0); w.own = mine;
     // ---- the wet dog shake, three in a row. Whoever belongs to the house goes home with the third
-    { const R = Math.min(47, view + WIN / 2 + 2), L = view - WIN / 2 - 4, ways = reverse ? [L, R + 4] : [R, L - 3], gapW = g.tough(1.25, 1.05, 0.9), t0 = pose.t; jingle(1, 1); g.ups({ label: 'HOLD!', sub: 'Three shakes in a row', note: 'Wet dog!', tone: '#d8392f', meter: 0 }); for (let i = 0; i < 3; i++) hump(ways, 12.5, 2.7, 3.3 + i * 0.5, 0.75 + i * gapW, true); for (let i = 0; i < 3; i++) g.later(0.75 + i * gapW, () => { g.play('rattle'); g.play('splash', { vol: 0.5, rate: 1.3 }); w.shake(0.25); });
-      await g.loop(() => { viewY = damp(viewY, STANDS(view, false), 3, 1 / 60); w.chase(shot(view, dog.back(view, CALM(pose)) + WIN * 0.135, WIN), 5); return pose.t - t0 > 0.75 + 2 * gapW + 1.5 && !rs.some(f => f.pend); }); }
+    { const turns = g.span(2, 3, 3), R = Math.min(47, view + WIN / 2 + 2), L = view - WIN / 2 - 4, ways = reverse ? [L, R + 4] : [R, L - 3], gapW = g.tough(1.25, 1.05, 0.9), t0 = pose.t; jingle(1, 1); g.ups({ label: 'HOLD!', sub: `${turns === 2 ? 'Two' : 'Three'} shakes in a row`, note: 'Wet dog!', tone: '#d8392f', meter: 0 }); for (let i = 0; i < turns; i++) hump(ways, 12.5, 2.7, 3.3 + i * 0.5, 0.75 + i * gapW, true); for (let i = 0; i < turns; i++) g.later(0.75 + i * gapW, () => { g.play('rattle'); g.play('splash', { vol: 0.5, rate: 1.3 }); w.shake(0.25); });
+      await g.loop(() => { viewY = damp(viewY, STANDS(view, false), 3, 1 / 60); w.chase(shot(view, dog.back(view, CALM(pose)) + WIN * 0.135, WIN), 5); return pose.t - t0 > 0.75 + (turns - 1) * gapW + 1.5 && !rs.some(f => f.pend); }); }
     const house = rs.filter(f => f.extra); if (house.length) { g.play('whoosh'); g.play('laugh', { vol: 0.5 }); g.hud.toast('The house goes home', '#2f7fc8', 2); for (const f of house) { f.u.punch(0.6); fly(f, 'fly', 0, 9, 0, r.range(-14, 14)); const vx = r.range(-7, 7), vy = r.range(15, 22); f.st = 'watch'; f.how = 0; let t = 0; f.st = 'gone'; g.during(dt => { t += dt; f.u.visible = t < 1.7; f.u.mood = 'flail'; f.u.x += vx * dt; f.u.y += (vy - t * 7) * dt; f.u.z -= 9 * dt; f.u.spin += 12 * dt; return t > 1.8; }); } }
 
     // ---- she bows, and everybody slides down to the collar: same order, smaller gaps
     phase = 'bow'; w.own = null; pose.ex = 75; pose.ey = 8; g.play('slide', { rate: 0.7 }); g.play('whistle', { rate: 0.8, vol: 0.5 }); w.look(shot(33, 17.5, 40), 0.7);
-    const order = up().sort((a, b) => b.s - a.s), step = Math.min(1.5, 13 / Math.max(1, order.length - 1)), tall = pose.lift; order.forEach((f, i) => { fly(f, 'slide', 46.2 - i * step + (first.includes(f.p) ? 0.25 : 0), 1.7 + (i / order.length) * 0.35, 0, 0); f.z = [1.3, 0.3, -0.7, 1.9][i % 4]!; }); g.ups(p => { const i = order.findIndex(f => f.p === p); return { label: 'WHEEE!', sub: 'She wants to play', note: i < 0 ? '' : `You are ${ordinal(i + 1)}. The nose is close`, tone: '#5aa9d6', meter: 0 }; }); g.fx(g.players, { m: 'WHEEE!', sub: 'All the way down', v: [200], s: 'whee', ms: 1500 });
-    await g.loop((_, t) => { pose.bow = smooth(t / 0.45); if (t > 0.6) w.chase(shot(lerp(33, 45, smooth((t - 0.6) / 1.2)), 18, lerp(40, WIN, smooth((t - 0.6) / 1.2))), 5); return t > 2.05; });
+    const order = up().sort((a, b) => b.s - a.s), step = Math.min(1.5, 7.2 / Math.max(1, order.length - 1)), tall = pose.lift; order.forEach((f, i) => { fly(f, 'slide', 46.2 + g.span(2, 0, 0) - i * step + (first.includes(f.p) ? 0.25 : 0), 1.7 + (i / order.length) * 0.35, 0, 0); f.z = [1.3, 0.3, -0.7, 1.9][i % 4]!; }); g.ups(p => { const i = order.findIndex(f => f.p === p); return { label: 'WHEEE!', sub: 'She wants to play', note: i < 0 ? '' : `You are ${ordinal(i + 1)}. The nose is close`, tone: '#5aa9d6', meter: 0 }; }); g.fx(g.players, { m: 'WHEEE!', sub: 'All the way down', v: [200], s: 'whee', ms: 1500 });
+    await g.loop((_, t) => { pose.bow = smooth(t / 0.45); stick(); if (t > 0.6) w.chase(shot(lerp(33, 45, smooth((t - 0.6) / 1.2)), 18, lerp(40, WIN, smooth((t - 0.6) / 1.2))), 5); return t > 2.05; });
     // ---- the biscuit
     hand.visible = bone.visible = true; g.play('whoosh', { rate: 0.8 }); g.sound.dip(0.3, 0.8); view = 50.5; w.look(shot(view, 24, 24), 1.1); let laid = false;
-    const nose = () => dog.back(NOSE) + 0.75; await g.loop((_, t) => { pose.bow = 1 - smooth(t / 0.9); pose.lift = lerp(tall, 0, smooth(t / 0.9)); const k = smooth(t / 1.15), y = lerp(nose() + 15, nose(), k); bone.position.set(NOSE, y, 0.5); hand.position.set(NOSE, y + 0.6, 0.2); pose.ex = NOSE; pose.ey = y; return t > 1.25; }); laid = true; pose.lift = pose.bow = 0;
+    const nose = () => dog.back(NOSE) + 0.75; await g.loop((_, t) => { pose.bow = 1 - smooth(t / 0.9); pose.lift = lerp(tall, 0, smooth(t / 0.9)); stick(); const k = smooth(t / 1.15), y = lerp(nose() + 15, nose(), k); bone.position.set(NOSE, y, 0.5); hand.position.set(NOSE, y + 0.6, 0.2); pose.ex = NOSE; pose.ey = y; return t > 1.25; }); laid = true; pose.lift = pose.bow = 0;
     const bones = () => { if (laid && !tossed) bone.position.set(NOSE, nose() + Math.abs(pose.twitch) * Math.sin(g.now * 40) * 0.05, 0.5); }; let tossed = false; g.during(() => { bones(); }); g.play('thud', { rate: 1.3 }); pose.lid = 0; lastSay = -9; talk('dog.wait', undefined, 0); g.later(0.5, () => { g.play('whoosh', { vol: 0.4 }); });
     g.during(dt => { hand.position.y += dt * 13; if (hand.position.y > nose() + 22) { hand.visible = false; return true; } return false; });
     // the music stops. Everybody tiptoes down her forehead
-    g.sound.dip(0, 0.5); viewY = 24; wide = 24; phase = 'nose'; cam = true; lead = Math.max(...order.map(f => f.s), 45); g.hud.prompt('First to the biscuit!', 'Hold when her nose twitches'); g.later(3, () => { if (phase === 'nose') g.hud.prompt(null); });
+    g.sound.dip(0, 0.5); viewY = 24; wide = 24; phase = 'nose'; cam = true; w.own = near; if (n > 4) for (const f of rs) w.untag(f.u); lead = Math.max(...order.map(f => f.s), 45); g.hud.prompt('First to the biscuit!', 'Hold when her nose twitches'); g.later(3, () => { if (phase === 'nose') g.hud.prompt(null); });
     const from = g.now, LIMIT = g.span(16, 20, 26), fakes = [r.range(48.6, 50.5), ...(g.level > 0 || g.length > 0 ? [r.range(51.4, 53.2)] : [])], real = NOSE - r.range(2.7, 3.7); let tick = 0, far = 0, moved = g.now, asked = false;
     await g.loop(() => {
       const t = pose.t, l = Math.max(0, ...rs.filter(f => f.st === 'run' && may.has(f.p)).map(f => f.s)); if (g.now > tick && !champ) { tick = g.now + 0.5; g.play('step', { vol: 0.35, rate: 1.4, pan: r.range(-0.4, 0.4) }); }
@@ -318,11 +326,11 @@ const round: Round = {
         if (!isReal && k > 0.95) { twitchAt = -1; pose.twitch = pose.pitch = 0; pose.lid = 0; g.play('deflate', { vol: 0.5, rate: 1.2 }); g.play('laugh', { vol: 0.25, delay: 0.2 }); w.bits.burst('puff', NOSE + 2, dog.back(NOSE), 1, 4, { speed: 2 }); }
         else if (isReal && k > 1.2) { twitchAt = -1; sneezed = true; pose.twitch = 0; pose.pitch = -0.1; pose.lid = 1; sneezeHump = hump([61.5, 42], g.tough(12, 15, 18), 2.5, 3.6, 0); g.play('bang', { rate: 1.3 }); g.play('splash', { rate: 1.4 }); g.play('horn', { rate: 0.6, vol: 0.7 }); w.shake(0.7); w.punch(1.3); w.bits.burst('drop', NOSE + 2.6, dog.back(NOSE) - 0.4, 1.4, 60, { colours: ['#ffffff', '#cdeef6', '#d9f2c4'], dx: 1.6, speed: 9, up: 5, size: 0.4 }); g.fx(g.players, { m: 'ACHOO!', v: [160], ms: 600 }); g.later(0.45, () => { if (!champ) { pose.pitch = 0; pose.lid = 0; } }); } }
       // everybody holds on and nobody runs: remind them, and then send for the hand
-      if (l > far + 0.3) { far = l; moved = g.now; if (asked) { asked = false; g.hud.prompt(null); } } if (!asked && !champ && g.now - moved > 3.5) { asked = true; g.hud.prompt('Let go to run!', undefined, true); }
-      return !!champ || g.now - from > LIMIT || g.now - moved > 9;
+      if (l > far + 0.3) { far = l; moved = g.now; if (asked) { asked = false; g.hud.prompt(null); } } if (!asked && !champ && g.now - moved > 2.6) { asked = true; g.hud.prompt('Let go to run!', undefined, true); }
+      return !!champ || g.now - from > LIMIT || g.now - moved > 6.5;
     });
     // nobody dares: the hand helps whoever is nearest
-    if (!champ) { const l = rs.filter(f => may.has(f.p) && f.st !== 'gone').sort((a, b) => b.s - a.s)[0] ?? rs[0]!; phase = 'end'; l.st = 'champ'; hand.visible = true; const x0 = l.x, y0 = l.y; w.tag(l.u, l.p.name, { c: l.p.c, size: 1.2 }); g.play('whoosh'); l.u.mood = 'float'; await g.loop((_, t) => { const k = smooth((t - 0.5) / 1.1), dn = smooth(t / 0.45), x = lerp(x0, NOSE, k), y = lerp(y0, nose() + 0.2, k) + Math.sin(k * Math.PI) * 4; l.u.x = l.x = x; l.u.y = l.y = y; l.u.z = 0.8; hand.position.set(x, y + 2.1 * SC + 14 * (1 - dn) + smooth((t - 1.7) / 0.6) * 24, 0.6); return t > 2.2; }); hand.visible = false; champ = l; }
+    if (!champ) { const l = rs.filter(f => able(f) && f.st !== 'gone').sort((a, b) => b.s - a.s)[0] ?? rs[0]!; phase = 'end'; l.st = 'champ'; hand.visible = true; const x0 = l.x, y0 = l.y; w.tag(l.u, l.p.name, { c: l.p.c, size: 1.2 }); g.play('whoosh'); l.u.mood = 'float'; await g.loop((_, t) => { const k = smooth((t - 0.5) / 1.1), dn = smooth(t / 0.45), x = lerp(x0, NOSE, k), y = lerp(y0, nose() + 0.2, k) + Math.sin(k * Math.PI) * 4; l.u.x = l.x = x; l.u.y = l.y = y; l.u.z = 0.8; hand.position.set(x, y + 2.1 * SC + 14 * (1 - dn) + smooth((t - 1.7) / 0.6) * 24, 0.6); return t > 2.2; }); hand.visible = false; champ = l; }
     await finale(g, champ!);
 
     async function finale(g: Game, c: Runner) {
@@ -330,23 +338,23 @@ const round: Round = {
       // she sits down. Nothing moves, nobody breathes
       u.mood = 'sit'; u.spin = 0; u.vx = u.vy = 0; u.face = 1; c.x = NOSE; u.punch(-0.6); g.play('squeak', { rate: 0.8, vol: 0.5 }); w.tag(u, c.p.name, { c: c.p.c, size: 1.35 }); w.look(shot(55.2, dog.back(55) + 1.2, 14.5), 0.55); g.up(c.p, { label: 'SHHH', sub: 'Do not move', note: 'You are on the biscuit', tone: '#d42a4c', meter: 0 }); for (const f of others) g.up(f.p, { label: 'SHHH', sub: 'So close', note: 'Nobody move', tone: '#24305e', meter: 0 });
       others.forEach((f, i) => { f.pend = null; if (f.st === 'run') f.st = 'watch'; f.u.mood = 'freeze'; f.x0 = f.s; f.x1 = Math.min(f.s, 49.3 - i * Math.min(0.75, 5 / Math.max(1, others.length))); }); pose.lid = 0; 
-      await g.loop((_, t) => { u.x = NOSE; u.y = seat(); u.z = 0.75; pose.ex = NOSE; pose.ey = seat() + 1.5; for (const f of others) if (f.st === 'watch') { const s = lerp(f.x0, f.x1, smooth((t - 0.25) / 1.3)); f.u.mood = Math.abs(s - f.x1) > 0.05 && t > 0.25 ? 'run' : 'idle'; f.u.vx = f.u.mood === 'run' ? -1.4 : 0; f.s = s; } pose.lid = t > 2 && t < 2.18 ? 1 : 0; return t > 2.9; });
+      await g.loop((_, t) => { u.scale = lerp(size, SC * 1.05, smooth(t / 0.7)); u.x = NOSE; u.y = seat(); u.z = 0.75; pose.ex = NOSE; pose.ey = seat() + 1.5; for (const f of others) if (f.st === 'watch') { const s = lerp(f.x0, f.x1, smooth((t - 0.25) / 1.3)); f.u.mood = Math.abs(s - f.x1) > 0.05 && t > 0.25 ? 'run' : 'idle'; f.u.vx = f.u.mood === 'run' ? -1.4 : 0; f.s = s; } pose.lid = t > 2 && t < 2.18 ? 1 : 0; return t > 2.9; });
       // the toss
       tossed = true; g.play('whoosh', { rate: 0.9 }); w.look(shot(56, dog.back(55) + 4.6, 24), 0.4); g.moment(c.p, 0.1); u.mood = 'flail'; const y0 = seat();
-      await g.loop((_, t) => { const dip = Math.sin(clamp(t / 0.2) * Math.PI) * -0.13, k = clamp((t - 0.16) / 1.15), ups = clamp((t - 0.16) / 0.25); pose.pitch = dip + smooth(ups) * 0.5; pose.jaw = smooth(clamp((t - 0.35) / 0.3)); const x = k < 0.8 ? lerp(NOSE, 62.6, smooth(k / 0.8)) : lerp(62.6, 57.6, (k - 0.8) / 0.2), y = lerp(y0, dog.back(56) - 2.6, k) + 4 * 7.2 * k * (1 - k); u.x = x; u.y = y; u.z = 1.1 - k * 0.7; u.spin -= 0.21; bone.position.set(x + Math.sin(k * 9) * 0.8, y - 1.2, 0.3); bone.rotation.z += 0.16; pose.ex = x; pose.ey = y; if (t < 0.3 && t > 0.2) g.sound.dip(0, 0); return k >= 1; });
+      await g.loop((_, t) => { const dip = Math.sin(clamp(t / 0.2) * Math.PI) * -0.13, k = clamp((t - 0.16) / 1.15), ups = clamp((t - 0.16) / 0.25); pose.pitch = dip + smooth(ups) * 0.5; pose.jaw = smooth(clamp((t - 0.35) / 0.3)); const x = k < 0.8 ? lerp(NOSE, 62.6, smooth(k / 0.8)) : lerp(62.6, 57.6, (k - 0.8) / 0.2), y = lerp(y0, dog.back(56) - 2.6, k) + 4 * 7.2 * k * (1 - k); u.x = x; u.y = y; u.z = lerp(2.7, 0.4, smooth((k - 0.8) / 0.2)); u.spin -= 0.21; bone.position.set(x + Math.sin(k * 9) * 0.8, y - 1.2, u.z - 0.7); bone.rotation.z += 0.16; u.scale = SC * 1.05; pose.ex = x; pose.ey = y; if (t < 0.3 && t > 0.2) g.sound.dip(0, 0); return k >= 1; });
       // snap
       u.visible = false; bone.visible = false; w.untag(u); pose.jaw = 0; pose.pitch = 0.06; g.play('munch', { rate: 0.7 }); g.play('thud', { rate: 1.2 }); g.play('crack'); w.shake(0.55); w.punch(1.6); pose.ex = 66; pose.ey = 22; g.fx(c.p, { m: 'GULP!', sub: 'It is dark in here', v: [220], f: '#8d2340', s: 'thud', ms: 2300 }); g.up(c.p, { label: 'GULP', sub: 'It is dark in here', tone: '#5a1a30' }); for (const f of others) { f.u.mood = 'freeze'; f.u.punch(-0.3); }
       await g.wait(0.45); g.play('bubble', { rate: 0.5 }); dog.humps.push({ t0: pose.t, way: [53, 45], v: 7, w: 1.9, a: 1.5, met: new Map(others.map(f => [f, 1])) });
       // silence. She looks left, she looks right. She has done nothing
       await g.loop((_, t) => { pose.pitch = 0.06 * (1 - smooth(t / 0.3)); pose.ex = t < 0.55 ? 66 : t < 1.1 ? 38 : 60; pose.ey = 27; pose.lid = t > 1.2 && t < 1.35 ? 1 : 0.12; return t > 1.75; });
       // burp
-      g.play('growl', { rate: 0.55 }); g.play('horn', { rate: 0.33, vol: 0.9 }); g.play('deflate', { rate: 0.45, vol: 0.8 }); w.shake(0.8); u.visible = true; u.mood = 'flail'; hat.visible = true; nest.visible = true; const s0 = CROWN, by = () => dog.back(CROWN) + 0.75; nest.position.set(s0, by() - 0.55, 0); w.bits.burst('puff', 61, dog.back(58) - 1.5, 2, 26, { colours: ['#d6f0b4', '#b7dd8f', '#fff8ea'], dx: 0.8, speed: 7, up: 3, size: 0.9 }); const plate = lights(c.p.name, c.p.c), dots = bulbs(); plate.add(dots); plate.visible = false; w.set.add(plate); w.look(shot(52.5, dog.back(50) + 3.4, 22), 0.5); w.slow = 0.75;
+      stare = 0; g.play('growl', { rate: 0.55 }); g.play('horn', { rate: 0.33, vol: 0.9 }); g.play('deflate', { rate: 0.45, vol: 0.8 }); w.shake(0.8); u.visible = true; u.mood = 'flail'; hat.visible = true; nest.visible = true; u.scale = SC * 1.15; const s0 = CROWN, by = () => dog.back(CROWN) + 0.75; nest.position.set(s0, by() - 0.55, 0); w.bits.burst('puff', 61, dog.back(58) - 1.5, 2, 26, { colours: ['#d6f0b4', '#b7dd8f', '#fff8ea'], dx: 0.8, speed: 7, up: 3, size: 0.9 }); const plate = lights(c.p.name, c.p.c), dots = bulbs(); plate.add(dots); plate.visible = false; w.set.add(plate); w.film(plate); w.look(shot(51.5, dog.back(50) + 3.4, 22), 0.5); w.slow = 0.75;
       others.forEach((f, i) => { f.x0 = f.s; f.x1 = Math.min(f.s, s0 - 2.7 - i * Math.min(0.9, 6 / Math.max(1, others.length))); });
       await g.loop((_, t) => { const k = clamp(t / 1.35), j = Math.sin(clamp(t / 0.55) * Math.PI); pose.jaw = j; pose.pitch = j * 0.22; pose.lid = 0.2 + j * 0.6; const x = lerp(60, s0, k), y = lerp(dog.back(58) - 2.4, by(), k) + 4 * 7 * k * (1 - k); u.x = x; u.y = y; u.z = 1.2; u.spin += 0.24; hat.position.set(x + Math.sin(u.spin) * -1, y + u.tall * (0.6 + 0.6 * Math.cos(u.spin)), 1.3); hat.rotation.z = u.spin; pose.ex = x; pose.ey = y; for (const f of others) if (f.st === 'watch') f.s = lerp(f.x0, f.x1, smooth(t / 0.8)); return k >= 1; });
       // between her ears
-      w.slow = 1; u.spin = 0; u.mood = 'cheer'; u.punch(-0.8); g.hit(u, 3, c.p.c); g.sound.dip(1, 0.05); g.play('win'); g.play('cheer'); g.play('fanfare', { delay: 0.3 }); w.tag(u, c.p.name, { c: c.p.c, size: 1.5 }); w.bits.confetti(s0, by() + 8, 3, 20, 240); g.fx(c.p, { m: 'CHAMPION!', sub: 'And only a little chewed', f: '#ffc61a', v: [80, 40, 80, 40, 240], s: 'win', ms: 3000 }); g.up(c.p, { label: 'HOORAY!', sub: 'Best friend of the dog', note: 'You are between her ears', tone: '#c98a10' }); for (const f of others) g.up(f.p, { label: 'WOOF!', sub: 'So close', note: 'Give the dog a biscuit', tone: '#c8641e' });
-      plate.visible = true; for (const f of others) if (f.st === 'watch') f.u.mood = 'cheer'; g.later(0.45, () => { lastSay = -9; talk('dog.burp', c.p, 0); }); w.look(shot(52, by() + 1.4, 24), 0.8); for (let i = 1; i < 4; i++) g.later(i * 0.7, () => { w.bits.confetti(s0 + r.range(-5, 5), by() + 8, 2, 16, 90); g.play('pop'); u.punch(0.3); });
-      const col = new THREE.Color(); g.during(dt => { const t = g.now, y = by(); u.x = s0; u.y = y; u.z = 0.3; hat.position.set(s0, y + u.tall * 0.97 + Math.abs(Math.sin(t * 6.4)) * 0.2, 0.45); hat.rotation.z = Math.sin(t * 6) * 0.08; hat.scale.setScalar(SC); plate.position.set(s0 + 0.4, y + 4.9, -3.4); nest.position.y = y - 0.55; for (let i = 0; i < 34; i++) dots.setColorAt(i, col.set((i + Math.floor(t * 4)) % 3 ? '#ffd766' : '#ffffff')); dots.instanceColor!.needsUpdate = true; pose.jaw = 0.28 + Math.sin(t * 11) * 0.06; pose.lid = 0.18; pose.ex = s0; pose.ey = y + 2; pose.tx = damp(pose.tx, 41 + Math.sin(t * 9) * 1.2, 5, dt); });
+      w.slow = 1; u.spin = 0; u.mood = 'cheer'; u.punch(-0.8); g.hit(u, 3, c.p.c); g.sound.dip(1, 0.05); g.play('win'); g.play('cheer'); g.play('fanfare', { delay: 0.3 }); w.untag(u); for (const d of [-10.5, 11]) w.bits.confetti(s0 + d, by() + 8, 3, 5, 90); w.bits.confetti(s0, by() + 9, -7, 22, 130); g.fx(c.p, { m: 'CHAMPION!', sub: 'And only a little chewed', f: '#ffc61a', v: [80, 40, 80, 40, 240], s: 'win', ms: 3000 }); g.up(c.p, { label: 'HOORAY!', sub: 'Best friend of the dog', note: 'You are between her ears', tone: '#c98a10' }); for (const f of others) g.up(f.p, { label: 'WOOF!', sub: 'So close', note: 'Give the dog a biscuit', tone: '#c8641e' });
+      plate.visible = true; for (const f of others) if (f.st === 'watch') f.u.mood = 'cheer'; g.later(0.45, () => { lastSay = -9; talk('dog.burp', c.p, 0); }); w.look(shot(49.6, by() + 2.5, 18.5), 0.7); for (let i = 1; i < 4; i++) g.later(i * 0.7, () => { w.bits.confetti(s0 + r.range(-5, 5), by() + 9, -7, 18, 90); g.play('pop'); u.punch(0.3); });
+      const col = new THREE.Color(); g.during(dt => { const t = g.now, y = by(); u.x = s0; u.y = y; u.z = 0.3; hat.position.set(s0, y + u.tall * 0.89 + Math.abs(Math.sin(t * 6.4)) * 0.2, 0.45); hat.rotation.z = Math.sin(t * 6) * 0.08; hat.scale.setScalar(SC * 0.95); plate.position.set(s0 + 0.4, y + 4.9, -3.4); nest.position.y = y - 0.55; for (let i = 0; i < 34; i++) dots.setColorAt(i, col.set((i + Math.floor(t * 4)) % 3 ? '#ffd766' : '#ffffff')); dots.instanceColor!.needsUpdate = true; pose.jaw = 0.28 + Math.sin(t * 11) * 0.06; pose.lid = 0.18; pose.ex = s0; pose.ey = y + 2; pose.tx += Math.cos(t * 9) * 9 * dt; });
       await g.wait(2.7);
       // ---- the result
       const rest = others.map(f => [f.p]), away = rs.filter(f => f !== c && !others.includes(f)).map(f => [f.p]), bad = rs.filter(f => f !== c && (g.cast.includes(f.p)) && f.how > 0).sort((a, b) => b.how - a.how)[0] ?? rs.filter(f => f !== c && g.cast.includes(f.p)).sort((a, b) => a.s - b.s)[0];

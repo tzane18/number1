@@ -4,7 +4,7 @@ import { clamp, damp, lerp, smooth } from '../../shared/rng';
 import type { Game, Round } from '../game';
 import type { Player } from '../players';
 import type { Prop } from '../world/kit';
-import { paint } from '../world/kit';
+import { cutShape, paint } from '../world/kit';
 import type { Puppet } from '../world/puppet';
 import { blame, GOOSE, leaders, nasties, PIANO, rider, rivals, trapJelly, type Nasty } from './_final';
 import { Balconies, bigHand, crown as makeCrown, CUCKOO, Dust, glove as makeGlove, NIGHT, Plate, slapHand, tower, Z, type Tower } from './_midnight_set';
@@ -45,7 +45,7 @@ const midnight: Round = {
     'midnight.title': [{ w: 'R', t: 'One crown. One clock. No sensible adults.' }, { w: 'R', t: 'The grand final. Kindly do not wind the clock.' }, { w: 'D', t: 'It is so high up, Reginald! Who approved this?' }, { w: 'R', t: 'The crown is real. The safety net is not.' }],
     'midnight.start': [{ w: 'R', t: 'It is almost midnight. Leap well.' }, { w: 'D', t: 'Here comes the crown! Wait for it! Wait for it!' }, { w: 'R', t: 'The crown is free. For the moment.' }],
     'midnight.steal': [{ w: 'R', t: 'The crown goes to {p}!' }, { w: 'R', t: '{p} has it!' }, { w: 'R', t: 'Stolen, quite beautifully, by {p}.' }, { w: 'D', t: 'New head! Same crown!' }, { w: 'R', t: 'Long live {p}. Briefly.' }],
-    'midnight.miss': [{ w: 'R', t: 'A magnificent leap. Towards nothing.' }, { w: 'D', t: 'They looked right at me while they fell!' }, { w: 'R', t: 'Down the clock goes {p}.' }, { w: 'D', t: 'Past the nine! Past the eight! Hello, six!' }, { w: 'R', t: 'The clock was punctual. Not so {p}.' }],
+    'midnight.miss': [{ w: 'R', t: 'A magnificent leap. Towards nothing.' }, { w: 'D', t: 'They looked right at me while they fell!' }, { w: 'R', t: 'Down the clock goes {p}.' }, { w: 'D', t: 'Every number on the way down! Hello, six!' }, { w: 'R', t: 'The clock was punctual. Not so {p}.' }],
     'midnight.turn': [{ w: 'D', t: 'They turned it round! Oh, that is wicked!' }, { w: 'R', t: 'Anticlockwise. In my day that was illegal.' }, { w: 'R', t: 'Time itself has been turned back by {p}.' }],
     'midnight.stroke': [{ w: 'R', t: 'The bell! It is striking twelve!' }, { w: 'D', t: 'It is striking! Hold on to your hat!' }, { w: 'R', t: 'Midnight. And nobody is in bed.' }],
     'midnight.last': [{ w: 'R', t: 'One last lap. One leap each. Breathe.' }, { w: 'D', t: 'Everybody gets one leap! Even you, sweetheart!' }, { w: 'R', t: 'The closest leap takes the crown.' }],
@@ -63,7 +63,7 @@ const midnight: Round = {
     cuckoo = w.extra(CUCKOO, '#ff7f1f'); cuckoo.scale = 1.5; cuckoo.visible = false;
     for (const [d, c, x] of [[REGINALD, '#24305e', 16.2], [DOT, '#f56fae', 19.7]] as const) { const u = w.extra(d, c); u.scale = 1.7; u.mood = 'idle'; u.face = -1; u.place(x, -9.4, 0.9); judges.push(u); }
     if (g.edition === 'slap') { slap = slapHand(RT - 0.4); w.add(slap, 0, 0, Z.slap); w.film(slap); }
-    if (g.edition === 'fog') for (const [k, h] of [[-0.75, 6.2], [0, 7.4], [0.75, 6.4]] as const) { const c = w.prop(CLOUD, h, 0, 0, 5 + k * 0.2, { still: true }); c.mesh.userData.k = k; c.mesh.castShadow = false; (c.mesh.material as THREE.MeshStandardMaterial).emissive = new THREE.Color('#5a5f9a'); fog.push(c); }
+    if (g.edition === 'fog') for (const [k, h] of [[-0.56, 4.9], [0, 5.7], [0.56, 5.1]] as const) { const c = w.prop(CLOUD, h, 0, 0, 5 + k * 0.2, { still: true }); c.mesh.userData.k = k; c.mesh.userData.h = h; c.mesh.castShadow = false; (c.mesh.material as THREE.MeshStandardMaterial).emissive = new THREE.Color('#5a5f9a'); fog.push(c); }
     w.light('night', { sky: NIGHT.sky, spread: 15 }); w.sun.intensity = 2.3; w.sun.color.set('#ffe9cc'); w.cam.far = 260; hemi = w.scene.children.find(o => (o as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight; hemi.intensity = 2.1; hemi.color.set('#f3ecff');
     w.look({ x: 0, y: -60, z: 34, lx: 0, ly: -55, lz: 0, fov: 42 }, 0);
   },
@@ -77,7 +77,9 @@ const midnight: Round = {
     let th = 0, dir = 1, om = 0, past: { t: number; a: number; om: number; dir: number; jam: boolean }[] = [];
     let phase: 'open' | 'laps' | 'change' | 'last' | 'end' = 'open', clock = 0, head: Dude | null = null, fresh = 0, contest = 0, slow = 0, jam = 0, lastSay = -9, strokes = 0, loose = false, turnAt = 9, sa = Math.PI, lapAt = 0, endAt = 0, ballR = 0, pose = { x: 0, y: 0, s: 1, on: false }, nameAt = 0, dark = 0, skid = 0, champ: Dude | null = null, goldKey = '', stopped = false;
     let gold: Dude[] = []; const stops: Stop[] = [], geese: { u: Puppet; r: Puppet | null; t: number; x: number; y: number; side: number; st: 'in' | 'sit' | 'off' }[] = [], wob = tow.nums.map(() => 0);
-    const talk = (key: string, p?: Player, gap = 5) => { if (g.now - lastSay < gap) return; lastSay = g.now; void g.say(key, p ? { p } : {}).catch(() => {}); };
+    /** the words of the commentators stand in front of the balconies around the six, so nobody opens their mouth while the crown is on its way there */
+    const sixFree = () => { const eta = ((((Math.PI - th) * dir) % TAU) + TAU) % TAU / cruise(); return phase !== 'laps' || (eta > 2.1 && eta < lapSecs() - 0.35); };
+    const talk = (key: string, p?: Player, gap = 5) => { if (g.now - lastSay < gap || (gap > 0 && !sixFree())) return; lastSay = g.now; void g.say(key, p ? { p } : {}).catch(() => {}); };
     const sx = (i: number) => Math.sin(angle[i]!) * out[i]!, sy = (i: number) => Math.cos(angle[i]!) * out[i]! - 1.2 * SC, tipX = (a = th, q = RT) => Math.sin(a) * q, tipY = (a = th, q = RT) => Math.cos(a) * q, pan = (x: number) => clamp(x / 13, -1, 1);
     const lapSecs = () => lerp(7.2, 4.7, clamp(clock / (MAIN + 9))) * g.tough(1.2, 1, 0.86) * (n <= 4 ? 0.85 : 1), cruise = () => TAU / lapSecs();
     /** the last lap: where the crown is so many seconds after it set off, and when it passes a balcony */
@@ -101,7 +103,13 @@ const midnight: Round = {
     const note = (d: Dude) => { const k = gold.indexOf(d), s = Math.floor(d.secs); return s < 1 ? 'Everybody gets one last leap at midnight' : `${s} second${s === 1 ? '' : 's'} with the crown${k === 0 ? '. The longest of all!' : k > 0 ? `. ${['', 'Second', 'Third'][k]} longest` : ''}`; };
     const shame = (d: Dude, how: number, why: string) => { if (how < d.how) return; d.how = how; d.why = why; g.moment(d.p, how); };
     const name = (d: Dude, secs = 1.8, text = d.p.name, size = 1) => { if (n <= 12 && text === d.p.name) return; w.tag(d.u, text, { c: d.p.c, secs, size }); };
-    const own = () => { w.own = (u, s) => { const k = u === head?.u ? 0.62 : 0.6, a = tipX(th, 1.7), b = tipY(th, 1.7); return phase === 'end' ? null : { ...shot(u.x * k + a, u.y * k + b, s.fov > 30 ? 25 : 17.5) }; }; };
+    const own = () => { w.own = (u, s) => { const k = u === head?.u ? 0.62 : n > 22 ? 0.86 : 0.6, a = tipX(th, 1.7), b = tipY(th, 1.7); return phase === 'end' ? null : { ...shot(u.x * k + a, u.y * k + b, s.fov > 30 ? 25 : phase === 'last' ? 20 : n > 22 ? 14.5 : 17.5) }; }; };
+
+    // in a crowd nobody wears a name all the time, so a phone that shows the show itself has an arrow over its own contestant. Only for the eyes: nothing reads it
+    if (n > 12) {
+      const arrow = new THREE.Group(), a = cutShape([-0.5, 0.75, 0, 0, 0.5, 0.75], 0.08, '#ffffff'), b = cutShape([-0.74, 0.89, 0, -0.22, 0.74, 0.89], 0.04, NIGHT.navy); b.position.z = -0.06; arrow.add(b, a); arrow.visible = false; a.castShadow = b.castShadow = false; w.set.add(arrow);
+      w.paint(() => { const me = w.own && w.owner ? of.get(w.owner)?.u : undefined; arrow.visible = !!me?.visible; if (me) arrow.position.set(me.x, me.y + me.tall + (me === head?.u ? 1.6 : 0.35) * SC + Math.sin(g.now * 6) * 0.12, Z.ball + 1); });
+    }
 
     // ---------------------------------------------------------------- leaping
     /** where the hand was at that moment, as far as anybody could see */
@@ -154,17 +162,17 @@ const midnight: Round = {
     // ---------------------------------------------------------------- traps: all three attack the hand
     const list = nasties(g, 6, MAIN - 3, g.span(4.5, 6, 6));
     const spring = (t: Nasty) => {
-      if (t.what === 'goose') { const u = w.extra(GOOSE, '#ff7f1f'), side = tipX() > 0 ? 1 : -1; u.scale = SC * 1.15; u.mood = 'flail'; u.face = -side; u.place(side * 24, 6, Z.ball); const q = { u, r: t.by ? rider(g, t.by, SC * 0.6) : null, t: 0, x: u.x, y: u.y, side, st: 'in' as const }; geese.push(q); blame(g, t, u, 5); for (const k of [0, 0.45]) g.play('horn', { rate: 1.5 + k, vol: 0.7, delay: k, pan: side * 0.8 }); return; }
+      if (t.what === 'goose') { const u = w.extra(GOOSE, '#ff7f1f'), side = tipX() > 0 ? 1 : -1; u.scale = SC * 1.15; u.mood = 'flail'; u.face = -side; u.place(side * 24, 6, Z.ball); const q = { u, r: t.by ? rider(g, t.by, SC * 0.6) : null, t: 0, x: u.x, y: u.y, side, st: 'in' as const }; geese.push(q); blame(g, t, u, 1.25); g.hud.toast(t.label, t.by?.c ?? '#24305e', 2.6); for (const k of [0, 0.45]) g.play('horn', { rate: 1.5 + k, vol: 0.7, delay: k, pan: side * 0.8 }); return; }
       // somewhere the hand will come past in a good second and a half
       const ahead = th + dir * Math.max(1.5, cruise() * (t.what === 'piano' ? 2.9 : 2.3)), i = angle.reduce((b, a, k) => (Math.abs(wrap(a - ahead)) < Math.abs(wrap(angle[b]! - ahead)) ? k : b), 0), wide = (2.0 * SC) / RT, a = t.what === 'piano' ? angle[i]! + dir * wide : ahead;
       const s: Stop = { kind: t.what, a, o: null, u: null, r: t.by ? rider(g, t.by, SC * 0.62) : null, t: 0, st: 'fall', n: t, left: t.what === 'jelly' ? 9 : 7, used: 0, x: tipX(a, RT), y: 15, vx: 0, vy: 0, rope: null };
-      if (t.what === 'jelly') { s.o = trapJelly(t.by?.name ?? 'mistake'); s.o.scale.setScalar(SC * 0.92); w.set.add(s.o); w.film(s.o); s.y = tipY(a) + 13; blame(g, t); if (s.r) w.tag(s.r, t.label, { c: t.by!.c, secs: 6 }); g.play('whistle', { rate: 0.8, vol: 0.5 }); }
-      else { s.u = w.extra(PIANO, '#c0392b'); s.u.scale = SC * 1.35; s.u.mood = 'float'; s.u.place(s.x, 14, Z.leap); s.rope = line; line.visible = true; blame(g, t, s.r ?? s.u, 6); g.play('creak'); g.play('creak', { delay: 0.6 }); g.play('creak', { delay: 1.1, rate: 1.2 }); }
+      if (t.what === 'jelly') { s.o = trapJelly(t.by?.name ?? 'mistake'); s.o.scale.setScalar(SC * 0.92); w.set.add(s.o); w.film(s.o); s.y = tipY(a) + 13; blame(g, t); g.play('whistle', { rate: 0.8, vol: 0.5 }); }
+      else { s.u = w.extra(PIANO, '#c0392b'); s.u.scale = SC * 1.35; s.u.mood = 'float'; s.u.place(s.x, 14, Z.leap); s.rope = line; line.visible = true; blame(g, t, s.r ?? s.u, 1.45); g.hud.toast(t.label, t.by?.c ?? '#24305e', 2.6); g.play('creak'); g.play('creak', { delay: 0.6 }); g.play('creak', { delay: 1.1, rate: 1.2 }); }
       stops.push(s);
     };
     const near = (i: number) => Math.abs(wrap(angle[i]! - th)) < SP * 1.6;
     const traps = (dt: number) => {
-      while (list.length && clock > list[0]!.at && phase === 'laps') spring(list.shift()!);
+      /* somebody may say whose idea it was, so this too waits until the six is free, but not for long */ while (list.length && clock > list[0]!.at && phase === 'laps' && (sixFree() || clock > list[0]!.at + 1.8)) spring(list.shift()!);
       for (const q of [...geese]) {
         q.t += dt; const u = q.u, k = clamp(q.t / 1.35), tx = tipX(th, RT * 0.56), ty = tipY(th, RT * 0.56) - 0.6 * SC;
         if (q.st === 'in') { q.x = lerp(q.side * 23, tx, smooth(k)); q.y = lerp(7, ty, k) + Math.sin(k * Math.PI) * 2.5; u.vx = -q.side * 8; if (k >= 1) { q.st = 'sit'; q.t = 0; u.mood = 'sit'; u.punch(-0.6); hand.userData.jig = 0.4; slow = g.now + 3; g.play('horn', { rate: 1.3 }); g.play('thud'); g.play('laugh', { delay: 0.3, vol: 0.5 }); w.bits.burst('feather', q.x, q.y + 1, Z.ball, 12, { colours: ['#ffffff', '#f4f0e6'], speed: 4 }); w.shake(0.2); } }
@@ -217,7 +225,7 @@ const midnight: Round = {
         const tx = here ? tipX() : d.to[0], ty = here ? tipY() - 1.1 * SC : d.to[1]; if (here) { d.x = damp(d.x, tx, 9, dt); d.y = damp(d.y, ty, 9, dt); d.spin += dt * 9; if (Math.hypot(d.x - tx, d.y - ty) < 1.2) { d.st = 'ball'; d.t = 0; d.slot = ds.filter(q => q.st === 'ball').length - 1; g.play('thud', { vol: 0.5, pan: pan(d.x) }); g.play(r.pick(['squeak', 'boing', 'pop'] as const), { vol: 0.4 }); w.bits.burst('puff', d.x, d.y + 1, Z.ball + 1, 6, { speed: 4 }); w.bits.burst('star', d.x, d.y + 1, Z.ball + 1, 4, { speed: 6 }); w.untag(u); } }
         else { d.x = lerp(d.from[0], d.to[0], e); d.y = lerp(d.from[1], d.to[1], e) + Math.sin(k * Math.PI * 0.8) * 0.9; }
       }
-      else if (d.st === 'ball') { const q = d.slot * 2.4 + g.now * (stopped ? 0 : 1.7), R = ballR * (d.slot % 3 === 0 ? 0.6 : 0.8); d.x = damp(d.x, pose.x + Math.cos(q) * R, 14, dt); d.y = damp(d.y, pose.y + Math.sin(q) * R - 0.9 * SC, 14, dt); d.spin = stopped ? d.spin : q - Math.PI / 2; z = Z.ball - 0.4 - (d.slot % 7) * 0.02; mood = 'flail'; }
+      else if (d.st === 'ball') { const q = d.slot * 2.4 + g.now * (stopped ? 0 : 1.7), R = Math.max(0.3, ballR - SC * (d.slot % 3 === 0 ? 1.15 : 0.8)); d.x = damp(d.x, pose.x + Math.cos(q) * R, 14, dt); d.y = damp(d.y, pose.y + Math.sin(q) * R - 0.9 * SC, 14, dt); /* head first: only the shoes stick out, so nobody knows who is still in there */ d.spin = stopped ? d.spin : q + Math.PI / 2; z = Z.ball - 0.4 - (d.slot % 7) * 0.02; mood = 'flail'; }
       else if (d.st === 'heap') { mood = d.t > 1.6 ? 'dizzy' : 'flail'; z = Z.body + 1.6 + d.slot * 0.03; if (d.t < 4) { slide(d, dt, true); for (const q of ds) if (q !== d && q.st === 'heap') { const dx = d.x - q.x, dy = d.y - q.y, l = Math.hypot(dx, dy), m = 1.15 * SC; if (l < m && l > 0.01) { d.x += (dx / l) * (m - l) * 0.3; d.y += (dy / l) * (m - l) * 0.3; } } if (d.t > 1.6) { d.vs *= 0.9; d.vx *= 0.96; } } }
       else if (d.st === 'out') { u.visible = false; return; }
       else if (d.st === 'champ') { z = Z.ball + 1.4; mood = 'cheer'; }
@@ -237,7 +245,7 @@ const midnight: Round = {
       traps(dt);
       // ---- the second hand of a return visit, and the fog
       if (slap) { if (phase === 'laps') { sa -= dt * cruise() * 0.8; for (const d of ds) if ((d.st === 'hop' || d.st === 'hang' || (d.st === 'fly' && d.t > 0.12)) && Math.abs(wrap(Math.atan2(d.x, d.y + 1.1 * SC) - sa)) < 0.17) { const f = d.st === 'fly'; if (!f) { d.st = 'slide'; d.t = 0.3; d.vx = -Math.cos(sa) * 15; d.vy = Math.sin(sa) * 15; d.vs = 14; } else { bounce(d, 'SLAPPED!', 'By the other hand'); d.vx = -Math.cos(sa) * 14; d.vy = Math.sin(sa) * 14; } g.play('stamp', { rate: 1.3 }); g.play('clap', { rate: 0.8 }); w.bits.burst('bang', d.x, d.y + 1, Z.ball, 4, { speed: 4 }); shame(d, 2.6, 'Slapped across the face by a clock'); } } else sa = damp(sa, Math.PI, 2, dt); slap.rotation.z = -sa; }
-      if (fog.length) { const fa = clock * 0.34 + 0.6, out = phase === 'laps' && clock < MAIN + 6 ? clamp(clock - 3) : 0; fog.forEach(c => { const a = fa + (c.mesh.userData.k as number); c.mesh.position.x = tipX(a, RT) + (1 - smooth(out)) * 40; c.mesh.position.y = tipY(a, RT) - 3.4; c.mesh.visible = out > 0; }); }
+      if (fog.length) { const fa = clock * 0.34 + 0.6, out = phase === 'laps' && clock < MAIN + 6 ? clamp(clock - 3) : 0; fog.forEach(c => { const a = fa + (c.mesh.userData.k as number); /* over the balconies and never over the name in the middle */ const q = RT + 2.1 * SC; c.mesh.position.x = tipX(a, q) + (1 - smooth(out)) * 40; c.mesh.position.y = tipY(a, q) - (c.mesh.userData.h as number) * 0.5; c.mesh.visible = out > 0; }); }
       // ---- people
       if (phase === 'last') { const k = ds.filter(d => d.st === 'ball').length; ballR = damp(ballR, k ? Math.min(4.2, 1.35 * SC + 0.42 * Math.sqrt(k)) : 0, 5, dt); }
       pose.x = tipX(); pose.y = tipY();
@@ -264,7 +272,7 @@ const midnight: Round = {
     });
 
     // ---------------------------------------------------------------- robots: some wait for it, some jump at everything
-    const slip = (d: Dude) => { const b = d.p.bot!; if (b.npc) { const e = r.bell() * (1.1 - b.skill) * 0.5; return e + Math.sign(e) * g.tough(0.15, 0.11, 0.07); } return r.bell() * (1.15 - b.skill) * 0.36; };
+    const slip = (d: Dude) => { const b = d.p.bot!; if (b.npc) { const e = r.bell() * (1.1 - b.skill) * 0.5; return e + Math.sign(e) * g.tough(0.11, 0.045, 0.02); } return r.bell() * (1.15 - b.skill) * 0.36; };
     g.botPlay = (p, dt, send) => {
       const d = of.get(p), b = p.bot!; if (!d || p.pad?.k !== 'btn') return false; const tap = () => send({ n: 1, t: g.ms });
       if (phase === 'open') { if (r.chance(dt * 0.3)) tap(); return true; }
@@ -286,8 +294,8 @@ const midnight: Round = {
     crown.scale.setScalar(SC); plate.say('Midnight', 'one crown, one clock'); g.play('ooh', { delay: 0.5 }); g.play('wind', { vol: 0.5 }); await g.wait(g.span(0.5, 0.9, 1.1));
     g.play('whoosh', { rate: 0.5 }); w.look(WHOLE, g.span(2.4, 3.2, 3.6)); g.later(1.2, () => g.play('tock', { rate: 0.6 })); g.later(1.9, () => g.play('tick', { rate: 0.6 })); await g.wait(g.span(2.2, 2.9, 3.3));
     if (n <= 12) w.tagAll(g.players); else ds.forEach((d, i) => g.later((i % 3) * 0.95, () => w.tag(d.u, d.p.name, { c: d.p.c, secs: 1.5, size: 0.85 }))); own();
-    plate.say('Leap for it!', 'when it is at your balcony'); g.play('chime'); await g.wait(n > 12 ? 2.6 : g.span(1, 1.6, 1.6)); await g.countdown('LEAP!');
-    phase = 'laps'; dir = 1; th = 0; om = 0; g.ups(p => { const d = of.get(p)!; d.said = 'idle'; return LOOKS.idle!(d); }); g.later(0.8, () => talk('midnight.start'));
+    plate.say('Leap for it!', 'as it passes you'); g.play('chime'); await g.wait(n > 12 ? g.span(1.9, 2.6, 2.6) : g.span(1, 1.6, 1.6)); await g.countdown('LEAP!');
+    phase = 'laps'; dir = 1; th = 0; om = 0; g.ups(p => { const d = of.get(p)!; d.said = 'idle'; return LOOKS.idle!(d); }); g.later(0.2, () => talk('midnight.start'));
     w.chase(WHOLE, 4);
 
     await g.loop(() => { g.sound.hurry(1 + clamp(clock / MAIN) * 0.14); w.chase(shot(tipX() * 0.035, tipY() * 0.02, TALL), 3); return clock >= MAIN; });
@@ -296,7 +304,7 @@ const midnight: Round = {
     lastSay = -9; for (let k = 1; k <= 9; k++) { stroke(k); if (k === 1) { talk('midnight.stroke', undefined, 0); g.sound.dip(0.5, 0.3); } if (k === 6) g.sound.dip(0.25, 0.8); await g.wait(1); }
 
     // ---- the tenth. The band is gone, and the crown has had enough of heads
-    phase = 'change'; stroke(10); g.sound.music(null, 0.15); dark = 1; w.slow = 1; w.untag(cuckoo); g.play('crash', { rate: 1.3, vol: 0.5 }); g.play('gasp'); w.shake(0.4); if (contest) settle(); jam = skid = 0; plate.say('Last leap!', 'one tap each: closest wins', '#d8392f'); w.look(WHOLE, 0.6);
+    phase = 'change'; stroke(10); g.sound.music(null, 0.15); dark = 1; w.slow = 1; w.untag(cuckoo); g.play('crash', { rate: 1.3, vol: 0.5 }); g.play('gasp'); w.shake(0.4); if (contest) settle(); jam = skid = 0; plate.say('Last leap!', 'one tap, closest wins', '#d8392f'); w.look(WHOLE, 0.6);
     for (const d of ds) tell(d, 'off');
     const c0 = { x: crown.position.x, y: crown.position.y }, a0 = wrap(th), wore = head as Dude | null; loose = true; head = null; om = 0;
     // the staff can wait no longer. They leap at it all together, much too early, and that is the end of the staff
@@ -327,26 +335,32 @@ const midnight: Round = {
       w.slow = 1; stopped = false; ballR = 0; glove.visible = false; dark = 0; for (const d of ds) if (d.st === 'ball' && d !== c) { d.st = 'heap'; d.t = 0.4; d.vx = r.range(-9, 9); d.vy = r.range(1, 10); d.vs = r.range(-12, 12); d.spin = r.range(-2, 2); }
       for (const q of [-1, 1]) w.bits.burst('puff', q * 2.6, y0 - 1.4, Z.ball - 0.6, 18, { speed: 11, size: 0.9 }); w.bits.burst('star', 0, y0, Z.ball + 1.2, 30, { speed: 12, up: 9, size: 0.5 }); g.play('bang', { vol: 0.8 });
     } else { // nobody leapt at all, so the crown makes up its own mind
-      champ = c; dark = 0; w.slow = 1; plate.say('Nobody?', 'then the crown decides'); g.play('aww'); const x0 = crown.position.x, y0 = crown.position.y; stopped = false; await g.wait(1); g.play('boing');
-      const x1 = c.u.x, y1 = c.u.y + c.u.tall * 0.95; await g.loop((_, t) => { const k = clamp(t / 1.3); crown.position.set(lerp(x0, x1, smooth(k)), lerp(y0, y1, smooth(k)) + Math.sin(k * Math.PI) * 3.5, Z.ball + 1); crown.rotation.z = k * TAU * 2; w.chase(shot(lerp(0, x1, k), lerp(RT + 1.2, y1 - 1, k), 13.5), 5); return k >= 1; });
+      champ = c; dark = 0; w.slow = 1; plate.say('Nobody?', 'then the crown decides'); g.play('aww'); stopped = false; await g.wait(0.9);
+      // round it goes once more, like the wheel at a fair, and it stops at whoever wore the crown longest
+      const a1 = angle[c.seat]!, all = TAU + a1, dur = 2.1 + a1 * 0.12; let was = 0; await g.loop((_, t) => {
+        const k = clamp(t / dur); th = all * (1 - (1 - k) ** 2.4); pose.x = tipX(); pose.y = tipY(); crown.position.set(tipX(), tipY() - 0.55 * SC, Z.rider); crown.rotation.z = Math.sin(t * 9) * 0.12 * (1 - k); w.chase(shot(tipX() * 0.1, tipY() * 0.08, TALL - 1), 4);
+        for (let i = 0; i < N; i++) for (const q of [angle[i]!, angle[i]! + TAU]) if (q > was && q <= th) { lit[i] = 1; owner[i]?.u.punch(-0.4); if (N < 17 || i % 3 === 0) g.play('tick', { vol: 0.9, rate: 1.1, pan: pan(sx(i)) }); } was = th; return k >= 1;
+      });
+      g.play('boing'); const x0 = tipX(), y0 = tipY() - 0.55 * SC, x1 = c.u.x, y1 = c.u.y + c.u.tall * 0.95; await g.loop((_, t) => { const k = clamp(t / 0.75); crown.position.set(lerp(x0, x1, smooth(k)), lerp(y0, y1, smooth(k)) + Math.sin(k * Math.PI) * 2.2, Z.ball + 1); crown.rotation.z = k * TAU; w.chase(shot(lerp(0, x1, k), lerp(0, y1 - 1, k), 15), 5); return k >= 1; });
     }
     // ---- one name
     c.st = 'champ'; c.spin = 0; c.vx = c.vy = 0; c.t = 0; const cx = leapt.length ? 0 : c.u.x, cy = leapt.length ? RT - 1.3 * SC : c.u.y; c.x = cx; c.y = cy; c.u.visible = true; c.u.place(cx, cy, Z.ball + 1.4); c.u.punch(0.8); w.untag(c.u);
-    plate.say(c.p.name, leapt.length ? (hundredths < 100 ? `off by ${hundredths} hundredth${hundredths === 1 ? '' : 's'} of a second` : `off by ${Math.abs(c.err).toFixed(1)} seconds`) : 'chosen by the crown', c.p.c);
-    const big = Math.min(Math.max(2.2, SC * 1.25), 5.6 / (c.u.tall / c.u.scale)); g.during(dt => { c.u.scale = damp(c.u.scale, big, 7, dt); crown.position.set(c.u.x, c.u.y + c.u.tall * 0.95 + Math.abs(Math.sin(g.now * 6.4)) * 0.3, Z.ball + 1.5); crown.rotation.z = Math.sin(g.now * 5) * 0.08; crown.scale.setScalar(damp(crown.scale.x, SC * 0.85, 6, dt)); });
+    plate.say(c.p.name, leapt.length ? (hundredths < 100 ? `off by ${hundredths} hundredth${hundredths === 1 ? '' : 's'}` : `off by ${Math.abs(c.err).toFixed(1)} seconds`) : 'chosen by the crown', c.p.c);
+    // the winner stands on their own name, and the name is in front of everybody who comes tumbling past
+    const py = leapt.length ? cy - 2.35 : 0, big = Math.min(Math.max(2.2, SC * 1.25), 5.6 / (c.u.tall / c.u.scale)); g.during(dt => { const o = plate.o; o.position.y = damp(o.position.y, py, 11, dt); o.position.z = damp(o.position.z, Z.ball + 2.6, 14, dt); o.scale.setScalar(damp(o.scale.x, 1.18, 9, dt)); c.u.scale = damp(c.u.scale, big, 7, dt); crown.position.set(c.u.x, c.u.y + c.u.tall * 0.95 + Math.abs(Math.sin(g.now * 6.4)) * 0.3, Z.ball + 1.5); crown.rotation.z = Math.sin(g.now * 5) * 0.08; crown.scale.setScalar(damp(crown.scale.x, SC * 0.85, 6, dt)); });
     g.hit(c.u, 3, c.p.c); w.punch(1.2); g.play('win'); g.play('cheer'); g.play('fanfare', { delay: 0.3 }); g.fx(c.p, { m: 'MIDNIGHT IS YOURS!', sub: leapt.length ? `Off by ${hundredths} hundredths` : 'The crown likes you', f: '#ffc61a', v: [80, 40, 80, 40, 240], s: 'win', ms: 3200 });
     for (const d of live) if (d !== c) { const e = Math.round(Math.abs(d.err) * 100), by = Math.max(1, e - hundredths); g.fx(d.p, d.at ? { m: `${e} HUNDREDTHS`, sub: `${by} more than ${c.p.name}`, v: [60], ms: 2600 } : { m: 'NO LEAP?', sub: 'The crown went past you', v: [60], ms: 2200 }); }
     for (const d of ds) { d.said = 'x'; tell(d, d.staff ? 'done' : 'cheer'); }
     const boom = (x: number, y: number) => { const cols = [r.pick(['#ffc61a', '#ff6b5e', '#6fdcae']), r.pick(['#58b9f0', '#f56fae', '#ffffff'])]; w.bits.burst('star', x, y, -5, 22, { colours: cols, speed: 10, up: 5, size: 0.7, gravity: 6, drag: 1.2, life: 1.8 }); w.bits.burst('spark', x, y, -5, 14, { colours: ['#ffffff', cols[0]!], speed: 13, up: 6, size: 0.6, gravity: 5, life: 1.4 }); g.play('bang', { vol: 0.35, rate: 1.4, pan: pan(x) }); };
     for (let i = 0; i < 7; i++) g.later(0.35 + i * 0.5, () => boom((i % 2 ? 1 : -1) * r.range(15, 19), r.range(5, 12))); for (let i = 0; i < 2; i++) g.later(0.2 + i * 1.1, () => w.bits.confetti(cx, cy + 9, 5, 16, 120));
-    const top = Math.max(cy + c.u.tall * (big / c.u.scale) + 2.4 * SC, 9), low = Math.min(-2.2, cy - 1.5); w.look(shot(cx * 0.5, (top + low) / 2, top - low), 0.5); await g.wait(1.5); lastSay = -9; talk('midnight.win', c.p, 0); w.look(shot(0, 0.6, 29), 1.3); await g.wait(1.9);
+    const top = Math.max(cy + c.u.tall * (big / c.u.scale) + 2.4 * SC, 9), low = leapt.length ? py - 3.3 : Math.min(-2.2, cy - 1.5); w.look(shot(cx * 0.5, (top + low) / 2, top - low), 0.5); await g.wait(1.7); w.look(shot(0, 0.6, 29), 0.9); /* the words come when the picture is wide, or they would stand in front of the name */ g.later(0.45, () => { lastSay = -9; talk('midnight.win', c.p, 0); }); await g.wait(1.9);
     // ---- the clock is so pleased that it does one more
-    g.play('bell', { rate: 0.5 }); w.shake(0.25); w.look(shot(0, 10.8, 19.8), 0.35); plate.say(c.p.name, 'thirteen o\'clock', c.p.c); cuckoo.visible = true; cuckoo.mood = 'flail'; cuckoo.face = 1; w.tag(cuckoo, 'CUCKOO!', { c: '#c94a4a', size: 1.5 }); g.play('horn', { rate: 1.9 }); g.play('horn', { rate: 1.45, delay: 0.3 }); g.play('laugh', { delay: 0.5 }); for (const d of ds) if (d.st === 'heap') d.u.punch(0.4); lastSay = -9; talk('midnight.extra', undefined, 0);
+    g.play('bell', { rate: 0.5 }); w.shake(0.25); { const lo = leapt.length ? -4.9 : Math.min(-4.9, cy - 2.4); w.look(shot(0, (20.6 + lo) / 2, 20.6 - lo), 0.35); } cuckoo.visible = true; cuckoo.mood = 'flail'; cuckoo.face = 1; w.tag(cuckoo, 'CUCKOO!', { c: '#c94a4a', size: 1.5 }); g.play('horn', { rate: 1.9 }); g.play('horn', { rate: 1.45, delay: 0.3 }); g.play('laugh', { delay: 0.5 }); for (const d of ds) if (d.st === 'heap') d.u.punch(0.4); lastSay = -9; talk('midnight.extra', undefined, 0);
     await g.loop((dt, t) => { const k = Math.min(1, t * 5), s = k < 1 ? k * 1.2 : 1; cuckoo.x = 0; cuckoo.y = 13.6; cuckoo.z = 0.8 + s * 4.4; cuckoo.scale = 2.3 * s; tow.doors.forEach((o, i) => { o.rotation.y = damp(o.rotation.y, (i ? 1 : -1) * 2.2, 14, dt); }); if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) cuckoo.punch(0.5); return t > 2; });
 
     // ---------------------------------------------------------------- decide: the winner, then whoever had the crown longest
     const real = g.cast.map(p => of.get(p)!), rest = real.filter(d => d !== c), sad = [...rest].filter(d => d.how > 0).sort((a, b) => b.how - a.how || a.secs - b.secs)[0] ?? rest[rest.length - 1] ?? ds.find(d => d !== c);
-    const second = leapt[1], best = !leapt.length ? 'Nobody leapt, so the crown chose them' : hundredths < 100 ? `Missed midnight by only ${hundredths} hundredth${hundredths === 1 ? '' : 's'} of a second` : second ? 'Least wrong at the stroke of twelve' : 'The only one who leapt at midnight';
+    const second = leapt[1], best = !leapt.length ? 'Nobody leapt, so the crown chose them' : hundredths <= 40 ? `Missed midnight by only ${hundredths} hundredth${hundredths === 1 ? '' : 's'} of a second` : second ? 'Least wrong at the stroke of twelve' : 'The only one who leapt at midnight';
     g.finish({ order: g.rank(p => { const d = of.get(p)!; return d === c ? 1e9 : (d.staff ? -1e6 : 0) + Math.round(d.secs * 10) + (d.at ? clamp(1 - Math.abs(d.err), 0, 1) * 0.5 : 0); }), best, worst: sad ? { p: sad.p, why: sad.why || 'Watched the crown go past, very politely' } : undefined, marks: leapt.length ? { of: new Map(real.filter(d => d.at > 0).map(d => [d.p, Math.max(1, Math.round(Math.abs(d.err) * 100))])), less: true, say: k => `${k} hundredth${k === 1 ? '' : 's'}` } : undefined });
   },
 };

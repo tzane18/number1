@@ -1,4 +1,7 @@
-"""Records the announcer.   python make.py names|lines <pieces.json> <cache dir> [workers]
+"""Records the announcer.   python make.py names|lines|sounds <what to say> <cache dir> [workers]
+  names   names.txt, one name per line; how it is said is left to the speech tool
+  lines   pieces.json, which lines.mjs writes
+  sounds  more.txt: a name and exactly how it sounds, because the speech tool guesses many names wrong
 
 Reads what has to be said, skips whatever is already in the cache, writes one trimmed mp3 per piece.
 Voices: Kokoro 82M (Apache 2.0), run locally. Nothing is sent anywhere."""
@@ -30,14 +33,14 @@ def one(job):
     if os.path.exists(out): return
     voice, speed, lang = CAST[who]
     try:
-        a, sr = k.create(text, voice=voice, speed=speed, lang=lang)
+        a, sr = k.create(''.join(c for c in text if c in k.tokenizer.vocab), voice=voice, speed=speed, lang=lang, is_phonemes=True) if mode == 'sounds' else k.create(text, voice=voice, speed=speed, lang=lang)
     except Exception as e: print('FAILED', key, text, e, flush=True); return
     a = trim(np.asarray(a, dtype=np.float32), sr)
     # even loudness: match the level of the voiced part, then stay clear of clipping
     v = np.abs(a) > np.abs(a).max() * .1; rms = float(np.sqrt(np.mean(a[v] ** 2))) if v.any() else .1
     a = a * min(.13 / max(rms, 1e-4), .92 / max(1e-4, float(np.abs(a).max())))
     with tempfile.NamedTemporaryFile(suffix='.wav') as t:
-        sf.write(t.name, a, sr); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', t.name, '-ac', '1', '-ar', '24000', '-c:a', 'libmp3lame', '-b:a', '48k', '-write_xing', '1', out + '.tmp.mp3'], check=True)
+        sf.write(t.name, a, sr); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', t.name, '-ac', '1', '-ar', '24000', '-c:a', 'libmp3lame', '-b:a', '32k' if mode == 'sounds' else '48k', '-write_xing', '1', out + '.tmp.mp3'], check=True)
     os.replace(out + '.tmp.mp3', out)
     with open(f'{cache}/{key}.len', 'w') as f: f.write(f'{len(a) / sr:.3f}')
     with lock:
@@ -49,6 +52,7 @@ if mode == 'names':
     for n in open(src).read().split('\n'):
         key = re.sub(r'[^a-z ]', '', n.lower()).strip()
         if key: jobs.append((key.replace(' ', '_'), 'r', SAY.get(key, n) + '!'))
+elif mode == 'sounds': jobs = [(l.split(' ', 1)[0], 'r', l.split(' ', 1)[1].strip() + '!') for l in open(src) if ' ' in l]
 else: jobs = [tuple(j[:3]) for j in json.load(open(src))]
 with ThreadPoolExecutor(workers) as ex: list(ex.map(one, jobs))
 print('finished', done, 'new of', len(jobs), round(time.time() - t0), 's')

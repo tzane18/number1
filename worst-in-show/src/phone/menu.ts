@@ -30,15 +30,15 @@ export function gamesSheet(tell: Tell): Sheet & { take(i: GamesInfo): void } {
     const key = (id: string, says: string, note: string | undefined, tone: string, n = 0) => press(h('button.btn.' + tone, null, h('span', null, says, note ? h('small', null, note) : null), n ? h('i.tick', null, '✓') : null), () => go(`${verb}:${c.id}:${id || 'plain'}`));
     return h('div.more', null,
       c.rec ? h('div.fact', null, 'Record: ', h('b', null, c.rec)) : null, c.by ? h('div.fact', null, 'Won last by ', h('b', null, c.by[0])) : null, c.fans ? h('div.fact', null, h('b', null, c.fans.join(', ')), c.fans.length > 1 ? ' want this one' : ' wants this one') : null,
-      keep && !c.due ? press(h('button.btn.go', null, h('span', null, 'Save it for last', h('small', null, 'The show ends with this one'))), () => go('last:' + c.id)) : null,
-      key(c.next, info!.now ? 'Play it!' : 'Play it next!', next ? `${next[1]}: ${next[2]}` : keep ? 'Straight to the grand final' : undefined, keep ? 'pale' : 'go'),
+      keep && !c.due ? press(h('button.btn.go', null, h('span', null, 'Save it for last', h('small', null, info!.now ? 'The next show ends with this one' : 'The show ends with this one'))), () => go('last:' + c.id)) : null,
+      key(c.next, info!.now ? 'Play it!' : 'Play it next!', next ? `${next[1]}: ${next[2]}` : keep ? (info!.now ? 'Right now, on its own' : 'Straight to the grand final') : undefined, keep ? 'pale' : 'go'),
       c.eds.length ? h('div.fact', null, 'Or choose how:') : null,
       ...([['', c.name, 'The plain game', plain], ...c.eds] as GameCard['eds']).filter(([id]) => c.eds.length && id !== c.next).map(([id, name, note, n]) => key(id, name, note, 'pale', n)),
       h('div.panel', null, toggle(c.last ? 'Comes up as a final' : 'Comes up in shows', undefined, !c.out, (el, fn) => press(el, fn), () => tell('bin:' + c.id)).el));
   };
   const row = (c: GameCard) => {
     const on = open === c.id;
-    return h('div.game' + (on ? '.on' : '') + (c.out ? '.out' : ''), { 'data-id': c.id }, press(h('button.rowhead', { 'aria-expanded': String(on) }, h('span.sign', null, c.sign), h('span.what', null, h('b', null, c.name), h('small', null, c.how)), c.due ? h('span.fan', null, 'Tonight') : null, c.fans ? h('span.fan', null, '♥ ' + c.fans.length) : null, c.by ? h('span.by', { style: `background:${c.by[1]};color:${inkOn(c.by[1])}` }, c.by[0].replace(/ and (\d+) others?$/, ' +$1')) : c.n ? h('span.by', null, '✓') : null), () => { open = on ? '' : c.id; play('pop'); draw(); if (open) s.body.querySelector('.game.on')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }), on ? more(c) : null);
+    return h('div.game' + (on ? '.on' : '') + (c.out ? '.out' : ''), { 'data-id': c.id }, press(h('button.rowhead', { 'aria-expanded': String(on) }, h('span.sign', null, c.sign), h('span.what', null, h('b', null, c.name), h('small', null, c.how)), c.due ? h('span.fan', null, 'For last') : null, c.fans ? h('span.fan', null, '♥ ' + c.fans.length) : null, c.by ? h('span.by', { style: `background:${c.by[1]};color:${inkOn(c.by[1])}` }, c.by[0].replace(/ and (\d+) others?$/, ' +$1')) : c.n ? h('span.by', null, '✓') : null), () => { open = on ? '' : c.id; play('pop'); draw(); if (open) s.body.querySelector('.game.on')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }), on ? more(c) : null);
   };
   const draw = () => {
     if (!info) { s.body.replaceChildren(h('div.fact', null, 'One moment…')); return; }

@@ -7,7 +7,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { freePort, slot } from './slot.mjs';
+import { freePort, slot, up } from './slot.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
@@ -17,8 +17,7 @@ rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true 
 const log = []; const say = s => { log.push(s); if (!a.quiet) console.log(s); };
 
 const from = +(a.from || 0); let free = await slot({ light: !!a.nopics || from > 0, say });
-const srv = spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' });
-await new Promise(ok => setTimeout(ok, 500));
+const srv = spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' }); await up(port);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
 let bad = 0;
 const watch = (page, who) => {
@@ -32,6 +31,7 @@ try {
   if (a.lobby) { await page.waitForSelector('.gate .go'); await page.waitForTimeout(400); await page.screenshot({ path: join(out, 'gate.png') }); await page.click('.gate .go'); }
   await page.waitForFunction(() => window.wis?.show?.joinInfo?.code, null, { timeout: 45000 });
   const code = await page.evaluate(() => window.wis.show.joinInfo.code);
+  if (a.edition && a.only) { const has = await page.evaluate(id => (window.wis.show.games.find(r => r.id === id)?.editions || []).map(e => e.id), String(a.only).split(',')[0]); if (has.length && !['', '-', 'plain', ...has].includes(String(a.edition))) throw new Error(`there is no edition "${a.edition}", only ${has.join(', ')}`); }
   const phones = [];
   for (let i = 0; i < +(a.phones || 0); i++) { const cx = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); const p = await cx.newPage(); watch(p, 'phone' + i); await p.goto(`http://localhost:${port}/${code}`); phones.push(p); }
   if (from) {

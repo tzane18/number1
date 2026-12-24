@@ -6,13 +6,13 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { freePort, slot } from './slot.mjs';
+import { freePort, slot, up } from './slot.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = a.out || '/tmp/act', secs = +(a.for || 20), every = +(a.every || 0.8), port = await freePort();
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 const free = await slot();
-const srv = spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' }); await new Promise(ok => setTimeout(ok, 500));
+const srv = spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' }); await up(port);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] }); let bad = 0;
 try {
   const page = await browser.newPage({ viewport: { width: +(a.w || 960), height: +(a.h || 540) }, deviceScaleFactor: +(a.dpr || 1) });

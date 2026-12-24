@@ -3,7 +3,7 @@
 // WIS_FIRST=1 goes ten minutes ahead in the queue.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 
 const alive = f => { try { process.kill(Number(f.split('-')[1]), 0); return true; } catch { return false; } };
 
@@ -23,3 +23,9 @@ export async function slot({ light = false, say = console.log } = {}) {
 
 /** A port that nobody is using. Two tests that guess the same number would watch each other's show. */
 export const freePort = () => new Promise(ok => { const s = createServer(); s.listen(0, () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+
+/** Waits until the server on this port answers. A fixed pause is too short when the machine is busy. */
+export const up = async (port, secs = 30) => {
+  for (const t0 = Date.now(); Date.now() - t0 < secs * 1000;) { if (await new Promise(ok => { const c = connect(port, 'localhost', () => { c.destroy(); ok(true); }); c.on('error', () => ok(false)); })) return; await new Promise(ok => setTimeout(ok, 100)); }
+  throw new Error(`the server on port ${port} did not start`);
+};

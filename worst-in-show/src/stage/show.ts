@@ -60,7 +60,7 @@ const VENUES: [name: string, from: string][] = [['The Village Show', 'Live from 
 /** Things to shout about after an event, besides the two prizes. */
 interface News { fell?: { p: Player; say: string; was: string }; better?: { p: Player; say: string } }
 interface Best { name: string; n: number; say: string }
-interface Save { v: 3; /** how often it has changed hands, right after the version: Net looks for it */ gen?: number; shows: number; champ?: number; visits: Record<string, number>; seen: Record<string, number>; slot: number; records: Record<string, Best>; fave?: string; banned?: string[]; rules?: Partial<Rules>; forms?: Record<string, number>; won?: Record<string, Won>; memory?: Record<string, object>; host?: number; given?: boolean; finale?: string; at: number; prog: string[]; players: { pid: string; slot: number; name: string; c: string; cn: string; d: Doodle | null; bot: boolean; score: number; wear: Player['wear']; prizes: Player['prizes']; medals?: Player['medals']; marks?: Player['marks']; fill?: boolean; help?: boolean }[] }
+interface Save { v: 3; /** how often it has changed hands, right after the version: Net looks for it */ gen?: number; shows: number; champ?: number; visits: Record<string, number>; seen: Record<string, number>; slot: number; records: Record<string, Best>; fave?: string; banned?: string[]; rules?: Partial<Rules>; forms?: Record<string, number>; won?: Record<string, Won>; memory?: Record<string, object>; host?: number; given?: boolean; finale?: string; /** the ending that the host has chosen */ vow?: string; at: number; prog: string[]; players: { pid: string; slot: number; name: string; c: string; cn: string; d: Doodle | null; bot: boolean; score: number; wear: Player['wear']; prizes: Player['prizes']; medals?: Player['medals']; marks?: Player['marks']; fill?: boolean; help?: boolean }[] }
 /** who won a game last, and how many people shared it */
 interface Won { name: string; c: string; more: number }
 /** what every phone works out for itself about a player */
@@ -283,7 +283,7 @@ export class Show {
     if (ALONE) return; const by = this.humans.filter(q => q.d?.n && this.holds(q)).map((q): [string, string, number] => [q.d!.n!, q.name, q.slot]); const key = JSON.stringify(by); if (to ? by.length : key !== this.shelf) this.net.send(to ? to.slot : '*', { t: 'taken', by, late }); if (!to) this.shelf = key;
   }
   /** "You are in!" Also the moment to say that the commentator has never heard of a Xanthippe. */
-  private welcome(p: Player) { const known = this.sound.knows(p.name); this.game.pad(p, { k: 'wait', msg: 'You are in!', sub: p.late ? 'You join at the next event.' : known ? (NEAR ? 'Tap your creature and look up!' : 'Tap your creature. Look at the TV!') : `The announcer cannot say “${p.name}”. Tap your ${NEAR ? 'little face' : 'face up there'} to try a nickname.`, boop: true }); }
+  private welcome(p: Player) { const known = this.sound.knows(p.name); this.game.pad(p, { k: 'wait', msg: 'You are in!', sub: p.late ? 'You join at the next event.' : known ? (NEAR ? 'Tap your creature and look up!' : 'Tap your creature. Look at the TV!') : `The announcer cannot say “${p.name}”. Tap your ${NEAR ? 'little face' : 'face up there'} to try a nickname or another spelling.`, boop: true }); }
   /** The TV lost time (it was asleep, or very busy): tell the phones, or they would run ahead of it. */
   slipped(ms: number) { this.net.send('*', { t: 'slip', ms: Math.round(ms) }); }
   /** Everything a phone needs after it connects. The phone ignores a pad it already has. */
@@ -325,7 +325,7 @@ export class Show {
   private hostNews(all = false) { for (const p of this.players) if (!p.bot && p.on && (all || p.slot === this.hostSlot)) this.sendHost(p); }
 
   /** "4 games and the grand final, about 12 minutes" */
-  private plan() { return this.at > 0 ? `${plural(Math.max(0, this.prog.length - this.at), 'game')} and the grand final to go` : `${plural(this.some, 'game')} and the grand final, about ${minutes({ ...this.rules, n: this.some })} minutes`; }
+  private plan() { return this.at > 0 ? `${plural(Math.max(0, this.prog.length - this.at), 'game')} and the grand final to go` : `${plural(this.some, 'game')} and ${this.promised?.name ?? 'the grand final'}, about ${minutes({ ...this.rules, n: this.some })} minutes`; }
   /** a show has as many games as somebody has asked for, unless most of them are struck out */
   private get some() { const n = this.heads, l = ROUNDS.filter(r => n >= r.min && n <= r.max), left = l.filter(r => !this.banned.includes(r.id)); return Math.min(this.rules.n, left.length || l.length || this.rules.n); }
 
@@ -346,7 +346,7 @@ export class Show {
     else if (what === 'usual') { const { n, house } = this.rules; this.rules = this.usual(); if (house !== this.rules.house) this.tune('house'); this.tune(n === this.rules.n ? '' : 'n'); this.keep(); this.sendRules(); }
     else if (verb === 'help') { const p = this.bySlot(Number(id)); if (p) { p.help = !p.help; this.sendMe(p); this.keep(); } this.sendRules(); }
     else if (verb === 'bin') { const r = gameOf(id); if (r) { this.banned = this.banned.includes(id) ? this.banned.filter(q => q !== id) : [...this.banned, id]; if (this.banned.includes(id)) this.swap(r); this.keep(); } this.sendGames(); }
-    else if (verb === 'last') { const r = this.games.find(q => q.id === id && q.final); if (r && this.ahead) { this.finale = this.promised = r; this.hud.toast(`Tonight ends with ${r.name}!`, '#23994a', 2.6); this.sound.play('ding'); this.keep(); } this.sendGames(); }
+    else if (verb === 'last') { const r = this.games.find(q => q.id === id && q.final); if (r && this.pledge) { this.finale = this.promised = r; this.hud.toast(`${this.phase === 'end' ? 'The next show' : 'Tonight'} ends with ${r.name}!`, '#23994a', 2.6); this.sound.play('ding'); this.hostNews(); this.keep(); } this.sendGames(); }
     else if (what === 'pause' && (this.phase === 'show' || this.phase === 'end')) this.hold(true);
     else if (what === 'resume') this.hold(false);
     else if (what === 'skip' && this.phase === 'show') { this.clock.abort(); this.hud.toast(ALONE ? 'We shall never speak of it again.' : 'The host moves us along.', '#24305e', 2); }
@@ -381,7 +381,7 @@ export class Show {
   }
   /** Somebody does not want to see this game again, but it is still planned for this show: another one takes its place. */
   private swap(r: Round) {
-    if (r.final) { if (r === this.finale && this.phase === 'show' && this.lastOn !== r) { this.promised = null; this.finale = this.pickFinale(); } return; }
+    if (r.final) { if (r === this.promised) { this.promised = null; this.hostNews(); } if (r === this.finale && this.phase === 'show' && this.lastOn !== r) this.finale = this.pickFinale(); return; }
     const l = this.aside?.prog ?? this.prog, k = l.indexOf(r, this.aside ? this.aside.at : this.used); if (k < 0 || this.opt.only.length) return;
     const q = this.rng.shuffle(this.games.filter(q => !q.final && !l.includes(q) && !this.banned.includes(q.id))).sort((a, b) => (this.seen[a.id] ?? -1) - (this.seen[b.id] ?? -1))[0]; l.splice(k, 1, ...(q ? [q] : []));
   }
@@ -403,6 +403,8 @@ export class Show {
   // ---------------------------------------------------------------- any game, whenever somebody wants it
   /** every game there is for as many people as we are */
   private get games() { const n = this.heads; return GAMES.filter(r => n >= r.min && n <= r.max); }
+  /** the host may say how it ends: during a show until the final begins, and before the next one starts */
+  private get pledge() { return this.ahead || this.phase === 'lobby' || this.phase === 'end'; }
   /** the show still has its grand final ahead of it */
   private get ahead() { return this.phase === 'show' && !this.single && !this.quitting && this.now !== 'ceremony' && !this.lastOn?.final; }
   /** At once when nothing is on, otherwise straight after this one. A question mark leaves it to chance, and no name at all takes the wish back. */
@@ -430,10 +432,10 @@ export class Show {
   private cards(): GameCard[] {
     return this.games.map(r => {
       const w = this.won[r.id], rec = this.records[this.tab(r.id)], fans = [...this.fans].filter(([p, id]) => id === r.id && p.on).map(([p]) => p.name);
-      return { id: r.id, name: r.name, how: r.how, sign: SIGN[r.id] ?? '⭐', n: this.visits[r.id] ?? 0, by: w ? [w.name + (w.more ? ` and ${plural(w.more, 'other')}` : ''), w.c] : undefined, rec: rec ? `${rec.name}, ${rec.say}` : undefined, eds: this.kinds(r).map(e => [e.id, e.name, e.note, this.forms[`${r.id}.${e.id}`] ?? 0]), next: this.turn(r)?.id ?? '', out: this.banned.includes(r.id) || undefined, last: r.final, due: (r.final && this.promised === r && this.phase === 'show') || undefined, fans: fans.length ? fans : undefined };
+      return { id: r.id, name: r.name, how: r.how, sign: SIGN[r.id] ?? '⭐', n: this.visits[r.id] ?? 0, by: w ? [w.name + (w.more ? ` and ${plural(w.more, 'other')}` : ''), w.c] : undefined, rec: rec ? `${rec.name}, ${rec.say}` : undefined, eds: this.kinds(r).map(e => [e.id, e.name, e.note, this.forms[`${r.id}.${e.id}`] ?? 0]), next: this.turn(r)?.id ?? '', out: this.banned.includes(r.id) || undefined, last: r.final, due: (r.final && this.promised === r) || undefined, fans: fans.length ? fans : undefined };
     });
   }
-  private sendGames() { const p = this.host, w = this.wish; if (p && this.browsing) this.net.send(p.slot, { t: 'games', all: this.cards(), now: this.phase !== 'show', end: this.ahead || undefined, next: w && this.phase === 'show' ? w.r.editions?.find(e => e.id === w.ed)?.name ?? w.r.name : undefined }); this.wall?.draw(this.cards()); }
+  private sendGames() { const p = this.host, w = this.wish; if (p && this.browsing) this.net.send(p.slot, { t: 'games', all: this.cards(), now: this.phase !== 'show', end: this.pledge || undefined, next: w && this.phase === 'show' ? w.r.editions?.find(e => e.id === w.ed)?.name ?? w.r.name : undefined }); this.wall?.draw(this.cards()); }
 
   /** the board with all the games, and whether it belongs to the end of a game, where it stays until something has been chosen */
   private wall: Wall | null = null; private fixed = false;
@@ -479,10 +481,10 @@ export class Show {
   private keeping = 0;
   /** the points of the event at `at` have been handed out, so a restart must not play it again */ private paid = false;
   /** a show that waits while one event is played on its own */ private aside: { at: number; prog: Round[] } | null = null;
-  private write() { const s: Save = { v: 3, gen: this.net.gen || undefined, shows: this.shows, champ: this.champ, visits: this.visits, seen: this.seen, slot: this.slot, records: this.records, fave: this.fave, banned: this.banned, rules: this.rules, forms: this.forms, won: this.won, memory: this.game.memory, host: this.hostSlot, given: this.given || undefined, finale: this.finale?.id, at: this.aside ? this.aside.at : this.at + (this.paid ? 1 : 0), prog: (this.aside ? this.aside.prog : this.prog).map(r => r.id), players: this.players.map(p => ({ pid: p.pid, slot: p.slot, name: p.name, c: p.c, cn: p.cn, d: p.d, bot: !!p.bot && p.extra !== 'walk', fill: p.extra === 'fill' || undefined, help: p.help || undefined, score: p.score, wear: p.wear, prizes: p.prizes, medals: p.medals, marks: p.marks })) }; this.net.save(JSON.stringify(s)); }
+  private write() { const s: Save = { v: 3, gen: this.net.gen || undefined, shows: this.shows, champ: this.champ, visits: this.visits, seen: this.seen, slot: this.slot, records: this.records, fave: this.fave, banned: this.banned, rules: this.rules, forms: this.forms, won: this.won, memory: this.game.memory, host: this.hostSlot, given: this.given || undefined, finale: this.finale?.id, vow: this.promised?.id, at: this.aside ? this.aside.at : this.at + (this.paid ? 1 : 0), prog: (this.aside ? this.aside.prog : this.prog).map(r => r.id), players: this.players.map(p => ({ pid: p.pid, slot: p.slot, name: p.name, c: p.c, cn: p.cn, d: p.d, bot: !!p.bot && p.extra !== 'walk', fill: p.extra === 'fill' || undefined, help: p.help || undefined, score: p.score, wear: p.wear, prizes: p.prizes, medals: p.medals, marks: p.marks })) }; this.net.save(JSON.stringify(s)); }
   private restore(s: Save) {
     if (s.v !== 3) return;
-    this.shows = s.shows; this.champ = s.champ ?? -1; this.visits = s.visits; this.seen = s.seen; this.slot = s.slot; this.records = s.records; this.fave = s.fave ?? ''; this.banned = s.banned ?? []; this.rules = mendRules(this.opt.rules, mendRules(s.rules, this.rules)); this.won = s.won ?? {}; Object.assign(this.game.memory, s.memory ?? {}); this.forms = s.forms ?? this.guess(s.visits); this.tune(); this.hostSlot = s.host ?? -1; this.given = !!s.given; this.hostGone = this.real; this.at = s.at; this.finale = gameOf(s.finale); this.prog = s.prog.map(gameOf).filter((r): r is Round => !!r); if (this.prog.length !== s.prog.length) { this.at = 0; this.prog = []; }
+    this.shows = s.shows; this.champ = s.champ ?? -1; this.visits = s.visits; this.seen = s.seen; this.slot = s.slot; this.records = s.records; this.fave = s.fave ?? ''; this.banned = s.banned ?? []; this.rules = mendRules(this.opt.rules, mendRules(s.rules, this.rules)); this.won = s.won ?? {}; Object.assign(this.game.memory, s.memory ?? {}); this.forms = s.forms ?? this.guess(s.visits); this.tune(); this.hostSlot = s.host ?? -1; this.given = !!s.given; this.hostGone = this.real; this.at = s.at; this.finale = gameOf(s.finale); this.promised = gameOf(s.vow); this.prog = s.prog.map(gameOf).filter((r): r is Round => !!r); if (this.prog.length !== s.prog.length) { this.at = 0; this.prog = []; }
     for (const q of s.players) { const p = blankPlayer(q.slot, q.pid || 'p' + q.slot); Object.assign(p, { name: q.name, c: q.c, cn: q.cn, d: q.d, score: q.score, wear: q.wear, prizes: q.prizes, medals: q.medals ?? { best: 0, worst: 0 }, marks: q.marks ?? {}, help: q.help, on: q.bot }); if (q.bot) p.bot = newBot(this.rng, true); if (q.fill) p.extra = 'fill'; redress(p); this.players.push(p); }
   }
 
@@ -611,7 +613,7 @@ export class Show {
         if (this.opt.only.length === 0 && this.at === this.half && this.rules.half && !this.quitting) await this.part('makeover', () => this.makeover());
         this.at++; this.paid = false; s = this.after();
       }
-      else if (s === 'final') { await this.event((this.finale ??= this.pickFinale()), `The Grand Final: ${this.pot.toLocaleString('en')} points`, true); s = this.books(); }
+      else if (s === 'final') { await this.event((this.finale ??= this.pickFinale()), `The Grand Final: ${this.pot.toLocaleString('en')} points`, true); this.promised = null; s = this.books(); }
       else { if (s === 'prizes') await this.part('ceremony', () => this.ceremony()); s = ''; }
     }
     if (this.aside) { this.putBack(); return; }
@@ -630,7 +632,7 @@ export class Show {
     this.phase = 'show'; this.lastOn = null; this.hud.showJoin(true); this.fillStage(); this.hostNews(true); this.sendGames();
     for (const p of this.players) p.late = false;
     if (one) return 'event';
-    if (!resume) { this.promised = null; this.finale = this.pickFinale(); }
+    if (!resume) this.finale = this.promised ?? this.pickFinale();
     // what this phone knows of earlier evenings, all the others have to know as well
     if (this.opt.agree) this.game.memo('rides', pastRides);
     this.half = Math.ceil(this.prog.length / 2) - 1; if (!resume && !this.quick) return 'opening';

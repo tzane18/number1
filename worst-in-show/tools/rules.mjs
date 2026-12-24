@@ -6,16 +6,16 @@ import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { freePort, slot } from './slot.mjs';
+import { freePort, slot, up } from './slot.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const a = Object.fromEntries(process.argv.slice(2).map(s => { const [k, ...v] = s.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), port = await freePort(), speed = +(a.speed || 16), sleep = ms => new Promise(r => setTimeout(r, ms)); const place = await slot();
-const srv = spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' }); await sleep(500);
+const srv = spawn(process.execPath, [join(process.env.WIS_OUT || join(root, 'dist'), 'server.mjs'), String(port)], { stdio: 'ignore' }); await up(port);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
 const uniq = l => new Set(l).size === l.length;
 /** name: [address, what to look at after the show] */
 const RUNS = {
-  all: ['bots=6&rules=n:MOST,twist:2,len:-1,lvl:1', s => [['every game there is, and one final', s.all === s.most && s.ids.length === s.all + 1 && uniq(s.ids) && s.finals.includes(s.ids[s.all]) && s.ids.filter(id => s.finals.includes(id)).length === 1], ['always a special edition', Object.keys(s.forms).filter(k => !s.plain.includes(k.split('.')[0])).every(k => !k.endsWith('.'))], ['the final is worth more', s.pot === 9000], ['the table of points comes every now and then', s.parts.filter(p => p.endsWith('standings')).length >= 3], ['quick games', s.len === -1 && s.lvl === 1]]],
+  all: ['bots=6&rules=n:MOST,twist:2,len:-1,lvl:1', s => [['every game there is, and one final', s.all === s.most && s.ids.length === s.all + 1 && uniq(s.ids) && s.finals.includes(s.ids[s.all]) && s.ids.filter(id => s.finals.includes(id)).length === 1], ['always a special edition', Object.keys(s.forms).filter(k => !s.plain.includes(k.split('.')[0])).every(k => !k.endsWith('.'))], ['the final is worth more', s.pot === Math.round(s.all * 0.6) * 1000], ['the table of points comes every now and then', s.parts.filter(p => p.endsWith('standings')).length >= 3], ['quick games', s.len === -1 && s.lvl === 1]]],
   vote: ['bots=4&rules=n:6,twist:0,pick:2,half:0,moan:0', s => [['six games and the final', s.ids.length === 7 && uniq(s.ids)], ['only plain games', Object.keys(s.forms).every(k => k.endsWith('.'))], ['no makeover', !s.parts.includes('makeover')], ['no objection', !s.parts.includes('objection')], ['somebody chooses', s.parts.includes('choice')]]],
   few: ['bots=1&fill&rules=n:3,house:0,pick:3', s => [['three on the stage', s.players === 3], ['nobody chooses', !s.parts.includes('choice')], ['three games and the final', s.ids.length === 4], ['a makeover', s.parts.includes('makeover')]]],
   crowd: ['bots=2&fill&rules=n:4,house:2,again:0,chat:0,caps:0,calm:1,music:0', s => [['ten on the stage', s.players === 10], ['four games and the final', s.ids.length === 5], ['nobody speaks', s.chat === 0 && !s.caps], ['a calm picture', s.calm], ['no music', s.music === 0]]],

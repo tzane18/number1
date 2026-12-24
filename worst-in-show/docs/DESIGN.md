@@ -47,6 +47,10 @@ At first every show ended with the same climb out of the custard. It is a good f
 | Down the Plughole | Paddle, or go round with the bath water | The last one fits the plughole perfectly. An elephant pulls: pop |
 | Hot Air | Rise, sink, land on heads, steal balloons | Everybody hangs in the sky as a chart, and the last two strings go tight |
 
+### Five more games for the second evening
+
+After one long evening a family knows all fifteen games. So there are five more, each of them built around one moment that people tell the others about afterwards: a baby the size of a house shuts its mouth too early (Open Wide), a goat takes the picture just when everybody's knees give way (Say Cheese!), the fullest trousers in the room burst (Trouser Buffet), a skater shoots off the end of a line they drew themselves (The Ice Judge), and a wardrobe starts to giggle (Hide and Seek).
+
 ## The shape of an evening
 
 | Part | Length | Why it is there |
@@ -88,7 +92,7 @@ The TV page is the whole game: rules, physics, picture, sound, robots, saving. P
 
 * **Few messages.** The free plan allows 100,000 a day. The TV bundles everything that happens within a twentieth of a second, phones gather their taps, and a show with thirty people needs roughly 10,000 at the very worst.
 * **Everything is saved** at every event, so a laptop that restarts carries on where it was.
-* **Sound:** two announcers recorded in advance with a free synthetic voice model, including about 2,900 first names, public domain music and effects. No recordings of real people.
+* **Sound:** two announcers recorded in advance with a free synthetic voice model, including about 5,000 first names in 12,000 spellings (a spelling that nobody thought of finds the name that sounds like it), public domain music and effects. No recordings of real people.
 * **Picture:** three.js, paper cut-outs with a drawn wobble at twelve pictures a second and moving at full speed. It lowers its own quality on a slow laptop.
 
 ## What was left out on purpose

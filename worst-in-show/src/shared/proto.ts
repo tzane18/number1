@@ -144,7 +144,7 @@ export type FromPhone =
   | { t: 'clk'; a: number };
 
 /** Goes up whenever phones have to know something new, for example the buttons of a new game. Whoever still has an older page open gets the new one by itself. */
-export const PROTO = 2;
+export const PROTO = 3;
 
 /** Thirty shoe colours. The first dozen are as far apart as possible, because most games use only those. */
 export const COLOURS: [name: string, hex: string][] = [
