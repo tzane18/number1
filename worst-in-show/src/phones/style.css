@@ -4,12 +4,17 @@
 #cover #far[hidden] { display: none; }
 #invite { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; padding: calc(12px + var(--t)) calc(14px + var(--r)) calc(12px + var(--b)) calc(14px + var(--l)); background: rgba(20,16,26,.72); }
 #invite .paper { max-height: 100%; overflow: auto; width: min(430px, 100%); padding: 18px 20px 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; color: #1d1a26; background: #fffdf6; border-radius: 22px 26px 20px 28px / 26px 20px 28px 22px; box-shadow: 0 3px 0 rgba(0,0,0,.2), 0 12px 26px rgba(0,0,0,.3); }
-#invite > .paper > * { margin: 0; } #invite h2 { font-size: max(25px, min(7.4vw, 34px)); line-height: 1.05; font-weight: 800; }
+#invite > .paper > * { margin: 0; } #invite h2 { font-size: min(7vw, 34px); line-height: 1.05; font-weight: 800; }
 #invite .qr { width: min(200px, 34vh); } #invite .qr svg { display: block; width: 100%; }
 #invite p { font-size: 18px; line-height: 1.25; } #invite p b { white-space: nowrap; } #invite .room { display: block; font-size: 34px; line-height: 1.1; letter-spacing: .22em; text-indent: .22em; font-weight: 800; }
 #invite button { font: inherit; font-weight: 800; font-size: 23px; width: 100%; min-height: 58px; padding: 8px 18px 11px; color: #fff; border: 0; background: #23994a; border-radius: 20px 24px 18px 26px / 24px 18px 26px 20px; box-shadow: 0 5px 0 rgba(0,0,0,.35); touch-action: manipulation; }
 #invite button.pale { background: #fff3d9; color: #1d1a26; } #invite button:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
+@media (orientation: portrait) and (max-height: 640px) {
+  #invite .paper { gap: 8px; padding: 13px 18px 16px; } #invite .qr { width: 25vh; } #invite p { font-size: 16px; line-height: 1.2; } #invite .room { font-size: 28px; } #invite button { min-height: 50px; font-size: 21px; padding: 6px 14px 9px; }
+}
 @media (orientation: landscape) and (max-height: 480px) {
+  #cover #who { font-size: max(16px, min(2.7vw, 22px)); } #cover button.where { min-width: 0; width: 100%; max-width: 21em; font-size: max(20px, min(3.3vw, 27px)); padding: .3em .7em .42em; margin-bottom: 13px; }
+  #invite h2 { font-size: 24px; }
   #invite .paper { display: grid; grid-template-columns: auto 1fr; width: min(720px, 100%); column-gap: 20px; row-gap: 9px; } #invite .qr { grid-column: 1; grid-row: 1 / span 5; width: min(230px, 62vh); align-self: center; } #invite .paper > :not(.qr) { grid-column: 2; }
   #invite button { min-height: 46px; font-size: 20px; padding: 5px 14px 8px; } #invite p { font-size: 16px; } #invite .room { font-size: 25px; }
 }
