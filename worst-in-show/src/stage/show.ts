@@ -815,7 +815,7 @@ export class Show {
 
   private async standings(before: Map<Player, number>) {
     const g = this.game, l = this.table;
-    for (const p of l) { this.sendMe(p); g.pad(p, { k: 'wait', msg: `${ordinal(l.findIndex(q => q.score === p.score) + 1)} of ${l.length}`, sub: p.gain ? `+${p.gain.toLocaleString()} points` : 'No points. Character building.', boop: true }); }
+    for (const p of l) { this.sendMe(p); g.pad(p, { k: 'wait', msg: `${ordinal(l.findIndex(q => q.score === p.score) + 1)} of ${l.length}`, sub: p.gain ? `+${p.gain.toLocaleString('en')} points` : 'No points. Character building.', boop: true }); }
     const was = [...l].sort((a, b) => (before.get(b) ?? 0) - (before.get(a) ?? 0)), climb = l.map(p => ({ p, n: was.indexOf(p) - l.indexOf(p) })).sort((a, b) => b.n - a.n)[0], lead = l[0]!, next = this.at + 1 < this.prog.length || !!this.single || !!this.wish;
     const [key, p] = !next ? ['final.next'] as const : climb && climb.n >= 3 ? ['standings.climb', climb.p] as const : l[1] && lead.score > 0 && lead.score - l[1].score < lead.score * 0.06 ? ['standings.close'] as const : this.rng.chance(0.55) && lead.score > 0 ? ['standings.lead', lead] as const : ['standings'] as const;
     // whoever was Worst in Show tonight may spoil the final, and so may whoever is last. In a small room that would leave one person out, so there everybody may

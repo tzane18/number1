@@ -2,6 +2,7 @@
 //   node tools/phones.mjs --phones=3 [--only=blow,tug] [--events=3] [--for=90] [--out=DIR] [--draft] [--blind] [--every=6]
 //        [--late=20] one more phone comes in after so many seconds     [--reload=30] the second phone is reloaded     [--cut=40] the third one loses its line for five seconds
 //        [--boss=50] the phone that runs the show is reloaded          [--away=50] it looks at something else for four seconds
+//        [--first=one:blow] what the host asks for instead of a whole show     [--do=20:set:lvl:1,45:next:tug] and what they ask for later, after so many seconds
 //        [--lag=60] ms on every way through the relay                  [--engine=webkit|firefox]   [--speed=2]   [--url=https://…]
 // Every phone takes a fingerprint of its show twice a second (src/stage/beat.ts), and at the end they are compared step by step.
 import { createRequire } from 'node:module';
@@ -75,7 +76,8 @@ try {
   const boss = await open(0); await boss.page.locator('#go:not([disabled])').waitFor({ timeout: 60000 }); const code = new URL(boss.page.url()).search.slice(1, 5); say('room ' + code);
   const others = await Promise.all(Array.from({ length: N - 1 }, (_, i) => open(i + 1, code))); ph.sort((x, y) => x.i - y.i);
   await enter(boss, 0); for (const p of others) await enter(p, p.i); await wait(3500); for (const p of ph) await p.page.screenshot({ path: join(out, `1-green-${p.i}.png`) });
-  await boss.pad().locator('.doors .btn', { hasText: /^Start/ }).click(); say('started');
+  const order = what => boss.tv().evaluate(what => { const { beat, show } = window.wis; beat.hear(['msg', show.host.slot, { t: 'host', do: what }]); }, what), orders = String(a.do || '').split(',').filter(Boolean).map(q => { const i = q.indexOf(':'); return { at: +q.slice(0, i), what: q.slice(i + 1) }; });
+  if (a.first) await order(a.first); else await boss.pad().locator('.doors .btn', { hasText: /^Start/ }).click(); say(a.first ? 'first ' + a.first : 'started');
   const t0 = Date.now(), passed = () => (Date.now() - t0) / 1000; let last = '', over = false, k = 0; const done = new Set(), when = (key, fn) => { if (a[key] && !done.has(key) && passed() > +a[key]) { done.add(key); return fn(); } };
   for (const p of ph) p.play = (async () => { while (!over) { if (!p.rest) { p.busy = true; await thumb(p).catch(() => {}); p.busy = false; } await wait(120); } })();
   for (;;) {
@@ -83,6 +85,7 @@ try {
     if (s && s.now !== last) { say(`${passed().toFixed(0)}s > ${s.now} (${s.kb} kB)   ${all.slice(1).map((q, i) => (q ? `${ph[i + 1].name} ${q.behind} behind (${q.spare}), odd ${q.odd}` : 'away')).join(' | ')}`); last = s.now; }
     all.forEach((q, i) => { if (q?.errors.length) { bad += q.errors.length; say(`[${ph[i].name} SHOW] ` + q.errors.join('\n')); } });
     if (!a.blind) { k++; const nm = String(k).padStart(3, '0'), tiles = await Promise.all(ph.map(async p => { const f = join(out, `${nm}-${p.i}.png`); await p.page.screenshot({ path: f }).catch(() => {}); return f; })); try { execFileSync('convert', [...tiles, '-resize', 'x760', '-background', '#222', '-splice', '6x0', '+append', join(out, nm + '.png')]); } catch { /* a page was on its way */ } }
+    while (orders.length && passed() > orders[0].at) { const { what } = orders.shift(); say(`${passed().toFixed(0)}s: the host asks for ${what}`); await order(what); }
     await when('late', async () => { say(`${passed().toFixed(0)}s: one more comes in`); const p = await open(ph.length, code); await enter(p, p.i); p.play = (async () => { while (!over) { await thumb(p).catch(() => {}); await wait(120); } })(); });
     await when('reload', async () => { const p = ph[1]; say(`${passed().toFixed(0)}s: ${p.name} reloads`); await gather(p); await p.page.reload(); await p.page.locator('#go:not([disabled])').click(); });
     await when('cut', async () => { const p = ph[2] ?? ph[1]; say(`${passed().toFixed(0)}s: ${p.name} loses the line`); p.cut = true; await p.cx.setOffline(true); await p.tv().evaluate(() => 0); await p.pad().evaluate(() => 0); void wait(5000).then(async () => { await p.cx.setOffline(false); await wait(4000); p.cut = false; }); });
@@ -92,7 +95,7 @@ try {
       await hide(true); await wait(2500); for (const p of ph) await p.page.screenshot({ path: join(out, `3-away-${p.i}.png`) }); const still = await Promise.all(ph.map(state)); await wait(1500); await hide(false); await wait(3500); const go = await Promise.all(ph.map(state));
       say(`   everybody waits: ${still.map(q => q.n).join(', ')}; and goes on: ${go.map(q => q.n).join(', ')}`); if (go.some((q, i) => q.n <= still[i].n)) { bad++; say('   SOMEBODY IS STUCK'); }
     });
-    if (passed() > secs || (a.only && s?.scene === 'end') || s?.now === 'done') { say('results ' + JSON.stringify(s?.hist)); break; }
+    if (passed() > secs || (a.only && !orders.length && s?.scene === 'end') || (s?.now === 'done' && !orders.length)) { say('results ' + JSON.stringify(s?.hist)); break; }
     await wait(Math.max(100, k * every * 1000 - passed() * 1000));
   }
   over = true; await wait(300); await compare();

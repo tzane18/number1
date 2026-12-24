@@ -120,7 +120,7 @@ export class Hud {
     const was = [...all].sort((a, b) => old.get(b)! - old.get(a)! || a.slot - b.slot);
     const many = list.length > 12, shown = many ? list.slice(0, 10) : list, cols = shown.length > 6 ? 2 : 1, per = Math.ceil(shown.length / cols);
     const H = Math.min(NEAR ? 128 : 116, Math.floor((NEAR ? 800 : 720) / per) - 12), box = h('div.rows', { style: `grid-template-rows:repeat(${per}, ${this.px(H)});--h:${this.px(H)};--w:${this.px(NEAR ? (cols === 2 ? 680 : 1280) : cols === 2 ? 905 : 1040)};--f:${this.px(Math.min(NEAR ? 74 : 58, H * 0.6))}` });
-    const row = (p: Player) => { const el = h('div.card.row', { style: `--c:${p.c}` }, h('span.r', null, ''), h('span.pic', null, pic(p.look ?? p.d, 140)), h('span.n', null, p.name, ...Array.from({ length: Math.min(4, p.medals.best) }, () => h('i.medal')), ...Array.from({ length: Math.min(4, p.medals.worst) }, () => h('i.medal.w'))), h('span.g', null, p.gain > 0 ? '+' + p.gain.toLocaleString() : ''), h('span.s', null, old.get(p)!.toLocaleString())); return el; };
+    const row = (p: Player) => { const el = h('div.card.row', { style: `--c:${p.c}` }, h('span.r', null, ''), h('span.pic', null, pic(p.look ?? p.d, 140)), h('span.n', null, p.name, ...Array.from({ length: Math.min(4, p.medals.best) }, () => h('i.medal')), ...Array.from({ length: Math.min(4, p.medals.worst) }, () => h('i.medal.w'))), h('span.g', null, p.gain > 0 ? '+' + p.gain.toLocaleString('en') : ''), h('span.s', null, old.get(p)!.toLocaleString('en'))); return el; };
     const rows = new Map(shown.map(p => [p, row(p)]));
     const place = (order: Player[], rank: Player[]) => { order.forEach(p => box.append(rows.get(p)!)); for (const p of order) { const el = rows.get(p)!, r = rank.indexOf(p) + 1; el.firstElementChild!.textContent = String(r); el.classList.toggle('first', r === 1); } };
     place(shown.slice().sort((a, b) => was.indexOf(a) - was.indexOf(b)), was);
@@ -132,7 +132,7 @@ export class Hud {
     try {
       await this.clock.wait(0.7);
       let steps = 0;
-      await this.clock.loop((_, t) => { const k = Math.min(1, t / 0.9); for (const p of shown) rows.get(p)!.lastElementChild!.textContent = Math.round(old.get(p)! + (p.score - old.get(p)!) * k).toLocaleString(); const s = Math.floor(t / 0.09); if (s > steps && k < 1) { steps = s; o.onStep?.(s, 10); } return k >= 1; });
+      await this.clock.loop((_, t) => { const k = Math.min(1, t / 0.9); for (const p of shown) rows.get(p)!.lastElementChild!.textContent = Math.round(old.get(p)! + (p.score - old.get(p)!) * k).toLocaleString('en'); const s = Math.floor(t / 0.09); if (s > steps && k < 1) { steps = s; o.onStep?.(s, 10); } return k >= 1; });
       // slide rows to their new places
       const from = new Map(shown.map(p => [p, rows.get(p)!.getBoundingClientRect()])); place(shown, list);
       for (const p of shown) { const el = rows.get(p)!, a = from.get(p)!, b = el.getBoundingClientRect(); if (a.top !== b.top || a.left !== b.left) el.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'none' }], { duration: 650 / this.clock.speed, easing: 'cubic-bezier(.3,.9,.3,1)' }); }

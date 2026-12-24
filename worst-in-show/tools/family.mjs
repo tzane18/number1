@@ -43,7 +43,7 @@ try {
     }, 200);
   });
   // the first phone is the host
-  await ph[0].locator('.top .menu').click(); await ph[0].waitForTimeout(400); await ph[0].screenshot({ path: join(out, '5-host.png') }); await ph[0].locator('.host .btn', { hasText: /start/i }).first().click();
+  await ph[0].locator('.top .menu').click(); await ph[0].waitForTimeout(400); await ph[0].screenshot({ path: join(out, '5-host.png') }); await ph[0].locator('.host .btn', { hasText: 'Close' }).click(); await ph[0].waitForTimeout(400); await ph[0].screenshot({ path: join(out, '6-doors.png') }); await ph[0].locator('.doors .btn', { hasText: /^Start/ }).click();
   const t0 = Date.now(); let n = 0, last = '', over = false;
   // everybody's thumbs are busy at the same time, doing something sensible on whatever is showing
   for (let i = 0; i < N; i++) void (async () => { while (!over) { await thumb(ph[i], i).catch(() => {}); await new Promise(ok => setTimeout(ok, 120)); } })();

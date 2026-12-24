@@ -93,7 +93,7 @@ const snug = typeof ResizeObserver === 'function' ? new ResizeObserver(all => { 
 function chrome() {
   if (!me) return;
   app.style.setProperty('--me', me.c); app.style.setProperty('--on', inkOn(me.c));
-  topBar.replaceChildren(press(h('button.face' + (free ? '.free' : ''), { 'aria-label': 'my contestant' }, still(me.d, 88)), openMe), h('div.id', null, h('div.who', null, me.name), me.score ? h('div.pts', null, me.score.toLocaleString() + (NEAR ? `, ${ordinal(me.rank)} of ${me.of}` : '')) : null), h('i.dot'), ...(FOLLOW ? [speaker()] : []), ...(!me.host ? [] : NEAR && !free ? [press(h('button.menu.halt', { 'aria-label': 'pause' }, h('i'), h('i')), () => tell({ t: 'host', do: 'pause' }))] : [press(h('button.menu', { 'aria-label': NEAR ? 'more' : 'host controls' }, '⚙'), openHost)]));
+  topBar.replaceChildren(press(h('button.face' + (free ? '.free' : ''), { 'aria-label': 'my contestant' }, still(me.d, 88)), openMe), h('div.id', null, h('div.who', null, me.name), me.score ? h('div.pts', null, me.score.toLocaleString('en') + (NEAR ? `, ${ordinal(me.rank)} of ${me.of}` : '')) : null), h('i.dot'), ...(FOLLOW ? [speaker()] : []), ...(!me.host ? [] : NEAR && !free ? [press(h('button.menu.halt', { 'aria-label': 'pause' }, h('i'), h('i')), () => tell({ t: 'host', do: 'pause' }))] : [press(h('button.menu', { 'aria-label': NEAR ? 'more' : 'host controls' }, '⚙'), openHost)]));
   snug?.disconnect(); snug?.observe(topBar.children[1]!.firstElementChild!);
 }
 /** Two shows next to each other in one room make a mess, so whoever sits with the others can switch theirs off, at any time. */
