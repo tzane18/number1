@@ -3,7 +3,7 @@ import { DOT, REGINALD, CLOUD } from '../../content/cast';
 import { clamp, damp, lerp, plural } from '../../shared/rng';
 import { Pen } from '../../content/sketch';
 import type { Game, Round } from '../game';
-import { isHouse, type Player } from '../players';
+import type { Player } from '../players';
 import { FONT, hill, paint, poster, rope, slab, TINT } from '../world/kit';
 import type { Puppet } from '../world/puppet';
 import { haul, type ParcelPad } from './_parcel';
@@ -134,7 +134,7 @@ const parcel: Round = {
     /** how near it looks to going off. The singing ones never swell: with those you have to listen */
     const real = (b: Box) => clamp(b.age / (b.fuse * b.fib)), swell = (b: Box) => (SONG ? b.pitch * 0.6 : real(b)), room = (q: Guy) => q.state === 'home' || q.state === 'back';
     const boxSize = (b: Box) => b.size * (1 + swell(b) * (b === huge ? 0.3 : hug ? 0.34 : 0.5));
-    const shuffleFree = (l: Guy[]) => g.rng.pick(l.filter(q => !isHouse(q.p)).length && g.rng.chance(0.75) ? l.filter(q => !isHouse(q.p)) : l);
+    const shuffleFree = (l: Guy[]) => g.rng.pick(l.filter(q => !g.extra(q.p)).length && g.rng.chance(0.75) ? l.filter(q => !g.extra(q.p)) : l);
 
     /** who sent whom through the roof, in big letters up among the rafters where nothing else happens */
     let shoutAt = -9, board: THREE.Sprite | null = null; const shout = (text: string, colour: string, x: number, boom = false) => {
@@ -158,7 +158,7 @@ const parcel: Round = {
     const spare = (not: Guy[] = [], calm = false): Guy => {
       let l = guys.filter(q => !not.includes(q) && room(q) && (q.p.on || !!q.p.bot) && !q.boxes.length && !boxes.some(b => b.state === 'fly' && b.T < 100 && b.dest === q));
       if (!l.length) l = guys.filter(q => !not.includes(q) && (q.p.on || !!q.p.bot) && room(q)); if (!l.length) l = guys.filter(q => !not.includes(q)); if (!l.length) l = guys;
-      if (calm) { const m = Math.min(...l.map(q => q.gets)); l = l.filter(q => q.gets <= m + (isHouse(q.p) ? -1 : 0)).length ? l.filter(q => q.gets <= m + (isHouse(q.p) ? -1 : 0)) : l.filter(q => q.gets <= m); } return shuffleFree(l);
+      if (calm) { const m = Math.min(...l.map(q => q.gets)); l = l.filter(q => q.gets <= m + (g.extra(q.p) ? -1 : 0)).length ? l.filter(q => q.gets <= m + (g.extra(q.p) ? -1 : 0)) : l.filter(q => q.gets <= m); } return shuffleFree(l);
     };
     /** one or two parcels in a visit are not what they seem. When everybody has one, a good many are only socks */
     const fill = (b: Box) => {
@@ -199,7 +199,7 @@ const parcel: Round = {
     };
     const choices = (q: Guy) => {
       const l = guys.filter(o => o !== q && (o.p.on || !!o.p.bot)), busy = (o: Guy) => (o.state === 'sky' || o.state === 'fall' ? 9 : 0) + o.boxes.length * 3 + (boxes.some(b => b.state === 'fly' && b.dest === o) ? 3 : 0);
-      const pool = (l.length ? l : guys.filter(o => o !== q)).map(o => ({ o, v: busy(o) + o.gets * 0.45 + g.rng.next() * 2.2 - (o === q.boxes[0]?.by ? 1 : 0) - (o === leader ? 0.6 : 0) + (isHouse(o.p) ? 1.2 : 0) })).sort((a, b) => a.v - b.v).slice(0, 4).map(e => e.o);
+      const pool = (l.length ? l : guys.filter(o => o !== q)).map(o => ({ o, v: busy(o) + o.gets * 0.45 + g.rng.next() * 2.2 - (o === q.boxes[0]?.by ? 1 : 0) - (o === leader ? 0.6 : 0) + (g.extra(o.p) ? 1.2 : 0) })).sort((a, b) => a.v - b.v).slice(0, 4).map(e => e.o);
       q.to = g.rng.shuffle(pool);
     };
     const beams: THREE.Mesh[] = []; let holes = 0; const dig = (q: Guy) => { // a hole in the roof, in the shape of enthusiasm
@@ -221,7 +221,7 @@ const parcel: Round = {
       w.bits.burst('puff', u.x, y, z, crowd ? 9 : 16, { colours: ['#3a3440', '#5a5262', '#8b8292'], speed: 6, size: 0.95, life: 1.3 }); w.bits.burst('paper', u.x, y, z, crowd ? 8 : 16, { colours: [KRAFT, '#e5342b', '#fffdf6'], speed: 7, size: 0.4 });
       w.bits.burst('coin', u.x, y, z, clamp(Math.round(loss / 14), 3, crowd ? 8 : 20), { colours: [GOLD, '#ffe28a', '#e09a10'], speed: 6, up: 8, size: 0.36, floor: 0.05, life: 2.4 });
       g.play('bang', { vol: crowd ? 0.75 : 1, pan: clamp(u.x / half, -1, 1) * 0.5 }); w.shake(big ? 0.9 : crowd ? 0.22 : 0.42); w.hitstop(big ? 0.14 : 0.06); if (!crowd || bangs % 3 === 1) w.punch(0.7);
-      const who = b.by; if (!big) { launch(q); g.moment(q.p, 1 + loss / 1000 + (isHouse(q.p) ? -1 : 0)); if (bangs === 1) { w.slow = 0.3; g.later(0.5, () => { w.slow = 1; }); g.play('gasp', { delay: 0.35 }); } }
+      const who = b.by; if (!big) { launch(q); g.moment(q.p, 1 + loss / 1000 + (g.extra(q.p) ? -1 : 0)); if (bangs === 1) { w.slow = 0.3; g.later(0.5, () => { w.slow = 1; }); g.play('gasp', { delay: 0.35 }); } }
       q.p.spot++; if (!big) shout(b.nicked ? `${q.p.name} stole a bomb!` : who && who !== q ? `${who.p.name} blew up ${q.p.name}!` : `Goodbye, ${q.p.name}!`, q.p.c, u.x, true);
       DOTTY.mood = 'flail'; DOTTY.punch(0.3); g.later(0.7, () => { if (!over) DOTTY.mood = 'idle'; });
       g.fx(q.p, { m: 'BOOM!', sub: loss ? `You lost ${loss} coins` : 'Nothing to lose, luckily', f: '#ff7f1f', v: [200, 60, 120], s: 'hurt', ms: 1100 }); if (who && who !== q) g.fx(who.p, { m: 'Delivered!', sub: q.p.name + ' says thank you', v: [30], ms: 900 });
@@ -288,7 +288,7 @@ const parcel: Round = {
           if (SONG && b.beat <= 0) { b.beat = lerp(0.42, 0.2, b.pitch); b.kick = 1; b.beats++; const c = NOTES[Math.min(5, Math.floor(b.pitch * 6))]!; w.bits.burst('note', b.o.position.x, b.o.position.y + 0.7 * s, b.o.position.z + 0.3, 1, { colours: [c], speed: 1.4, up: 3 + b.pitch * 3, size: 0.6, life: 0.9, gravity: 2 }); if (g.now - tickAt > 0.1 && !boxes.some(o => o !== b && o.state === 'hold' && o.pitch > b.pitch + 0.05)) { tickAt = g.now; g.sound.ladder(Math.round(b.pitch * 13) + (b.beats % 2), 0.5 + b.pitch * 0.3); } }
           else if (b.beat <= 0) { b.beat = lerp(0.72, 0.11, sw); b.kick = 1; if (g.now - tickAt > 0.07 && !boxes.some(o => o !== b && o.state === 'hold' && swell(o) > sw + 0.05)) { tickAt = g.now; g.play(b.id % 2 ? 'tick' : 'tock', { vol: 0.35 + sw * 0.5, rate: 0.9 + sw * 0.5 }); } }
           if (!q.p.on && !q.p.bot && held > 1.5) { choices(q); toss(q, b, q.to[0]!, g.ms); continue; }
-          if (b === huge && isHouse(q.p) && real(b) > 0.8 && guys.some(o => !isHouse(o.p) && o.p.on)) { choices(q); toss(q, b, q.to.find(o => !isHouse(o.p) && (o.p.on || !!o.p.bot)) ?? g.rng.pick(guys.filter(o => !isHouse(o.p))), g.ms); b.fuse += 0.8; continue; }
+          if (b === huge && g.extra(q.p) && real(b) > 0.8 && guys.some(o => !g.extra(o.p) && o.p.on)) { choices(q); toss(q, b, q.to.find(o => !g.extra(o.p) && (o.p.on || !!o.p.bot)) ?? g.rng.pick(guys.filter(o => !g.extra(o.p))), g.ms); b.fuse += 0.8; continue; }
           if (b.age >= b.fuse && !b.grabAt) { if (b === huge) { g.later(HUSH - 0.35, () => { if (b.at === q && b.state === 'doomed') g.moment(q.p, 5); }); g.sound.dip(0.02, 0.05); } b.state = 'doomed'; b.doom = g.ms; b.kick = 0; u.mood = 'freeze'; b.label.write('uh oh'); }
         } else if (g.ms - b.doom > (b === huge ? HUSH * 1000 : b.inside === 'bang' ? 400 : 650) && !b.grabAt) { if (b.inside !== 'bang') { open1(b); continue; } if (b === huge) victim = q; blow(b); continue; }
         // a robbery: the earliest thumb wins, everybody else meets the floor
@@ -340,9 +340,9 @@ const parcel: Round = {
       const q = of.get(p), m = p.bot!; if (!q || over) return true; q.bt -= dt; const b = q.boxes[0];
       if (b) {
         if (q.bplan !== b.id) { q.bplan = b.id; q.bt = g.rng.range(0.5, 1) + (1 - m.speed) * 0.7; q.bwant = lerp(0.42, 1.02, m.nerve) + g.rng.bell() * 0.3 * (1.2 - m.skill); }
-        const held = (g.ms - b.since) / 1000; if (q.bt <= 0 && b.state === 'hold' && ((SONG ? b.pitch : swell(b)) > q.bwant || held > (finale && isHouse(p) ? (n > 6 ? 1.9 : 1.2) : lerp(2.4, 7, m.nerve)))) { const to = leader && q.to.includes(leader) && g.rng.chance(0.3 + m.skill * 0.3) ? leader : g.rng.pick(q.to); q.bt = 0.4; send({ to: to.p.slot, b: b.id, t: g.ms }); }
+        const held = (g.ms - b.since) / 1000; if (q.bt <= 0 && b.state === 'hold' && ((SONG ? b.pitch : swell(b)) > q.bwant || held > (finale && g.extra(p) ? (n > 6 ? 1.9 : 1.2) : lerp(2.4, 7, m.nerve)))) { const to = leader && q.to.includes(leader) && g.rng.chance(0.3 + m.skill * 0.3) ? leader : g.rng.pick(q.to); q.bt = 0.4; send({ to: to.p.slot, b: b.id, t: g.ms }); }
       } else if (q.state === 'home' && g.ms > q.cool) {
-        const a = q.aim; if (a?.at && loose(a, q) && swell(a) < 0.3 + m.nerve * 0.5) { if (g.rng.chance(dt * (finale ? 0.35 : 0.5) * (isHouse(p) ? 0.5 : 1) * (0.4 + m.speed) / Math.max(1, n / K / 3))) send({ g: a.at.p.slot, t: g.ms }); } else if (g.rng.chance(dt * 0.12)) send({ g: -1, t: g.ms });
+        const a = q.aim; if (a?.at && loose(a, q) && swell(a) < 0.3 + m.nerve * 0.5) { if (g.rng.chance(dt * (finale ? 0.35 : 0.5) * (g.extra(p) ? 0.5 : 1) * (0.4 + m.speed) / Math.max(1, n / K / 3))) send({ g: a.at.p.slot, t: g.ms }); } else if (g.rng.chance(dt * 0.12)) send({ g: -1, t: g.ms });
       } else if (q.state === 'sky' && g.rng.chance(dt * 5)) send({ f: 1, t: g.ms });
       return true;
     };
@@ -399,7 +399,7 @@ const parcel: Round = {
     g.sound.dip(1, 0.4); lastSay = -9; speak('parcel.after'); await g.loop((_, t) => { for (const q of guys) if (q !== v) q.u.mood = 'dizzy'; return t > 1.1; });
 
     // ------------------------------------------------------------ counting the money
-    const list = g.rank(p => of.get(p)!.pocket), real1 = new Set(g.people), firsts = list.map(l => l.filter(p => real1.has(p))).find(l => l.length)!, champ = of.get(firsts[0]!)!, sad = guys.filter(q => real1.has(q.p) && !firsts.includes(q.p) && !list[0]!.includes(q.p));
+    const list = g.rank(p => of.get(p)!.pocket), real1 = new Set(g.cast), firsts = list.map(l => l.filter(p => real1.has(p))).find(l => l.length)!, champ = of.get(firsts[0]!)!, sad = guys.filter(q => real1.has(q.p) && !firsts.includes(q.p) && !list[0]!.includes(q.p));
     g.during(() => { champ.u.mood = 'cheer'; champ.u.spin = 0; champ.soot = damp(champ.soot, 0, 3, 0.03); for (const q of guys) if (q !== champ && q.state === 'home') q.u.mood = firsts.includes(q.p) ? 'cheer' : 'idle'; });
     w.look({ x: champ.x * 0.7, y: champ.y + 2.4, z: champ.z + shot.z * 0.55, lx: champ.x * 0.7, ly: champ.y + 1.6, lz: champ.z }, 0.8); g.play('win'); g.play('cheer'); w.bits.burst('coin', champ.x, champ.y + 7, champ.z + 0.8, 60, { colours: [GOLD, '#ffe28a', '#e09a10'], speed: 3, up: 1, size: 0.42, life: 3, floor: champ.y + 0.05, gravity: 9 }); w.bits.confetti(champ.x, champ.y + 7, champ.z + 2, 12, 90);
     w.tag(champ.u, `${champ.p.name}: ${plural(champ.pocket, 'coin')}`, { c: champ.p.c, size: 1.4 }); await g.wait(1.9);

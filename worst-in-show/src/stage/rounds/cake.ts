@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { DOT, REGINALD } from '../../content/cast';
 import { clamp, damp, lerp, ordinal } from '../../shared/rng';
 import type { Game, Round } from '../game';
-import { isHouse, type Player } from '../players';
+import type { Player } from '../players';
 import type { Puppet } from '../world/puppet';
 import { paint, slab } from '../world/kit';
 import { CAKES, dress, fine, outline, perfect, pose, share, sideOf, slice, type Jig, type Order } from './_cake';
@@ -353,7 +353,7 @@ const cake: Round = {
 
       // ---- the worst of them. Only between cuts that are nearly equally bad does it count who has been dinner already
       // real people first: nobody in the room will cheer for a house contestant
-      const real = cutters.filter(q => !isHouse(q.p)), field = real.length ? real : cutters, best = field.filter(q => q.err < field[0]!.err + 0.05).sort((a, b) => a.p.spot - b.p.spot)[0]!;
+      const real = cutters.filter(q => !g.extra(q.p)), field = real.length ? real : cutters, best = field.filter(q => q.err < field[0]!.err + 0.05).sort((a, b) => a.p.spot - b.p.spot)[0]!;
       const pool = field.some(q => q !== best && q.err >= 5) ? field : cutters, far = pool[pool.length - 1]!.err;
       const bads = pool.filter(q => q !== best && q.err >= 5 && q.err >= far * 0.9), key = (q: Guest) => q.eaten * 100 + q.p.spot, m = Math.min(...bads.map(key)), shame = bads.filter(q => key(q) === m).sort((a, b) => b.err - a.err)[0];
       if (shame) { await reveal(shame, false); const again = serve(); again.scale.setScalar(0.01); g.play('pop'); g.during((_, t) => { again.scale.setScalar(clamp(t * 5, 0.01, 1)); return t > 0.3; }); }
@@ -370,7 +370,7 @@ const cake: Round = {
 
     // ---- the verdict. The dog that used to be small can smell who was fairest
     ungulp();
-    const order2 = g.rank(p => -of.get(p)!.total, g.players, 0.05), row = [...gs].filter(q => !isHouse(q.p) || g.people.length < 2).sort((a, b) => a.total - b.total), win = row[0]!, tops = new Set([...order2[0]!, win.p]);
+    const order2 = g.rank(p => -of.get(p)!.total, g.players, 0.05), row = [...gs].filter(q => !g.extra(q.p)).sort((a, b) => a.total - b.total), win = row[0]!, tops = new Set([...order2[0]!, win.p]);
     if (win.total < LOST * ROUNDS) {
       finals = true; phase = 'judge'; star = null; const cast = finalists = g.rng.shuffle(row.slice(0, 3).filter(q => q.total < LOST * ROUNDS)), gap = 3.3, s1 = 1.6;
       g.hud.prompt('Who was the fairest?', undefined, true); void g.say('cake.final').catch(() => {}); small.goal = 4.7; w.look({ x: 0, y: 4.6, z: 17.4, lx: 0, ly: 2.55, lz: 0, fov: 30 }, 0.7);

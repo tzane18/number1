@@ -63,7 +63,7 @@ const grandma: Round = {
   },
 
   async play(g) {
-    const w = g.world, r = g.rng, n = g.players.length, sc = n > 22 ? 1.1 : n > 14 ? 1.2 : n > 7 ? 1.45 : n > 4 ? 1.6 : 1.8, folk = new Set(g.people), two = stage.grans.length > 1, coffee = g.edition === 'coffee', brisk = coffee ? 0.55 : 1;
+    const w = g.world, r = g.rng, n = g.players.length, sc = n > 22 ? 1.1 : n > 14 ? 1.2 : n > 7 ? 1.45 : n > 4 ? 1.6 : 1.8, folk = new Set(g.cast), two = stage.grans.length > 1, coffee = g.edition === 'coffee', brisk = coffee ? 0.55 : 1;
     let phase: Phase = 'sleep', lookAt = 0, warnAt = 0, warnFor = 1, judged = false, seq = 0, tEnd = 1e9, poke: { why: 'duck' | 'cat' | 'wool' | 'clock'; c?: Creeper; p?: Player } | null = null, wake = 0, slept = 0, fake = false, looks = 0, started = false, half = false, quiet = false, closeUp = false, follow = false, swelling = false, saidAt = -9, birdAt = 0, birdHit = 0, birdV = { x: 0, y: 0 };
     const cs: Creeper[] = [], balls: Ball[] = [], queue: Creeper[] = [], toys: { o: THREE.Group; x: number; c: Creeper; gone: number; vx: number; vy: number }[] = [];
     const lanes = r.shuffle(g.players.map((_, i) => i)), z0 = two ? -2.3 : n > 7 ? -4.7 : -3.4, z1 = n > 7 ? 4.2 : 3.6;

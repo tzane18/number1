@@ -1,3 +1,4 @@
+import { NEAR } from '../../shared/near';
 import { clamp, Rng } from '../../shared/rng';
 
 /** Every effect the show can ask for. Files live in public/audio/sfx/<name>-<n>.mp3; missing ones are synthesised. */
@@ -107,7 +108,7 @@ export class Sound {
     if (old) { old.gain.gain.setTargetAtTime(0, c.currentTime, fade / 3); old.src.stop(c.currentTime + fade * 2); }
     const t = name ? this.man.music[name] : undefined; if (!name || !t) return;
     // a minute of music takes twenty megabytes once it is unpacked, so only the last few stay
-    const url = '/audio/music/' + t.f; this.recent = [...this.recent.filter(u => u !== url), url]; while (this.recent.length > 4) this.bufs.delete(this.recent.shift()!);
+    const url = '/audio/music/' + t.f; this.recent = [...this.recent.filter(u => u !== url), url]; while (this.recent.length > (NEAR ? 2 : 4)) this.bufs.delete(this.recent.shift()!);
     void this.load(url).then(b => {
       if (!b || this.wantMusic !== name || this.cur) return;
       const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true;

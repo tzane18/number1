@@ -1,3 +1,4 @@
+import { NEAR } from '../../shared/near';
 import { inkOn, type PickPad, type SlidePad, type TextPad, type ThrowPad, type WaitPad } from '../../shared/proto';
 import { h, press, SVG } from '../dom';
 import { Mini, still } from '../mini';
@@ -90,7 +91,7 @@ export const wait: Make<WaitPad> = (pad, ctx) => {
   // the creature cannot jump in front of the words: it butts them with its head, and they come down again by themselves
   const words = h('div.words', null, pad.up ? h('div.arrow', { html: SVG.up }) : null, msg), el = h('div.pad.wait', null, words, hop, sub);
   let lift = 0, v = 0, was = 0, tilt = 0;
-  frames(el, dt => {
+  if (!NEAR) frames(el, dt => { // on one phone the words stand beside the creature, out of its reach
     if (!dt) return; const push = Math.max(0, mini.over * mini.el.clientWidth - 4), up = (push - was) / dt; was = push; if (!push && !lift) return;
     v -= 2400 * dt; lift += v * dt;
     if (lift < push) { if (up > 300 && v < 40) { ctx.play('tick'); tilt = (Math.random() - 0.5) * 5; } v = Math.max(0, Math.min(700, up * 0.8)); lift = push; }

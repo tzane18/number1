@@ -3,7 +3,7 @@ import { DOT, REGINALD } from '../../content/cast';
 import type { Doodle } from '../../shared/doodle';
 import { clamp, damp, lerp, ordinal, smooth, type Rng } from '../../shared/rng';
 import type { Game, Round } from '../game';
-import { isHouse, type Player } from '../players';
+import type { Player } from '../players';
 import { paint, poster, sign, TINT } from '../world/kit';
 import type { Prop } from '../world/kit';
 import type { Puppet } from '../world/puppet';
@@ -332,7 +332,7 @@ const climb: Round = {
       if (!live) { if (r.chance(dt * 0.5)) send({ n: 1, t: g.ms }); return true; }
       if (phase !== 'leap' && f.lv >= LAST) { if (r.chance(dt * 0.35)) send({ n: 1, t: g.ms }); return true; }
       const to = aim(f, f.err * (f.lv >= LAST ? 1.5 : 1)), ok = !!to && to.lv > f.lv;
-      if (ok && to.lv === TOP && isHouse(p)) return true; // the staff know better than to sit in that chair
+      if (ok && to.lv === TOP && g.extra(p)) return true; // the staff know better than to sit in that chair
       if (ok || r.chance((1 - b.skill) * 0.5 * dt)) { send({ n: 1, t: g.ms }); f.think = 0.15; } return true;
     };
 
@@ -518,7 +518,7 @@ const climb: Round = {
     // ---- nobody made it: the custard chooses its favourite
     let stood = false;
     if (!champ) {
-      over = true; breathe(); const real = fs.filter(f => !isHouse(f.p)), last = [...(real.length ? real : fs)].sort((a, b) => Number(a.st === 'swim') - Number(b.st === 'swim') || b.out - a.out || b.y - a.y)[0]!; g.sound.dip(0.1, 0.2); await g.wait(0.4); await g.hush(1.2);
+      over = true; breathe(); const real = fs.filter(f => !g.extra(f.p)), last = [...(real.length ? real : fs)].sort((a, b) => Number(a.st === 'swim') - Number(b.st === 'swim') || b.out - a.out || b.y - a.y)[0]!; g.sound.dip(0.1, 0.2); await g.wait(0.4); await g.hush(1.2);
       if (!champ) {
       stood = last.st !== 'swim' && last.st !== 'under';
       g.hud.prompt('Nobody made it!', stood ? 'The last one standing takes the throne' : 'The last one swallowed takes the throne');
@@ -536,7 +536,7 @@ const climb: Round = {
 
     // ---------------------------------------------------------------- decide
     const order = g.rank(p => { const f = of.get(p)!; return f === c ? 1e9 : (f.lv === LAST + 1 && f.st !== 'swim' ? 1e6 : 0) + (f.arr ? 1e5 - f.arr * 100 : 0) + f.up * 100 + f.best + f.out * 0.001; });
-    const real = g.people.map(p => of.get(p)!), sad = real.filter(f => f !== c && f.how > 0).sort((a, b) => b.how - a.how || a.up - b.up)[0] ?? real.filter(f => f !== c).pop() ?? fs.filter(f => f !== c).pop();
+    const real = g.cast.map(p => of.get(p)!), sad = real.filter(f => f !== c && f.how > 0).sort((a, b) => b.how - a.how || a.up - b.up)[0] ?? real.filter(f => f !== c).pop() ?? fs.filter(f => f !== c).pop();
     // the reason on the prize card: something true, and never the same sentence twice in an evening
     const most = Math.max(...fs.map(f => f.up)), swallowed = c.dips === 2 ? 'twice' : `${words(c.dips)} times`, why: string[] = [], any = ['Took the only good seat in the house', 'One tower, one throne, one very pleased bottom', 'Sat down, and nobody could stop them', 'Now rules a tower, a throne and a lot of custard', 'Got the chair, and custard for the whole family', 'Climbs like a cupboard, sits like a monarch', 'The throne is still warm, and it is theirs', 'Not the tidiest way up, but the only one that counted'];
     if (carried) why.push(...(stood ? ['Last one standing, so the custard carried them up', ...(c.dips ? [] : ['Would not fall in, so the custard came and got them'])] : ['Swallowed last, so the custard carried them up', 'Nobody reached the throne, so the custard picked a favourite']));

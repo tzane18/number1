@@ -1,6 +1,6 @@
 import { clamp, damp, lerp, ordinal, plural } from '../../shared/rng';
 import type { Game, Round } from '../game';
-import { isHouse, type Player } from '../players';
+import type { Player } from '../players';
 import { h, pic } from '../ui/hud';
 import type { Puppet } from '../world/puppet';
 import { Fog } from './_derby_fog';
@@ -29,6 +29,8 @@ interface Runner {
 
 let street: Street, course: Course, favs: Player[] = [];
 
+/** Who is worth a bet: the people, or for somebody who is here alone the whole field. */
+const stable = (g: Game) => (g.people.length > 1 ? g.people : g.players);
 const derby: Round = {
   id: 'derby', name: 'The Derby', how: 'Place your bet. Then run, and remember to breathe!', mood: 'nerve', thumb: 'puff', min: 2, max: 40, secs: 65, music: 'race', light: 'day',
   editions: [
@@ -51,7 +53,7 @@ const derby: Round = {
   },
 
   set(g) {
-    const real = g.people; favs = real.length <= 8 ? [...real] : g.rng.shuffle(real).slice(0, 6);
+    const real = stable(g); favs = real.length <= 8 ? [...real] : g.rng.shuffle(real).slice(0, 6);
     course = makeCourse(g.rng, g.edition === 'back' ? 'pond' : undefined); street = buildStreet(g, favs, course); grid(g);
     const w = g.world; if (g.edition === 'back') w.light('dusk', { sky: '#ffb08a', spread: 22 }); else w.light('day', { sky: g.edition === 'fog' ? '#dfe2e2' : '#ffe2c4', spread: 22 }); w.look({ x: -4.2, y: 5.6, z: 24, lx: -4.2, ly: 4.3, lz: -2, fov: 28 }, 0);
   },
@@ -80,12 +82,12 @@ function grid(g: Game): Runner[] {
 async function race(g: Game) {
   const w = g.world, C = course, S = street, n = g.players.length, sc = scaleFor(n), rs = grid(g), of = new Map(rs.map(r => [r.p, r]));
   let F: number = C.end, T = 0, going = false, home1 = false;
-  const ed = g.edition, back2 = ed === 'back', part = back2 ? 'bottom' : 'nose', folk = rs.filter(r => !isHouse(r.p)), lastReal = (l: Runner[]) => { const z = l[l.length - 1]!; return l.filter(r => !isHouse(r.p) && r.x < z.x + 7).pop() ?? z; };
+  const ed = g.edition, back2 = ed === 'back', part = back2 ? 'bottom' : 'nose', folk = rs.filter(r => !g.extra(r.p)), lastReal = (l: Runner[]) => { const z = l[l.length - 1]!; return l.filter(r => !g.extra(r.p) && r.x < z.x + 7).pop() ?? z; };
   const nose = (r: Runner) => r.x + r.nose, running = () => rs.filter(r => !r.done), tagAlways = n <= 12;
   const name = (r: Runner, secs = 1.8, size = 1) => { if (!tagAlways) w.tag(r.u, r.p.name, { c: r.p.c, secs, size }); };
 
   // ------------------------------------------------------------ the betting
-  const all = favs.length === g.people.length, which = all ? 'Who will win?' : 'Which of these goes furthest?'; // with more runners than places on the board the winner may not be on it
+  const all = favs.length === stable(g).length, which = all ? 'Who will win?' : 'Which of these goes furthest?'; // with more runners than places on the board the winner may not be on it
   w.tagAll(g.players, 12); g.hud.prompt(which, 'Back somebody. Nobody will know.', true);
   const bets = await g.choose({ ask: all ? 'Back a winner!' : which, secs: 8, cols: 2, who: g.people, opts: favs.map(p => ({ t: p.name, d: p.look ?? p.d ?? undefined, c: p.c })) });
   const count = favs.map((_, i) => [...bets.values()].filter(v => v === i).length); S.board(count); g.play('stamp'); w.shake(0.12); g.hud.prompt(null);
@@ -102,7 +104,7 @@ async function race(g: Game) {
   const seg = (a: number, b: number, c: string) => bar.append(h('i', { style: `position:absolute;left:${px(30 + (a / C.end) * MW)};width:${px(((b - a) / C.end) * MW)};top:${px(66)};height:${px(20)};background:${c};border-radius:${px(9)}` }));
   seg(0, C.end, '#e6cfa3'); seg(C.mud[0], C.mud[1], '#8b5a34'); seg(C.shop[0], C.shop[1], '#f3a5b5'); seg(C.pond[0], C.pond[1], '#5cb8d6'); seg(C.end - 1.4, C.end, '#d8392f');
   const pin = (key: object, d: Parameters<typeof pic>[0], c: string, size: number, zi: number) => { const cv = pic(d, 110); cv.style.cssText = `max-width:100%;max-height:100%;filter:drop-shadow(0 0 ${px(3)} ${c}) drop-shadow(0 0 ${px(2)} ${c})`; const e = h('div', { style: `position:absolute;left:0;bottom:${px(24)};width:${px(size)};height:${px(size)};margin-left:${px(30 - size / 2)};display:grid;grid-template:100%/100%;place-items:end center;z-index:${zi}` }, cv); pins.set(key, e); bar.append(e); return e; };
-  for (const r of rs) pin(r, r.p.look ?? r.p.d, r.p.c, isHouse(r.p) ? icon * 0.75 : icon, 2); pin('snail' as unknown as object, SNAIL, '#37a93c', 60, 1); const gpin = pin('goose' as unknown as object, GOOSE, '#ff8a1f', 88, 60); gpin.style.display = 'none';
+  for (const r of rs) pin(r, r.p.look ?? r.p.d, r.p.c, g.extra(r.p) ? icon * 0.75 : icon, 2); pin('snail' as unknown as object, SNAIL, '#37a93c', 60, 1); const gpin = pin('goose' as unknown as object, GOOSE, '#ff8a1f', 88, 60); gpin.style.display = 'none';
   g.hud.layer.append(bar);
   let pinT = 0; const pinTo = (e: HTMLElement, x: number) => { e.style.transform = `translateX(${px(clamp(x / F, -0.01, 1.012) * MW)})`; };
   const movePins = (dt: number) => { pinT -= dt; if (pinT > 0) return; pinT = 0.12; const l = [...rs].sort((a, b) => a.x - b.x); l.forEach((r, i) => { const e = pins.get(r)!; pinTo(e, r.x); e.style.zIndex = String(2 + i); }); pinTo(pins.get('snail' as unknown as object)!, S.snail.x); if (S.goose.visible) { gpin.style.display = 'grid'; pinTo(gpin, S.goose.x); } };
@@ -173,7 +175,7 @@ async function race(g: Game) {
         u.x = r.x; u.y = r.y; u.z = r.z; u.spin = r.spin; continue;
       }
       const behind = clamp((lead - nose(r)) / 45), ground = mud ? 0.66 * (0.72 + 0.28 * b.grip) : wet ? 0.74 * (0.78 + 0.22 * b.drag) : 1;
-      const best = isHouse(r.p) ? Math.max(...folk.map(nose)) : 0, manners = !isHouse(r.p) ? 1 : home1 ? 1.2 : nose(r) > best - 2.5 ? 0.82 : 1; // the staff do not win, and do not lose to snails
+      const best = g.extra(r.p) ? Math.max(...folk.map(nose)) : 0, manners = !g.extra(r.p) ? 1 : home1 ? 1.2 : nose(r) > best - 2.5 ? 0.82 : 1; // the staff do not win, and do not lose to snails
       const want = down ? 0 : manners * (ed === 'legs' ? 1.13 : 1) * (r.held ? TOP * (1 + (b.stride - 1) * 0.22) * (1 + hot * 0.42) * (1 + behind * 0.14) : WALK) * ground;
       r.v = damp(r.v, want, down ? 2.6 : r.held ? 2.5 / b.heft : 4.5, dt);
       const back = n <= 12 && ed !== 'legs' ? r.lag * (1 - Math.exp(-0.45 * dt)) : r.lag * clamp(dt / Math.max(dt, 18 - T)); r.lag -= back; r.x += r.v * dt + (T > 0 ? back : 0);
@@ -309,8 +311,8 @@ async function race(g: Game) {
   g.sound.dip(0.01, 0.05); dress(); if (fog) fog.want = 0; await g.wait(0.5); // nobody in the room breathes either
   let lineAt = 0.6; const photo = document.createElement('canvas'); photo.width = 1200; photo.height = 675;
   { // take the picture off the stage itself, in black and white, as the law requires
-    w.renderer.render(w.scene, w.cam); const c = photo.getContext('2d')!; c.filter = 'grayscale(1) contrast(1.25) brightness(1.06)'; c.drawImage(w.canvas, 0, 0, 1200, 675); c.filter = 'none';
-    const at = (x: number, y: number, z: number) => { const q = w.screen(x, y, z); return [(q.x / innerWidth) * 1200, (q.y / innerHeight) * 675] as const; };
+    w.renderer.render(w.scene, w.cam); const c = photo.getContext('2d')!; c.filter = 'grayscale(1) contrast(1.25) brightness(1.06)'; const cw = w.canvas.width, ch = w.canvas.height, sh = Math.min(ch, (cw * 675) / 1200), sy = (ch - sh) / 2; c.drawImage(w.canvas, 0, sy, cw, sh, 0, 0, 1200, 675); c.filter = 'none';
+    const at = (x: number, y: number, z: number) => { const q = w.screen(x, y, z); return [(q.x / innerWidth) * 1200, (((q.y / innerHeight) * ch - sy) / sh) * 675] as const; };
     const [lx] = at(F, 1, first.z); lineAt = clamp(lx / 1200, 0.1, 0.95);
     const show = [...winners, ...rs.filter(r => !winners.includes(r) && F - nose(r) < 5).sort((a, b) => nose(b) - nose(a)).slice(0, 2)];
     show.forEach((r, i) => { const [nx, ny] = at(nose(r), r.u.y + r.u.tall * 0.55, r.z); c.strokeStyle = '#ffd34d'; c.lineWidth = 4; if (i >= winners.length) { c.setLineDash([12, 9]); c.beginPath(); c.moveTo(nx, ny - 60); c.lineTo(nx, ny + 60); c.stroke(); c.beginPath(); c.moveTo(nx, ny); c.lineTo(lx, ny); c.stroke(); c.setLineDash([]); } });
@@ -328,7 +330,7 @@ async function race(g: Game) {
   g.play('stretch', { vol: 0.5, rate: 0.7 }); await g.loop((_, t) => { const k = clamp(t / 1.35); ruler.style.left = `${lerp(100, lineAt * 100, 1 - (1 - k) ** 2)}%`; return k >= 1; }); g.play('tock');
   await g.wait(0.55);
   // and out of the photograph, in full colour
-  const stars3 = winners.slice(0, 3), heroes = stars3.map((r, i) => { const cv = pic(r.p.look ?? r.p.d, 520); cv.style.cssText = 'width:100%;height:100%;object-fit:contain;display:block'; const S1 = stars3.length > 1 ? 400 : 560; return h('div', { style: `position:absolute;left:${px(960 - S1 / 2 + (i - (stars3.length - 1) / 2) * S1 * 0.95)};top:${px(650 - S1)};width:${px(S1)};height:${px(S1)};display:grid;grid-template:100%/100%;place-items:center;z-index:4;transform:scale(0);transform-origin:50% 90%;filter:drop-shadow(0 0 ${px(7)} #fffdf6) drop-shadow(0 0 ${px(7)} #fffdf6) drop-shadow(0 ${px(14)} ${px(16)} rgba(0,0,0,.45))` }, cv); });
+  const stars3 = winners.slice(0, 3), heroes = stars3.map((r, i) => { const cv = pic(r.p.look ?? r.p.d, 520); cv.style.cssText = 'width:100%;height:100%;object-fit:contain;display:block'; const S1 = stars3.length > 1 ? 400 : 560; return h('div', { style: `position:absolute;left:calc(50% + ${px(-S1 / 2 + (i - (stars3.length - 1) / 2) * S1 * 0.95)});top:${px(650 - S1)};width:${px(S1)};height:${px(S1)};display:grid;grid-template:100%/100%;place-items:center;z-index:4;transform:scale(0);transform-origin:50% 90%;filter:drop-shadow(0 0 ${px(7)} #fffdf6) drop-shadow(0 0 ${px(7)} #fffdf6) drop-shadow(0 ${px(14)} ${px(16)} rgba(0,0,0,.45))` }, cv); });
   g.hud.layer.append(...heroes); cap.style.visibility = foot.style.visibility = 'visible'; g.sound.dip(1, 0.3); g.play('stamp'); g.play('win', { delay: 0.08 }); g.play('cheer', { delay: 0.15 }); w.shake(0.5);
   for (const r of winners) g.fx(r.p, { m: 'FIRST!', sub: `Your ${part} did that`, f: '#f5b52e', s: 'win', v: [60, 40, 160], ms: 1600 });
   const paid = (ok: (i: number) => boolean) => { const l = [...bets].filter(([, v]) => v >= 0 && ok(v)).map(([p]) => p); for (const p of l) g.bonus(p, 150, 'Your bet came in!'); return l; };
@@ -336,7 +338,7 @@ async function race(g: Game) {
   await g.loop((_, t) => { heroes.forEach((e, i) => { const k = clamp((t - i * 0.12) / 0.3), pop = k < 1 ? 1.25 * Math.sin((k * Math.PI) / 1.6) : 1; e.style.transform = `translateY(${px(-Math.abs(Math.sin(t * 7 + i)) * 34)}) scale(${pop}) rotate(${Math.sin(t * 7 + i) * 5}deg)`; }); return t > 1.75; });
 
   // ------------------------------------------------------------ and now, the snail
-  const rest = rs.filter(r => !winners.includes(r)).sort((a, b) => nose(b) - nose(a)), kin = rest.filter(r => !isHouse(r.p)), deep = Math.max(1, ...(kin.length ? kin : rest).map(r => F - nose(r)));
+  const rest = rs.filter(r => !winners.includes(r)).sort((a, b) => nose(b) - nose(a)), kin = rest.filter(r => !g.extra(r.p)), deep = Math.max(1, ...(kin.length ? kin : rest).map(r => F - nose(r)));
   // nobody can see the street behind the photograph, so everybody left is brought close enough to matter, and the last real person has far enough to go to find the button again
   for (const r of rest) { r.done = 0; const far = F - nose(r), q = Math.min(far, deep), late = Math.min(far - q, 3); r.x = F - late - Math.max(0.4, deep < 11 ? q + (11 - deep) * (q / deep) ** 3 : q < 6 ? q : 6 + ((q - 6) * Math.min(deep - 6, 11)) / (deep - 6)) - r.nose; r.fly = null; r.lag = 0; r.v = Math.min(r.v, 3); r.air = 1; r.spin = 0; r.roll = 0; r.out = 0; }
   winners.forEach((r, i) => { r.place = i; }); S.snail.place(F - S.snail.w * 0.5 * S.snail.scale - clamp(Math.max(0, ...rest.map(r => F - nose(r))) * 0.32, 3, 6), 0, 5.2); S.goose.visible = false; back = 0;
@@ -356,7 +358,7 @@ async function race(g: Game) {
     for (const r of rest) if (r.done && !order.includes(r)) { r.place = order.length; order.push(r); home(r); g.sound.ladder(order.length, 0.4); name(r, 1.2); g.fx(r.p, { m: ordinal(r.place + 1) + '!', sub: 'Safe from the snail', v: [40], ms: 900 }); }
     let taps = 0; for (const r of order) { taps += r.p.taps; r.p.taps = 0; } cheer = Math.max(0, cheer + (taps * 0.17) / order.length ** 0.8 - cheer * 1.1 * dt); 
     // it is always closer than it should be. How loudly the finished ones cheer decides who gets there first
-    { const l = running().filter(r => !isHouse(r.p)), sr = Math.max(0.1, F - S.snail.x - S.snail.w * 0.5 * S.snail.scale), lr = l.length ? Math.max(0, F - Math.min(...l.map(nose))) : 0; snailV = damp(snailV, clamp(sr / Math.max(0.1, lr / 5.9 + form - Math.min(1, cheer) * 0.3), 0.95, 4.8), 8, dt); }
+    { const l = running().filter(r => !g.extra(r.p)), sr = Math.max(0.1, F - S.snail.x - S.snail.w * 0.5 * S.snail.scale), lr = l.length ? Math.max(0, F - Math.min(...l.map(nose))) : 0; snailV = damp(snailV, clamp(sr / Math.max(0.1, lr / 5.9 + form - Math.min(1, cheer) * 0.3), 0.95, 4.8), 8, dt); }
     snail(dt * w.slow, true);
     const sn = S.snail.x + S.snail.w * 0.5 * S.snail.scale, l = running(), last = l.length ? Math.max(...l.map(nose)) : F; if (taps) { S.snail.punch(0.05); if (g.rng.chance(0.15)) w.bits.burst('heart', S.snail.x, 1.6, 5.8, 1, { up: 3, speed: 1 }); }
     if (!tense && l.length && l.length <= 3 && F - sn < 2.2 && F - last < 7) { tense = true; w.slow = 0.5; g.play('ooh'); g.sound.dip(0.2); const T = shot(F - 2.2, 14.5); w.look({ ...T, ly: T.ly - 1.45 }, 0.8); }
@@ -367,7 +369,7 @@ async function race(g: Game) {
   const lost = running().sort((a, b) => nose(b) - nose(a)); going = false;
   // whoever came in at the last moment still has to stop running
   if (lost.length) for (const r of order) { r.u.vx = 0; r.u.mood = 'cheer'; } else g.during(dt => { step(dt); dress(); });
-  const goat = lost.filter(r => !isHouse(r.p)).pop() ?? lost[lost.length - 1];
+  const goat = lost.filter(r => !g.extra(r.p)).pop() ?? lost[lost.length - 1];
   if (goat && slug) {
     // glory, one centimetre per second
     for (const r of lost) { r.u.mood = 'sad'; r.u.vx = 0; g.fx(r.p, { m: 'SNAILED!', sub: 'By an actual snail', f: '#37a93c', v: [160, 60, 160], s: 'hurt', ms: 1700 }); }
@@ -388,7 +390,7 @@ async function race(g: Game) {
   for (const r of order.slice(winners.length).sort((a, b) => a.done - b.done)) { if (since >= 0 && r.done - since <= 0.05) places[places.length - 1]!.push(r.p); else { places.push([r.p]); since = r.done; } }
   for (const r of lost) places.push([r.p]);
   // the prizes are written for people who are in the room
-  const field = rs.filter(r => !winners.includes(r) && !isHouse(r.p)), top = (f: (r: Runner) => number) => [...field].sort((a, b) => f(b) - f(a))[0], most = top(r => r.faints), air = top(r => r.flown), tail = lost.filter(r => !isHouse(r.p)).pop() ?? order.filter(r => field.includes(r)).pop();
+  const field = rs.filter(r => !winners.includes(r) && !g.extra(r.p)), top = (f: (r: Runner) => number) => [...field].sort((a, b) => f(b) - f(a))[0], most = top(r => r.faints), air = top(r => r.flown), tail = lost.filter(r => !g.extra(r.p)).pop() ?? order.filter(r => field.includes(r)).pop();
   const times = (k: number) => ['never', 'once', 'twice', 'three times', 'four times', 'five times'][k] ?? k + ' times', flat = squashed.find(r => field.includes(r)), gapS = goat ? Math.max(1, Math.round((F - nose(goat)) * 0.42)) : 0, dressed = wearer as Runner | null;
   const worst = goat && slug && field.includes(goat) ? { p: goat.p, why: `Lost to a snail by ${plural(gapS, 'metre')}` }
     : flat ? { p: flat.p, why: 'Fainted, then flattened by a cheese' }

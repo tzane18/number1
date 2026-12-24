@@ -13,6 +13,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 * **The little wheel on the host's phone** opens a menu: pause, skip an event, never play it again, a short or a long show, just one event, or let somebody else be the host.
 * **Three or four people?** The house lends you a few creatures to fill the stage. They cannot win.
 * **No TV?** A laptop in the middle of the table does the job for a small group. A big tablet should too, but try it first.
+* **Just you?** Open **worstinshow.pages.dev/solo** on a phone, a tablet or a laptop: the show above (or beside), your buttons below, and five creatures from the house as rivals. No TV and no second device. They get a little better at every bigger venue, and better still when you win everything.
 * **No phone?** Share one. A child and a grandparent on one phone are the team to beat.
 * **Late arrivals** point at the small code in the corner between two events, and join at the next one. Whoever goes to bed leaves a sleepwalker behind.
 * **Somebody far away?** Share the laptop's screen in a video call. They join with their own phone and the same code, wherever they are. They see everything a moment late, so the events about timing are harder for them.

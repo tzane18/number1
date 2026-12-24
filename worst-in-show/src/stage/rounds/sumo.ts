@@ -84,7 +84,7 @@ const sumo: Round = {
   async play(g) {
     const w = g.world, n = g.players.length, { R, D, sc, custard, mouse, arrows, judges } = S, veg: Veg[] = [], began = g.now, best3 = n <= 5;
     let outs = 0, round = 0, stop = 0, zones: Bite[] = [], urgent = 0, live = true, duel = false, met = false, boomed = 0, phase = 0, ended = false, told = false, savour: Fighter | null = null;
-    const melts = g.edition === 'fondue', real = (f: Fighter) => !isHouse(f.p), who = (l: Fighter[]) => l.find(real) ?? l[0]!;
+    const melts = g.edition === 'fondue', real = (f: Fighter) => !g.extra(f.p), who = (l: Fighter[]) => l.find(real) ?? l[0]!;
     const fs: Fighter[] = g.players.map((p, i) => {
       const u = w.puppet(p); u.scale = sc;
       return { p, u, x: 0, z: 0, y: TOP, vx: 0, vz: 0, vy: 0, r: 0.6 * sc, m: p.body.heft ** 1.6, out: 0, eaten: false, down: null, stuck: false, pose: null, wet: false, clean: u.cut, coat: makeCutout(coated(p.look ?? p.d ?? { s: [], e: [] }, i), 256), by: null, cause: 'self', kos: 0, wins: 0, score: 0, angle: 0, aim: { a: 0, p: 0 }, shame: { v: 0, why: '' }, how: 0 };
@@ -295,7 +295,7 @@ const sumo: Round = {
     };
 
     /** true once an evening: a real person is in the custard for the first time and there is still somebody to throw at */
-    const teach = (l: Fighter[]) => { if (seen.has('cabbage') || on().length < 2 || !l.some(f => f.out && real(f))) return false; seen.add('cabbage'); return true; };
+    const teach = (l: Fighter[]) => { if (seen.has('cabbage') || on().length < 2 || !l.some(f => f.out && !isHouse(f.p))) return false; seen.add('cabbage'); return true; };
     /** one cheese, from the first launch until one contestant is left on it */
     const bout = async (): Promise<Fighter> => {
       const turns = best3 ? 4 : n > 14 ? 5 : 6; inBout = true;
@@ -422,8 +422,8 @@ const sumo: Round = {
     // Worst is for somebody in the lower half, and never for one of the last two standing: whoever nearly won has not earned that
     const last2 = [...fs].sort((a, b) => (b.out || 1e3) - (a.out || 1e3)).slice(0, 2), line = order.flat().map(p => of(p)!), folk = line.filter(real), field = folk.length > 2 ? folk : line, may = (f: Fighter) => f !== champ && f !== star && !last2.includes(f) && f.shame.v > 0, low = field.slice(Math.ceil(field.length / 2)).filter(may);
     const bad = (folk.length === 2 ? folk.filter(f => f !== star && f.shame.v > 0) : low.length ? low : field.filter(may).slice(-1)).sort((a, b) => Number(real(b)) - Number(real(a)) || b.shame.v - a.shame.v)[0], swim = `Knocked ${star.kos} relatives into custard`;
-    const best = star !== champ ? (star.kos > 1 ? swim : 'Last human on the cheese') : !safe ? g.rng.pick(['Last one into the custard. It counts', 'Fell in slightly later than everybody else']) : gag === 'feast' ? g.rng.pick(['Won. Was eaten. Still counts.', 'Champion for almost four seconds', 'Won the cheese, became the cheese course']) : gag === 'rug' ? g.rng.pick(['Won the cheese. There is no cheese', 'Last one standing, on nothing']) : gag === 'pelt' && swimmers.length > 1 ? g.rng.pick([`Won, and received ${swimmers.length} cabbages`, 'A popular winner. Mostly with cabbages']) : round > 1 && champ.wins > 1 ? `Won ${champ.wins} of ${round} cheeses` : champ.kos > 1 ? swim : n > 2 ? `Outlasted ${n - 1} relatives and a ${S.middle.kind}` : 'Last one on the cheese';
-    g.finish({ order, best, worst: bad ? { p: bad.p, why: bad.shame.why } : undefined, marks: fs.some(f => real(f) && f.kos) ? { of: new Map(g.people.map(p => [p, of(p)!.kos])), say: k => `${plural(k, 'relative')} dunked` } : undefined });
+    const best = star !== champ ? (star.kos > 1 ? swim : g.people.length < 2 ? 'Fell off with more grace than all the others' : 'Last human on the cheese') : !safe ? g.rng.pick(['Last one into the custard. It counts', 'Fell in slightly later than everybody else']) : gag === 'feast' ? g.rng.pick(['Won. Was eaten. Still counts.', 'Champion for almost four seconds', 'Won the cheese, became the cheese course']) : gag === 'rug' ? g.rng.pick(['Won the cheese. There is no cheese', 'Last one standing, on nothing']) : gag === 'pelt' && swimmers.length > 1 ? g.rng.pick([`Won, and received ${swimmers.length} cabbages`, 'A popular winner. Mostly with cabbages']) : round > 1 && champ.wins > 1 ? `Won ${champ.wins} of ${round} cheeses` : champ.kos > 1 ? swim : n > 2 ? `Outlasted ${n - 1} relatives and a ${S.middle.kind}` : 'Last one on the cheese';
+    g.finish({ order, best, worst: bad ? { p: bad.p, why: bad.shame.why } : undefined, marks: fs.some(f => real(f) && f.kos) ? { of: new Map(g.cast.map(p => [p, of(p)!.kos])), say: k => `${plural(k, 'relative')} dunked` } : undefined });
   },
 };
 export default sumo;

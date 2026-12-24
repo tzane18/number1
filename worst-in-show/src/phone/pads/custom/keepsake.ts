@@ -25,7 +25,7 @@ const CSS = `
 .keep .save{width:100%;max-width:560px;flex:none;min-height:60px;font-size:min(26px,6.6vw)}
 .keep .hint{flex:none}
 .keepsheet{position:absolute;left:0;right:0;bottom:0;z-index:30;display:flex;flex-direction:column;background:var(--me);animation:in .28s cubic-bezier(.05,.7,.1,1)}
-.keepsheet .back{flex:none;margin:0 16px calc(12px + env(safe-area-inset-bottom));min-height:52px;font-size:21px}
+.keepsheet .back{flex:none;margin:0 16px calc(12px + var(--sb));min-height:52px;font-size:21px}
 .keepsheet .pad{padding-bottom:10px;animation:none}
 .keepbtn{width:48px;height:44px;border-radius:14px;background:var(--paper);display:grid;place-items:center;flex:none;order:9}.keepbtn svg{width:30px;height:30px}`;
 const FRAME = '<svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="22" rx="3" fill="#fff" stroke="#1d1a26" stroke-width="3"/><circle cx="11" cy="12" r="3" fill="#ffc61a"/><path d="M5 24l8-8 5 5 4-4 6 6" fill="none" stroke="#23994a" stroke-width="3" stroke-linejoin="round"/></svg>';

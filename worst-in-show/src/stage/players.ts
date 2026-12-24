@@ -74,7 +74,7 @@ export interface Player {
 }
 
 /** What makes one computer player different from another. All 0..1. */
-export interface Bot { skill: number; nerve: number; speed: number; mood: number; t: number; plan: number; /** permanent cast member rather than a test robot */ npc: boolean }
+export interface Bot { skill: number; nerve: number; speed: number; mood: number; t: number; plan: number; /** permanent cast member rather than a test robot */ npc: boolean; /** what it was born with, before the house starts to try harder */ born?: { skill: number; speed: number } }
 
 /** Contestants run by the house. They fill the stage, but they never take a prize from a person. */
 export const isHouse = (p: Player) => !!p.bot?.npc;

@@ -48,7 +48,7 @@ const ten: Round = {
   set(g) { const k = SKY[g.edition] ?? SKY['']!; g.world.light(k.mix, { sky: k.sky }); roof = roofSet(g); truth = rulerSet(g); g.world.look(roof.shot, 0); g.world.spread(Math.max(roof.wide * 0.8, 15)); },
 
   async play(g) {
-    const w = g.world, n = g.players.length, { reg, dot, board, hand } = roof, T = truth, small = n <= 12, E = g.edition, mute = E === 'silent', people = g.people, sky = SKY[E] ?? SKY['']!, wide = Math.max(roof.wide * 0.8, 15);
+    const w = g.world, n = g.players.length, { reg, dot, board, hand } = roof, T = truth, small = n <= 12, E = g.edition, mute = E === 'silent', people = g.cast, sky = SKY[E] ?? SKY['']!, wide = Math.max(roof.wide * 0.8, 15);
     // the first number is on the title card. The two after it are a surprise every time
     const GOES = E === 'thirteen' ? [13, ...g.rng.pick([[8, 3], [7, 4], [6, 3]])] : [10, ...g.rng.pick([[7, 5], [7, 4], [6, 4], [6, 3], [8, 3], [8, 4]])];
     const speak = (key: string, o: Parameters<typeof g.say>[1] = {}) => { if (!mute) void g.say(key, o).catch(() => {}); };
@@ -278,7 +278,7 @@ const ten: Round = {
     await g.wait(1.1); w.look(frame(BX, T.top - 1.2, top0 + head, 0.7), 1.1); w.bits.confetti(BX, top0 + 7, 2, 14); g.play('cheer', { vol: 0.6 });
     await g.wait(1.3);
     const order = g.rank(p => -cent(of.get(p)!), g.players), top = new Set([...order[0]!, champ.p]); order[0]!.sort((a, b) => Number(b === champ.p) - Number(a === champ.p)); /* the prize shows whoever stood on the bell */ const bells = champ.errs.filter(e => e <= 0.15).length;
-    const bad = fs.filter(f => !top.has(f.p) && (people.length < 2 || !isHouse(f.p))).map(f => { const real = f.raw.map((q, i) => (q === null ? ASLEEP : Math.abs(Math.min(LATE, q - GOES[i]!)))), e = Math.max(...real); return { f, i: real.indexOf(e), e }; }).sort((a, b) => b.e - a.e)[0];
+    const bad = fs.filter(f => !top.has(f.p) && !g.extra(f.p)).map(f => { const real = f.raw.map((q, i) => (q === null ? ASLEEP : Math.abs(Math.min(LATE, q - GOES[i]!)))), e = Math.max(...real); return { f, i: real.indexOf(e), e }; }).sort((a, b) => b.e - a.e)[0];
     for (const f of fs) w.untag(f.u);
     const said = bad ? bad.f.raw[bad.i] : null, asked = bad ? word(GOES[bad.i]!) : '';
     g.finish({

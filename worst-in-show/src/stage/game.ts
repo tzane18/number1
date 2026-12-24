@@ -70,6 +70,10 @@ export class Game {
   players: Player[] = [];
   /** the real people among them. Use this for rules, votes and turns: a house contestant has nobody in the room to cheer for */
   get people(): Player[] { const l = this.players.filter(p => !isHouse(p)); return l.length ? l : this.players; }
+  /** Who an event is about: the people in the room, or everybody on the stage when somebody plays alone against the house. */
+  get cast(): Player[] { return this.people.length < 2 ? this.players : this.people; }
+  /** A house creature that only fills the stage, and therefore takes no prize and no bow. Against somebody who plays alone nobody is an extra. */
+  extra(p: Player) { return isHouse(p) && this.people.length > 1; }
   result: Finish | null = null;
   /** id of the edition that is on, or '' for the plain first visit */
   edition = '';

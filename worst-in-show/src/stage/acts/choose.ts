@@ -11,7 +11,7 @@ const COLOURS = ['#d8392f', '#2563d9', '#23994a'];
  * before shows its new twist, so they also choose what goes wrong.
  */
 export async function choose(g: Game, who: Player, from: Round[], o: { twist?: (r: Round) => Edition | null; /** the room voted to see this one again */ again?: string; /** nobody has fewer points */ low?: boolean } = {}): Promise<{ r: Round; /** they chose, rather than running out of time */ said: boolean }> {
-  const stars = g.rng.shuffle(g.people.filter(p => p.look)), name = (r: Round) => o.twist?.(r)?.name ?? r.name, cards = from.map((r, i) => {
+  const stars = g.rng.shuffle((g.people.length > 1 ? g.people : g.players).filter(p => p.look)), name = (r: Round) => o.twist?.(r)?.name ?? r.name, cards = from.map((r, i) => {
     const s = stars[i % Math.max(1, stars.length)], t = name(r);
     return h('div.card.poster.show' + (t.length > 14 ? '.long' : ''), { style: `--c:${COLOURS[i]};--i:${i}` }, h('b', null, t), h('div.pic', null, pic(s?.look, 320)), h('i', null, s ? `starring ${s.name}` : ''), h('p', null, o.twist?.(r)?.note ?? r.how), r.id === o.again ? h('span.again', null, 'Back by demand!') : null);
   });

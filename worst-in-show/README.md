@@ -5,6 +5,7 @@ The most prestigious competition for terrible drawings. A party game for 3 to 30
 You draw yourself, badly, on your phone. Two seconds later your scribble has legs, a name tag and stage fright, and it spends the evening competing on the television against the scribbles of your relatives: hanging from balloons, creeping past a sleeping Grandma, running from a bull, dancing slightly out of time. Two announcers take it all extremely seriously. Best in Show and Worst in Show are equal honours.
 
 **Play:** open <https://worstinshow.pages.dev/tv> on a laptop that is connected to the TV. Phones point their camera at the code.
+**Alone:** <https://worstinshow.pages.dev/solo> puts everything on one phone, the show above and the buttons below, with the house creatures as rivals. Nothing leaves the phone: the relay runs inside the page.
 **Host it:** <https://worstinshow.pages.dev/host> is one printable page, with rosettes to cut out. The same text is in [docs/HOST_GUIDE.md](docs/HOST_GUIDE.md).
 
 ## Run it yourself
@@ -27,6 +28,7 @@ You need [Node.js](https://nodejs.org) 20 or newer and this folder on the laptop
 | `src/stage/rounds` | One file per event. A new file here is a new event: nothing else to register |
 | `src/stage/acts` | Everything between the events: arriving, opening, makeover, objections, prizes |
 | `src/phone` | The phone: one screen, a handful of controls ("pads"), no knowledge of the rules |
+| `src/solo` | Everything on one phone: the page that holds the TV and the phone, with the relay running inside it |
 | `src/server` | The relay. The same class runs on Cloudflare and on a laptop |
 | `src/content` | What the announcers say |
 | `tools` | Build, robots that play the game, pictures of every moment, load tests |
@@ -38,6 +40,7 @@ You need [Node.js](https://nodejs.org) 20 or newer and this folder on the laptop
 npm run build
 node tools/see.mjs --only=derby --bots=10 --out=/tmp/derby        # a sheet of pictures of one event
 node tools/family.mjs --phones=3 --for=120 --out=/tmp/family      # real phone pages next to the TV
+node tools/solo.mjs --phone="iPhone 13" --out=/tmp/solo                # everything on one phone, played with one thumb
 node tools/crowd.mjs --phones=30 --for=100 --speed=3 --chaos      # a full living room over the real relay
 npm test                                                          # the relay, which must never fail on the night
 ```

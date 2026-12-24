@@ -83,7 +83,7 @@ const bull_: Round = {
     const at = (r: Runner) => r.dis + r.ox * clamp(r.dis / 5) + r.wide * line;
     // ---- everybody gets a lane into the depth of the street; neighbours start staggered so nobody hides
     /** house contestants run too, but the bull finds them delicious: the last two ought to have somebody in the room */
-    const guest = (p: Player) => isHouse(p) && g.people.length < n;
+    const guest = (p: Player) => g.extra(p);
     const rs: Runner[] = g.players.map((p, i) => {
       const k = lane[i]!, u = w.puppet(p), { z, along } = lineUp(k, n), rows = n > 20 ? 7 : n > 8 ? 5 : 3;
       const r: Runner = { p, u, z, ox: n > 5 ? (((k * 2) % rows) / (rows - 1)) * (n > 20 ? 4.9 : n > 8 ? 3.9 : 3) : ((k * 2) % 3) * 0.9, gap: 4.4, dis: 4.4, st: 'run', t: 0, j0: 0, j1: 0, used: false, next: 0, clips: 0, words: [], solo: 0, safe: 0, undo: null, lives: n <= 7 && !guest(p) ? 2 : 1, total: 0, out: 0, outAt: 0, cleared: 0, seat: 0, hop: 0, load: 0, hits: 0, paid: 0, fx: 0, fy: 0, fz: 0, spin: 0, vx: 0, vy: 0, vz: 0, shown: -1, shownAt: 0, wide: 0, run: 0, bestRun: 0, low: 9, named: 0 }; r.wide = -1 + along - r.ox * 0.88;

@@ -1,3 +1,4 @@
+import { stageWords } from '../../../shared/near';
 import type { CustomPad } from '../../../shared/proto';
 import { decorate, outline, pose, slice, type Jig, type Top } from '../../../stage/rounds/_cake';
 import { h } from '../../dom';
@@ -41,7 +42,7 @@ export default ((raw, ctx) => {
       const m = Math.hypot(l[2] - l[0], l[3] - l[1]); blobs.push({ x: l[2], y: l[3], vx: ((l[2] - l[0]) / m) * 900, vy: ((l[3] - l[1]) / m) * 900 - 200, t: 0 }); ctx.send({ w: 'fling', t: ctx.now() }); ctx.play('squeak'); ctx.buzz(14); return;
     }
     if (over) return;
-    cut = toCake(l); sent = true; ctx.send({ c: cut, t: ctx.now(), done: 1 }); ctx.play('up'); ctx.buzz([18, 30, 30]); sub.textContent = late ? 'Look at the TV!' : 'Not happy? Cut again.'; if (late) big.textContent = 'Just in time!';
+    cut = toCake(l); sent = true; ctx.send({ c: cut, t: ctx.now(), done: 1 }); ctx.play('up'); ctx.buzz([18, 30, 30]); sub.textContent = late ? stageWords('Look at the TV!') : 'Not happy? Cut again.'; if (late) big.textContent = 'Just in time!';
   };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
 

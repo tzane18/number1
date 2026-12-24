@@ -199,7 +199,7 @@ async function evening(g: Game) {
 
     // ------------------------------------------------ who did that?
     /** real people first, and nobody twice while there are others */
-    const care = (d: Dancer) => (g.people.includes(d.p) ? 2.5 : 0) - (seen.has(d) ? 2 : 0);
+    const care = (d: Dancer) => (g.cast.includes(d.p) ? 2.5 : 0) - (seen.has(d) ? 2 : 0);
     const mourn = (d: Dancer, mood: Puppet['mood'], secs: number) => { d.mood = mood; d.quiet = g.now + secs; };
     const closeUp = (c: Chain | undefined, from: number, secs: number) => {
       const fits = (d: Dancer) => d.st === 'line' || d.st === 'up', hero = c ? c.by : wall && fits(wall) ? wall : [...ds].filter(fits).sort((a, b) => mark(b, from) + care(b) * 6 - mark(a, from) - care(a) * 6)[0]; if (!hero) return; if (c) hero.best = Math.max(hero.best, c.n);
@@ -271,7 +271,7 @@ async function evening(g: Game) {
 
     // ------------------------------------------------ the best three get the floor
     for (const d of ds) { d.pct = mark(d); d.u.mood = d.st === 'down' ? 'dizzy' : 'idle'; }
-    const order = g.rank(p => Math.round(of.get(p)!.pct * 10) - of.get(p)!.falls * 0.001), flat = order.flat().map(p => of.get(p)!), stars = [...flat.filter(d => g.people.includes(d.p)), ...flat.filter(d => !g.people.includes(d.p))].slice(0, Math.min(3, n));
+    const order = g.rank(p => Math.round(of.get(p)!.pct * 10) - of.get(p)!.falls * 0.001), flat = order.flat().map(p => of.get(p)!), stars = [...flat.filter(d => g.cast.includes(d.p)), ...flat.filter(d => !g.cast.includes(d.p))].slice(0, Math.min(3, n));
     /** when two stars would show the same number, the decimals say who won */ const percent = (d: Dancer) => (stars.some(q => q !== d && Math.round(q.pct) === Math.round(d.pct)) ? d.pct.toFixed(1) : `${Math.round(d.pct)}`);
     g.pads(p => (stars.some(d => d.p === p) ? { k: 'btn', mode: 'tap', label: 'SHOW OFF!', sub: 'The spotlight is yours', tone: '#d79a1c' } : { k: 'throw', ask: 'Throw something at the stars!', things: ['rose', 'tomato'] }));
     if (n <= 7) for (const d of ds) w.untag(d.u); // from here on only the stars carry a label
@@ -290,7 +290,7 @@ async function evening(g: Game) {
     S.boards('up'); S.sign('Once more, slowly', [], 4, '#1d1a26'); S.lamps('lit'); for (const i of [0, 1, 2]) S.spot(i, 0, 0, 0, false);
 
     // ------------------------------------------------ prizes
-    const real = (d: Dancer) => g.people.includes(d.p), champs = new Set([...order[0]!, stars[0]!.p]), shame = (d: Dancer) => d.best * 1.2 + d.felled * 0.5 + d.rides * 1.4 + d.falls * 0.12, bad = ds.filter(d => !champs.has(d.p) && shame(d) > 0).sort((a, b) => Number(real(b)) - Number(real(a)) || shame(b) - shame(a))[0];
+    const real = (d: Dancer) => g.cast.includes(d.p), champs = new Set([...order[0]!, stars[0]!.p]), shame = (d: Dancer) => d.best * 1.2 + d.felled * 0.5 + d.rides * 1.4 + d.falls * 0.12, bad = ds.filter(d => !champs.has(d.p) && shame(d) > 0).sort((a, b) => Number(real(b)) - Number(real(a)) || shame(b) - shame(a))[0];
     const top = stars[0]!, pc = percent(top), why = (d: Dancer) => d.rides >= 2 ? `Rode the mirror ball ${times(d.rides)}` : d.best >= 3 && d.rides ? `Flattened ${d.best} relatives, then left by mirror ball` : d.best >= 3 ? `Flattened ${d.best} relatives with one kick` : d.rides ? 'Left the floor on a mirror ball' : d.felled ? `Kicked over ${plural(d.felled, 'innocent dancer')}` : `Fell over ${times(d.falls)}, beautifully`;
     g.finish({ order, best: `${pc} percent in step${top.falls ? `, fell over ${times(top.falls)}` : ' and never fell over'}`, worst: bad ? { p: bad.p, why: why(bad) } : undefined, marks: { of: new Map(ds.map(d => [d.p, Math.round(d.pct)])), say: k => `${Math.round(k)} percent in step` } });
 }

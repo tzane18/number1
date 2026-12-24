@@ -3,6 +3,7 @@ import type { Lines } from '../../content/lines';
 import { dressed } from '../../shared/body';
 import { inkBox, type Doodle } from '../../shared/doodle';
 import { inkOn, type Pad } from '../../shared/proto';
+import { NEAR } from '../../shared/near';
 import { clamp, lerp, smooth } from '../../shared/rng';
 import type { Game } from '../game';
 import type { Player } from '../players';
@@ -257,7 +258,8 @@ export async function ceremony(g: Game, all: Player[] = [...g.all], wreck: Playe
     dot.spin = 0; dot.y = 0; dot.mood = 'sad'; dot.punch(-0.5); g.play('thud', { vol: 0.6 });
 
     // ================================================================ and home
-    deliver(); post(squeeze(print)); g.play('fanfare'); g.play('cheer'); quiet(g.say('end.bye', { now: true }));
+    if (!NEAR) deliver(); // on one phone the certificate would cover the last dance, so there it comes afterwards
+    post(squeeze(print)); g.play('fanfare'); g.play('cheer'); quiet(g.say('end.bye', { now: true }));
     const pw = 7.2, phh = (pw * print.height) / print.width, card = poster(pw, phh, (c, W, H) => c.drawImage(print, 0, 0, W, H), { px: 168 }), hang = new THREE.Group(); card.position.y = -phh; { const ms = card.material as THREE.Material[]; ms[4] = new THREE.MeshBasicMaterial({ map: (ms[4] as THREE.MeshStandardMaterial).map }); } hang.add(card); for (const s of [-1, 1]) { const o = slab(0.07, 14, 0.07, TINT.ink, { raw: true }); o.position.set(s * pw * 0.36, 0, 0); hang.add(o); }
     w.add(hang, 0, 20, 5.4); w.every((_, t) => { hang.rotation.z = Math.sin(t * 1.3) * 0.022; }); w.look({ x: 0, y: 5, z: 23.5, lx: 0, ly: 5.4, lz: 1, fov: 34 }, 1.8);
     { const y0 = 20, y1 = 10.7; quiet(g.loop((_, t) => { const k = clamp(t / 1.1), b = k < 0.7 ? smooth(k / 0.7) * 1.04 : lerp(1.04, 1, smooth((k - 0.7) / 0.3)); hang.position.y = lerp(y0, y1, b); return k >= 1; })); }

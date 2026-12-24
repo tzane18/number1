@@ -42,7 +42,7 @@ if (want('web')) {
   await mkdir(join(web, 'a'), { recursive: true });
   // clamp() is younger than min() and max(), so write it with those
   const css2 = { name: 'css', setup(b) { b.onLoad({ filter: /\.css$/ }, async f => ({ contents: (await readFile(f.path, 'utf8')).replace(/clamp\(([^,()]+),\s*([^,()]+),\s*([^,()]+)\)/g, 'max($1, min($2, $3))'), loader: 'css' })); } };
-  // phones: whatever the family still has in a drawer. The TV page: a laptop with a reasonably new browser
+  // phones: whatever the family still has in a drawer. The TV page: a laptop with a reasonably new browser. Solo: both of them in one page, on one phone
   const page = (name, target) => build({
     entryPoints: { [name]: join(root, `src/${name}/main.ts`) },
     bundle: true, format: 'esm', splitting: true, minify: !dev, sourcemap: dev ? 'inline' : false, target,
@@ -51,13 +51,13 @@ if (want('web')) {
     supported: { destructuring: true }, // it works everywhere we go; the tool frets about one rare corner of it
     plugins: [scan, css2], external: ['/fonts/*', '/audio/*'], // served from public/ as they are
   });
-  const stamp = await audioStamp(), two = await Promise.all([page('phone', ['es2019', 'safari12', 'chrome70', 'firefox68']), page('stage', ['es2022', 'safari15.4', 'chrome100'])]);
-  const res = { metafile: { outputs: Object.assign({}, ...two.map(r => r.metafile.outputs)) } };
+  const old = ['es2019', 'safari12', 'chrome70', 'firefox68'], stamp = await audioStamp(), all = await Promise.all([page('phone', old), page('stage', ['es2022', 'safari15.4', 'chrome100']), page('solo', old)]);
+  const res = { metafile: { outputs: Object.assign({}, ...all.map(r => r.metafile.outputs)) } };
   const files = Object.entries(res.metafile.outputs);
   const find = (name, ext) => { const f = files.find(([p, o]) => o.entryPoint?.endsWith(name) || (p.endsWith(ext) && p.includes('/' + name.split('/').at(-2) + '-') && ext === '.css')); return f && '/a/' + f[0].split('/').at(-1); };
-  const js = { phone: find('src/phone/main.ts', '.js'), stage: find('src/stage/main.ts', '.js') };
+  const js = { phone: find('src/phone/main.ts', '.js'), stage: find('src/stage/main.ts', '.js'), solo: find('src/solo/main.ts', '.js') };
   const css = {};
-  for (const [p, o] of files) if (o.entryPoint && o.cssBundle) css[o.entryPoint.includes('/phone/') ? 'phone' : 'stage'] = '/a/' + o.cssBundle.split('/').at(-1);
+  for (const [p, o] of files) if (o.entryPoint && o.cssBundle) css[/src\/(\w+)\//.exec(o.entryPoint)[1]] = '/a/' + o.cssBundle.split('/').at(-1);
   if (existsSync(join(root, 'public'))) await cp(join(root, 'public'), web, { recursive: true, filter: f => !f.endsWith('/audio/sfx') });
   // all the little sound effects travel as one file
   const fx = join(root, 'public/audio/sfx'), bank = join(web, 'audio/bank.json');
@@ -66,7 +66,7 @@ if (want('web')) {
     const all = Buffer.concat(parts), f = `sfx-${createHash('sha1').update(all).digest('hex').slice(0, 8)}.bin`; await writeFile(join(web, 'audio', f), all);
     await writeFile(bank, JSON.stringify({ ...JSON.parse(await readFile(bank, 'utf8')), pack: { f, at } }));
   }
-  for (const [page, file] of [['phone', 'index.html'], ['stage', 'tv.html']]) {
+  for (const [page, file] of [['phone', 'index.html'], ['stage', 'tv.html'], ['solo', 'solo.html']]) {
     let html = await readFile(join(root, 'src', page, 'index.html'), 'utf8');
     html = html.replace('<!--css-->', css[page] ? `<link rel="stylesheet" href="${css[page]}">` : '').replace('<!--js-->', `<script type="module" src="${js[page]}" onerror="boot()"></script>`);
     await writeFile(join(web, file), html);

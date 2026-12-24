@@ -1,3 +1,4 @@
+import { NEAR } from '../../shared/near';
 import * as THREE from 'three';
 import { clamp, damp, lerp, smooth } from '../../shared/rng';
 import type { Doodle } from '../../shared/doodle';
@@ -74,7 +75,7 @@ export class World {
 
   size() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2, 2560 / w) * this.quality);
+    this.renderer.setPixelRatio((NEAR ? Math.min(devicePixelRatio || 1, 3, 1400 / w) : Math.min(devicePixelRatio || 1, 2, 2560 / w)) * this.quality);
     this.renderer.setSize(w, h, false);
     this.cam.aspect = w / h;
   }
@@ -269,13 +270,15 @@ class Tag {
   private s: THREE.Sprite; private life = 0;
   /** `small` is a second word in grey, for contestants who are not really here */
   constructor(scene: THREE.Scene, readonly text: string, colour: string, public left: number, private size: number, small = '') {
+    // on one phone there is only one person, so everybody else is from the house anyway
+    const plain = !!small; if (NEAR) { this.size *= small ? 1.6 : 1.5; if (small === 'house') small = ''; }
     const c = document.createElement('canvas'), g = c.getContext('2d')!, F = '800 54px Shantell, sans-serif', S = '700 38px Shantell, sans-serif';
     g.font = S; const extra = small ? Math.ceil(g.measureText(small).width) + 18 : 0; g.font = F; const tw = Math.ceil(g.measureText(text).width), w = tw + 56 + extra, h = 84; c.width = w; c.height = h;
-    g.font = F; g.fillStyle = small ? '#fffdf6' : colour; g.strokeStyle = small ? colour : '#fffdf6'; g.lineWidth = 7; g.beginPath(); g.roundRect(5, 5, w - 10, h - 10, 26); g.fill(); g.stroke();
-    g.fillStyle = small ? '#1d1a26' : inkOn(colour); g.textBaseline = 'middle'; g.fillText(text, 28, h / 2 + 3); if (small) { g.font = S; g.fillStyle = '#8b8494'; g.fillText(small, 28 + tw + 16, h / 2 + 6); }
+    g.font = F; g.fillStyle = plain ? '#fffdf6' : colour; g.strokeStyle = plain ? colour : '#fffdf6'; g.lineWidth = 7; g.beginPath(); g.roundRect(5, 5, w - 10, h - 10, 26); g.fill(); g.stroke();
+    g.fillStyle = plain ? '#1d1a26' : inkOn(colour); g.textBaseline = 'middle'; g.fillText(text, 28, h / 2 + 3); if (small) { g.font = S; g.fillStyle = '#8b8494'; g.fillText(small, 28 + tw + 16, h / 2 + 6); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
     this.s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, sizeAttenuation: false }));
-    this.s.renderOrder = small ? 49 : 50; /* a real person is never behind one of ours */ this.s.userData.a = w / h; this.s.visible = false; /* until it has its size and place */ scene.add(this.s);
+    this.s.renderOrder = plain ? 49 : 50; /* a real person is never behind one of ours */ this.s.userData.a = w / h; this.s.visible = false; /* until it has its size and place */ scene.add(this.s);
   }
   update(dt: number, u: Puppet, cam: THREE.PerspectiveCamera): boolean {
     this.life += dt; this.left -= dt;

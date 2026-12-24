@@ -295,7 +295,7 @@ const chairsRound: Round = {
       const top = al.filter(f => f.T !== null && f.T < 9000).sort((a, b) => a.T! - b.T!);
       if (final && !rematch && g.now - t0 < 58 && top.length > 1 && top[1]!.T! - top[0]!.T! <= 50) { rematch = true; const f = seated[0]!; shoot(0.6); g.hud.prompt('A dead heat!', 'Once more for the throne', true); g.play('gasp'); throne.puff = 0; knock(f, throne, 5); g.play('boing'); for (const q of al.slice()) if (!top.slice(0, 2).includes(q) && !cosy) benchIt(q, 0.2); await g.wait(1.6); lost.clear(); goes.push(1); continue; }
 
-      if (al.length <= 12 && !final) for (const f of seated.filter(f => !isHouse(f.p)).slice(0, 1)) g.spot(f.p, cosy ? undefined : f.p.name, 1.4);
+      if (al.length <= 12 && !final) for (const f of seated.filter(f => !g.extra(f.p)).slice(0, 1)) g.spot(f.p, cosy ? undefined : f.p.name, 1.4);
       const daft = al.filter(f => f.early > f.was).sort((a, b) => b.early - a.early)[0]; for (const f of al) f.was = f.early;
       const loo = seated.find(f => f.at?.kind === 'loo'), first = losers.find(f => f.st === 'tumble') ?? losers[0];
       if (!final) { if (daft && !g.talk.busy) void g.say('chairs.early', { p: daft.p }).catch(() => {}); else if (loo && g.rng.chance(0.7)) void g.say('chairs.loo', { p: loo.p }).catch(() => {}); else if (first) void g.say('chairs.heap', { p: first.p }).catch(() => {}); }

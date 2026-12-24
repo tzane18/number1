@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { inkBox, type Doodle } from '../../shared/doodle';
 import { clamp, damp, lerp, smooth } from '../../shared/rng';
+import { NEAR as PHONE } from '../../shared/near';
 import type { Game } from '../game';
 import { FRAMES, makeCutout } from '../world/cutout';
 import { bunting, FONT, hill, letter, paint, slab, TINT } from '../world/kit';
@@ -8,10 +9,10 @@ import { green, marquee } from '../world/sets';
 import { COW } from './_lobby_art';
 
 // ------------------------------------------------------------------ where things are
-/** the camera at rest. The panel with the code covers the left third of what it sees */
-const CAM = { x: -2, y: 6.4, z: 25, lx: -2.7, ly: 3.7 }, HALF = Math.tan((31 * Math.PI) / 360) * (16 / 9);
+/** the camera at rest. The panel with the code covers the left third of what it sees. On one phone there is no panel, so the tent stands in the middle of a squarer picture */
+const CAM = PHONE ? { x: 2.3, y: 5.8, z: 23, lx: 1.6, ly: 3.3 } : { x: -2, y: 6.4, z: 25, lx: -2.7, ly: 3.7 }, HALF = Math.tan((31 * Math.PI) / 360) * (PHONE ? 4 / 3 : 16 / 9);
 /** What can be seen at this depth, right of the panel: [left, right]. */
-export function span(z: number): [number, number] { const d = CAM.z - z, c = CAM.x + ((CAM.lx - CAM.x) * d) / CAM.z; return [c - d * HALF * 0.33, c + d * HALF]; }
+export function span(z: number): [number, number] { const d = CAM.z - z, c = CAM.x + ((CAM.lx - CAM.x) * d) / CAM.z; return [c - d * HALF * (PHONE ? 1 : 0.33), c + d * HALF]; }
 /** Something at depth `z` as it would look standing at depth `to`: where it is, and nothing about how big. */
 export const onto = (x: number, y: number, z: number, to: number) => { const k = (CAM.z - to) / (CAM.z - z); return { x: CAM.x + (x - CAM.x) * k, y: CAM.y + (y - CAM.y) * k, k }; };
 export const RISE = 1.3;
@@ -137,4 +138,6 @@ export function buildGreen(g: Game): Green {
 }
 
 /** The camera at rest, or further back when something tall is going on. The right two thirds stay where they are. */
-export function shot(k: number) { const mid = 1.6, wide = 25 * HALF * 0.345; return { x: mid - wide * k + 0.7, y: 6.4 + (k - 1) * 7, z: 25 * k, lx: mid - wide * k, ly: 3.7 + (k - 1) * 6, lz: 0, fov: 31 }; }
+export function shot(k: number) {
+  if (PHONE) return { x: 1.6 + 0.7 * 0.75, y: 3.3 + 2.5 * 0.75 + (k - 1) * 7, z: 23 * 0.75 * k, lx: 1.6, ly: 3.3 + (k - 1) * 6, lz: 0, fov: 31 }; // World.frame takes one step back again for a squarer picture
+  const mid = 1.6, wide = 25 * HALF * 0.345; return { x: mid - wide * k + 0.7, y: 6.4 + (k - 1) * 7, z: 25 * k, lx: mid - wide * k, ly: 3.7 + (k - 1) * 6, lz: 0, fov: 31 }; }

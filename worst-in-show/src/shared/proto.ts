@@ -1,4 +1,5 @@
 import type { Doodle } from './doodle';
+import { NEAR } from './near';
 
 /**
  * What the TV and the phones say to each other, on top of the raw wire format.
@@ -43,7 +44,7 @@ export interface BtnPad {
  * How long a phone gathers taps before it sends them. A single tap leaves at once and so does everybody who jumps in a rhythm.
  * Whoever hammers for seconds is gathered into fewer messages: thirty happy thumbs would otherwise eat a day's allowance of the relay in an evening.
  */
-export const gather = (burst: number) => (burst < 4 ? 210 : burst < 10 ? 330 : 480);
+export const gather = (burst: number) => (NEAR ? 30 : burst < 4 ? 210 : burst < 10 ? 330 : 480);
 /** after so long without a message a burst is over */
 export const CALM = 1100;
 
@@ -102,7 +103,7 @@ export type ToPhone =
   | { t: 'up'; id: number; up: Record<string, unknown> }
   | { t: 'fx'; fx: Fx }
   | { t: 'ask'; /** the TV has no idea who this is */ who: { slot: number; name: string; c: string; d: Doodle | null }[] }
-  | { t: 'host'; /** controls shown on the host's phone */ can: string[]; note?: string; /** events the host may start on their own */ list?: [id: string, name: string][]; /** who could take over as the host */ heirs?: [slot: number, name: string][]; /** nothing is running, so anybody may redraw their contestant */ free?: boolean }
+  | { t: 'host'; /** controls shown on the host's phone */ can: string[]; note?: string; /** events the host may start on their own */ list?: [id: string, name: string][]; /** who could take over as the host */ heirs?: [slot: number, name: string][]; /** nothing is running, so anybody may redraw their contestant */ free?: boolean; /** on one phone: the big buttons between two shows, and what each of them does */ go?: [does: string, says: string][] }
   | { t: 'clk'; a: number; b: number }
   /** the host paused the show at TV time b, or it carries on from b */
   | { t: 'hold'; on: boolean; b: number }

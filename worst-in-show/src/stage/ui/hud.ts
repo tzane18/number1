@@ -1,3 +1,4 @@
+import { NEAR } from '../../shared/near';
 import './style.css';
 import qrcode from 'qrcode-generator';
 import type { Clock } from '../clock';
@@ -56,9 +57,13 @@ export class Hud {
 
   constructor(private clock: Clock) {
     this.root.append(this.layer, this.toasts, this.curtain);
-    const fit = () => document.documentElement.style.setProperty('--u', Math.min(innerWidth / 1920, innerHeight / 1080) + 'px');
+    // on one phone the picture is a hand's breadth away but also a hand's breadth wide: a squarer page makes every word a third bigger
+    const wide = this.wide; if (NEAR) document.documentElement.classList.add('near');
+    const fit = () => document.documentElement.style.setProperty('--u', Math.min(innerWidth / wide, innerHeight / 1080) + 'px');
     fit(); addEventListener('resize', fit);
   }
+  /** how many design pixels go next to each other. There are always 1080 from top to bottom */
+  readonly wide = NEAR ? 1440 : 1920;
   /** sizes in this many design pixels, for elements built in code */
   px(n: number) { return `calc(${n} * var(--u))`; }
 
@@ -101,7 +106,7 @@ export class Hud {
   /** Paint a title on the closed curtain. */
   title(name: string, how: string, no = '', o: { /** what is different this time */ twist?: string; /** tonight's record */ record?: string } = {}) { this.curtain.querySelector('.titlecard')?.remove(); this.curtain.append(h('div.titlecard', null, no ? h('div.no', null, no) : null, h('h2.show' + (name.length > 14 ? '.long' : ''), null, name), how ? h('p.card', null, how) : null, o.twist ? h('div.twist', null, h('b', null, 'This time: '), o.twist) : null, o.record ? h('div.rec', null, o.record) : null));
     // with a third line underneath there is no room for a name in two lines
-    const big = this.curtain.querySelector<HTMLElement>('.titlecard h2'); if (big && o.twist) for (let s = name.length > 14 ? 165 : 230; s > 90 && big.offsetHeight > parseFloat(getComputedStyle(big).fontSize) * 1.3; s -= 9) big.style.fontSize = `calc(${s}*var(--u))`;
+    const big = this.curtain.querySelector<HTMLElement>('.titlecard h2'); if (big && o.twist) for (let s = name.length > 14 ? (NEAR ? 142 : 165) : NEAR ? 190 : 230; s > 90 && big.offsetHeight > parseFloat(getComputedStyle(big).fontSize) * 1.3; s -= 9) big.style.fontSize = `calc(${s}*var(--u))`;
   }
   /** A rose or a tomato from the sofa, onto one of the cards in this box. `x` from -1 to 1 aims at the left or the right. Tomatoes land beside the face, never on it, and nothing covers the name or the reason underneath. */
   toss(box: HTMLElement, what: 'rose' | 'tomato', x: number, hit: () => void) {
@@ -118,7 +123,7 @@ export class Hud {
     const list = [...all].sort((a, b) => b.score - a.score || a.slot - b.slot), old = o.before ?? new Map(list.map(p => [p, p.score - p.gain]));
     const was = [...all].sort((a, b) => old.get(b)! - old.get(a)! || a.slot - b.slot);
     const many = list.length > 12, shown = many ? list.slice(0, 10) : list, cols = shown.length > 6 ? 2 : 1, per = Math.ceil(shown.length / cols);
-    const H = Math.min(116, Math.floor(720 / per) - 12), box = h('div.rows', { style: `grid-template-rows:repeat(${per}, ${this.px(H)});--h:${this.px(H)};--w:${this.px(cols === 2 ? 905 : 1040)};--f:${this.px(Math.min(58, H * 0.6))}` });
+    const H = Math.min(NEAR ? 128 : 116, Math.floor((NEAR ? 800 : 720) / per) - 12), box = h('div.rows', { style: `grid-template-rows:repeat(${per}, ${this.px(H)});--h:${this.px(H)};--w:${this.px(NEAR ? (cols === 2 ? 680 : 1280) : cols === 2 ? 905 : 1040)};--f:${this.px(Math.min(NEAR ? 74 : 58, H * 0.6))}` });
     const row = (p: Player) => { const el = h('div.card.row', { style: `--c:${p.c}` }, h('span.r', null, ''), h('span.pic', null, pic(p.look ?? p.d, 140)), h('span.n', null, p.name, ...Array.from({ length: Math.min(4, p.medals.best) }, () => h('i.medal')), ...Array.from({ length: Math.min(4, p.medals.worst) }, () => h('i.medal.w'))), h('span.g', null, p.gain > 0 ? '+' + p.gain.toLocaleString() : ''), h('span.s', null, old.get(p)!.toLocaleString())); return el; };
     const rows = new Map(shown.map(p => [p, row(p)]));
     const place = (order: Player[], rank: Player[]) => { order.forEach(p => box.append(rows.get(p)!)); for (const p of order) { const el = rows.get(p)!, r = rank.indexOf(p) + 1; el.firstElementChild!.textContent = String(r); el.classList.toggle('first', r === 1); } };

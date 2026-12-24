@@ -42,6 +42,8 @@ let Y: Yard, ED: Twist = '', ROWS = [1, 1], W = 2.1, X = 10, SC = 1, BOX = 1.7, 
 /** Real people always play together when there are only a few of them; robots make up the numbers. */
 function sides(g: Game): Player[][] {
   const n = g.players.length, crew = g.people, staff = g.players.filter(isHouse), folk = g.players.filter(p => !p.bot);
+  // whoever is here alone gets three friends from the house, or there would be a captain and nobody at the rope
+  if (crew.length === 1 && staff.length > 2) { const l = g.rng.shuffle(staff); return [[...crew, ...l.slice(0, 3)], l.slice(3)]; }
   // a small family stands together against the judges, and the house contestants know who pays them
   if (crew.length <= 4 && crew.length + staff.length === n) return [[...crew], staff];
   if (n <= 4) return [[...g.players], []];
@@ -186,7 +188,7 @@ const tug: Round = {
       if (h.slip > 0 || h.state !== 'rope') return; if (y === 'twice') h.silly++; h.slip = h.slipFor = 1.05 + Math.min(2.4, Math.max(0, h.silly - 1) * 0.8); h.heave = 0; // hammering the button only gets you a longer lie down
       h.u.punch(-0.35); g.play(rng.chance(0.5) ? 'slide' : 'squeak', { vol: 0.5, pan: h.u.x / 12 }); g.play('thud', { vol: 0.45, delay: 0.14, pan: h.u.x / 12 });
       w.bits.burst('puff', h.u.x, 0.2, h.hz + 0.3, 5, { speed: 2, colours: DUST }); w.bits.burst('star', h.u.x, 1.1, h.hz + 0.4, 4, { speed: 2.4, colours: ['#ffc61a', '#fff'] });
-      const p = h.p; if (!p || isHouse(p)) return; stat.get(p)![y]++; // nobody in the room cheers for a house contestant, so nobody hears about them either
+      const p = h.p; if (!p) return; stat.get(p)![y]++; if (g.extra(p)) return; // nobody in the room cheers for a house contestant, so nobody hears about them either
       if (y === 'goose') stat.get(p)!.by = guest.id; g.moment(p, y === 'goose' ? 3 : y === 'wrong' ? 2 : 1); const T = teams[h.side]!;
       w.tag(h.u, y === 'goose' && g.players.length <= 12 ? `${p.name} obeyed the ${guest.id}` : p.name, { c: p.c, secs: g.players.length <= 12 ? Infinity : 1.3, size: g.players.length > 16 ? 0.85 : 1 });
       if (y === 'goose' && g.players.length <= 12) g.later(1.3, () => w.tag(h.u, p.name, { c: p.c }));
@@ -264,7 +266,7 @@ const tug: Round = {
     const wide = (secs: number) => { w.look(stand(), secs); };
     const captain = (T: Team) => {
       if (T.house) return T.hands[0]!;
-      const here = T.hands.filter(h => h.p!.bot || (h.p!.on && !h.p!.asleep)), real = here.filter(h => !h.p!.bot), pool = real.length ? real : here.length ? here : T.hands;
+      const here = T.hands.filter(h => h.p!.bot || (h.p!.on && !h.p!.asleep)), real = here.filter(h => !h.p!.bot), staff = here.filter(h => h.p!.bot), pool = g.people.length < 2 && staff.length ? staff : real.length ? real : here.length ? here : T.hands; // pulling is the fun half, so a lone player always pulls
       const fresh = pool.filter(h => !T.led.has(h.p!)), who = g.leastSeen((fresh.length ? fresh : pool).map(h => h.p!)); T.led.add(who); return byP.get(who)!;
     };
 
@@ -380,7 +382,7 @@ const tug: Round = {
     if ((gState as string) === 'on') gState = 'off'; vt.state = 'toss'; vt.t = 0; vt.wait = -1; vt.fx = vt.u.x; vt.fy = vt.u.y; vt.fz = vt.u.z; vt.tx = cx; vt.tz = 2.1;
     w.look({ x: cx * 0.7, y: 3.2, z: Math.max(13, 8.5 + mates.length * 0.55), lx: cx, ly: 2.05 * SC, lz: 0 }, 0.6); w.bits.confetti(cx, 9, 1, 14); g.play('fanfare'); g.play('cheer');
     if (vt.p) g.spot(vt.p, vt.p.name, 3); g.later(0.45, () => g.play('clap')); await g.wait(1.5); w.bits.confetti(cx, 9, 2, 10); g.play('cheer', { vol: 0.7 }); await g.wait(1.3);
-    const of = new Map<Player, number>(); for (const p of g.people) { const s = stat.get(p)!; if (s.offs >= 6 && s.off / s.offs < 330) of.set(p, Math.round(s.off / s.offs) / 1000); }
+    const of = new Map<Player, number>(); for (const p of g.cast) { const s = stat.get(p)!; if (s.offs >= 6 && s.off / s.offs < 330) of.set(p, Math.round(s.off / s.offs) / 1000); }
     if (ED === 'trousers') Y.line.fresh(Math.min(pull, 2)); // the replay shows people pulling, so they need something to pull
     g.finish({ order, team: !house && order[0]!.length > 1 ? `The ${champs.name}` : undefined, best: asCap ? `${ED === 'whisper' ? 'Never made a sound' : 'Shouted'}, and relatives actually obeyed` : ss.hit ? `In time with the team ${ss.hit} times out of ${ss.chance}` : 'Leaned on a rope, magnificently', worst: clown ? { p: clown, why: sad } : undefined, marks: of.size ? { of, less: true, say: n => `${n.toFixed(3)} seconds out` } : undefined });
   },

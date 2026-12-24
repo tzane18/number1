@@ -155,7 +155,7 @@ const chute: Round = {
   },
 
   async play(g) {
-    const w = g.world, n = g.players.length, ROOF = 3, js: Jumper[] = [], eggs: Egg[] = [], pools: Lane[] = [...lanes], people = g.people, down = () => mode === 'ground' || mode === 'free', floor = (j: Jumper) => (sea ? -0.55 * j.u.scale : 0);
+    const w = g.world, n = g.players.length, ROOF = 3, js: Jumper[] = [], eggs: Egg[] = [], pools: Lane[] = [...lanes], people = g.cast, down = () => mode === 'ground' || mode === 'free', floor = (j: Jumper) => (sea ? -0.55 * j.u.scale : 0);
     let jump = 0, place = order[0]!, X = place * GAP, H0 = H[0]! + ROOF, v = SPEED[0]!, drop = Infinity, T = Infinity, mode: 'ride' | 'fall' | 'ground' | 'free' = 'ride', planeGone = 0, gust = 0;
     const eggGeo = new THREE.SphereGeometry(0.36, 12, 10), eggMat = sheet('#fff6e0'), ringGeo = new THREE.TorusGeometry(0.72, 0.24, 8, 20);
 
@@ -213,7 +213,7 @@ const chute: Round = {
     let shotY = H0, dive = 0, pops = 0, skyline = 20;
     g.during(dt => {
       // every real person has opened already: no need to watch an empty sky, hurry down
-      if (mode === 'fall' && g.now > drop + 1.5 && g.now < T - 1 && !js.some(j => j.phase === 'fall' && people.includes(j.p))) { drop -= dt * 3; T -= dt * 3; }
+      if (mode === 'fall' && g.now > drop + 1.5 && g.now < T - 1 && !js.some(j => j.phase === 'fall' && g.people.includes(j.p))) { drop -= dt * 3; T -= dt * 3; }
       const y = fy(), falling = g.now >= drop;
       for (const j of js) {
         const u = j.u, L = j.lane; u.vx = u.vz = 0;

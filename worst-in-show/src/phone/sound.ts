@@ -1,3 +1,5 @@
+import { NEAR } from '../shared/near';
+
 /** Tiny blips made on the spot. The phone is only ever a garnish: everything important is heard from the TV. */
 let ac: AudioContext | null = null;
 export function unlockSound() {
@@ -11,6 +13,7 @@ export function rewakeSound() { if (ac) void ac.suspend().then(() => ac!.resume(
 
 function blip(f0: number, f1: number, ms: number, type: OscillatorType, vol: number, at = 0) {
   if (!ac || ac.state !== 'running') return;
+  if (NEAR) vol *= 0.45; // the whole orchestra sits in the same phone
   const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + ms / 1000);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);

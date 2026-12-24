@@ -1,3 +1,4 @@
+import { NEAR } from '../shared/near';
 import { CLOSE } from '../shared/wire';
 
 /**
@@ -60,7 +61,7 @@ export class Link {
     if (this.stopped) return;
     clearTimeout(this.timer);
     let ws: WebSocket;
-    try { ws = new WebSocket(this.url()); } catch { this.retry(); return; }
+    try { ws = NEAR ? NEAR.line(this.url()) : new WebSocket(this.url()); } catch { this.retry(); return; }
     this.ws = ws;
     const guard = setTimeout(() => {
       if (ws.readyState !== 0) return;

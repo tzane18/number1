@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smooth } from '../../shared/rng';
 import type { Game, Round } from '../game';
-import { isHouse, type Player } from '../players';
+import type { Player } from '../players';
 import { corrugated, paint } from '../world/kit';
 import type { Puppet } from '../world/puppet';
 import { Balloon, cheeksFor } from './_blow_body';
@@ -93,7 +93,7 @@ const blow: Round = {
       const u = w.puppet(p), s = spots[i]!, b = new Balloon(g, p, u, SC, cheeks, i); u.place(s.x, s.y, s.z);
       // names hang below the chin when the feet are on the ceiling
       if (over) Object.defineProperty(u, 'tall', { get: () => -0.62 * u.scale });
-      return { p, u, b, phase: 'rest', house: isHouse(p), x: s.x, y: s.y, z: s.z, rot: 0, face: 1, total: 0, goes: [], bangs: 0, breath: 0, lungs: R.shuffle([3.2, 4.8, 6.5]).map(v => v + R.range(-0.35, 0.35)), t0: 0, limit: 5, puff: 0, puffAt: 0, size: 0, danger: 0, seed: R.next() * 50, creak: 0, buzzAt: 0, panic: 0.9, path: null, at: 0, secs: 1, from: 0, stops: [], trail: 0, screen: 0, sky: 0, left: false, to: { x: 0, z: 0 }, since: 9, rude: 0, rag: 0, tagAt: 0, worst: null };
+      return { p, u, b, phase: 'rest', house: g.extra(p), x: s.x, y: s.y, z: s.z, rot: 0, face: 1, total: 0, goes: [], bangs: 0, breath: 0, lungs: R.shuffle([3.2, 4.8, 6.5]).map(v => v + R.range(-0.35, 0.35)), t0: 0, limit: 5, puff: 0, puffAt: 0, size: 0, danger: 0, seed: R.next() * 50, creak: 0, buzzAt: 0, panic: 0.9, path: null, at: 0, secs: 1, from: 0, stops: [], trail: 0, screen: 0, sky: 0, left: false, to: { x: 0, z: 0 }, since: 9, rude: 0, rag: 0, tagAt: 0, worst: null };
     });
     const act = new Map(acts.map(a => [a.p, a])), tall = (a: Act) => (a.u.h + a.u.legLen * 0.86) * a.u.scale;
     /** put the paper where the numbers say, the right way up or not */
@@ -104,7 +104,7 @@ const blow: Round = {
     /** where somebody belongs between goes. Nought metres means still standing at the edge of the risers */
     const floorOf = (a: Act) => { if (a.total) return { x: Math.min(M.end - 0.5, a.total * M.u), y: 0, z: a.to.z }; const up = n > 5 && Math.floor(a.seed * 7) % 2, f = spots[0]!, b = up ? spots.find(q => q.y > f.y) ?? f : f; return { x: -0.9 - (a.seed % 1) * Math.min(5, n * 0.35), y: b.y, z: b.z }; };
     const live = (a: Act) => a.phase === 'ready' || a.phase === 'blow' || a.phase === 'fly' || a.phase === 'flop';
-    const say = (key: string, p?: Player, gap = 4.5, now = false) => { if ((!now && g.now < talkAt) || (p && isHouse(p))) return; talkAt = g.now + gap; void g.say(key, { p, now }).catch(() => {}); };
+    const say = (key: string, p?: Player, gap = 4.5, now = false) => { if ((!now && g.now < talkAt) || (p && g.extra(p))) return; talkAt = g.now + gap; void g.say(key, { p, now }).catch(() => {}); };
     const pan = (a: Act) => clamp((a.x - (view.a + view.b) / 2) / 16, -0.8, 0.8);
     const vol = clamp(1.15 - n * 0.022, 0.45, 1), pitch = () => (last ? gas.pitch : 1);
     /** seconds of air in somebody at the moment `t` */
@@ -366,7 +366,7 @@ const blow: Round = {
     final = true; const by = [...acts].sort((a, b) => b.total - a.total), top = by[0]!, any = top.total > 0, real = by.filter(a => !a.house), champ = (real.find(a => a.total > 0) ?? top);
     const next = by.find(a => a !== champ && a.total <= champ.total), close = next && Math.round(next.total) === Math.round(champ.total), far = close ? champ.total.toFixed(1) : String(Math.round(champ.total)), least = (a: Act) => Math.min(...a.goes.filter(v => v));
     // nobody got anywhere: whoever lasted longest before the bang wins, so that there is still a best and a worst
-    const order = g.rank(p => { const a = act.get(p)!; return a.total || -1 + a.breath / 1000; }, g.players, any ? 0.04 : 1e-4), firsts = new Set([...order[0]!, champ.p]), pool = acts.filter(a => g.people.includes(a.p) && !firsts.has(a.p)), losers = pool.length ? pool : acts.filter(a => !order[0]!.includes(a.p));
+    const order = g.rank(p => { const a = act.get(p)!; return a.total || -1 + a.breath / 1000; }, g.players, any ? 0.04 : 1e-4), firsts = new Set([...order[0]!, champ.p]), pool = acts.filter(a => g.cast.includes(a.p) && !firsts.has(a.p)), losers = pool.length ? pool : acts.filter(a => !order[0]!.includes(a.p));
     g.rest('Look at the TV!'); g.sound.hurry(1); await g.wait(0.4);
     if (any) await glory(); else { w.look(frame(-9, 5, n), 1); g.play('aww'); await g.wait(2); }
 

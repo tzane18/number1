@@ -1,0 +1,14 @@
+{
+  "name": "Worst in Show",
+  "short_name": "Worst in Show",
+  "description": "Draw something terrible. Enter it in a very serious competition.",
+  "start_url": "/solo",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#7a1c26",
+  "theme_color": "#7a1c26",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/touch.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

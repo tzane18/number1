@@ -148,7 +148,7 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
   // ---------------------------------------------------------------- magazine covers
   const small = r.shuffle(PRICE), u = (v: number) => g.hud.px(v); let issue = 0;
   const cover = (q: Walk[]) => {
-    const m = q.length, W = m === 1 ? 760 : Math.min(1700, 560 + m * 330), x0 = Math.min(...q.map(z => z.x)), x1 = Math.max(...q.map(z => z.x)), c = w.screen((x0 + x1) / 2, 2.6, 5.7), left = clamp((c.x / innerWidth) * 1920 - W / 2, 26, 1920 - 26 - W), names = [...q].sort((a, b) => a.x - b.x);
+    const m = q.length, W = m === 1 ? 760 : Math.min(g.hud.wide - 130, 560 + m * 330), x0 = Math.min(...q.map(z => z.x)), x1 = Math.max(...q.map(z => z.x)), c = w.screen((x0 + x1) / 2, 2.6, 5.7), left = clamp((c.x / innerWidth) * g.hud.wide - W / 2, 26, g.hud.wide - 26 - W), names = [...q].sort((a, b) => a.x - b.x);
     const F = (t: string) => Math.min(m === 1 ? 92 : 66, ((W - 80) / m / Math.max(3, t.length)) * 1.62);
     const el = h('div.mk', { style: `position:absolute;left:${u(left)};top:${u(34)};width:${u(W)};height:${u(880)};border:${u(16)} solid #fffaf0;box-shadow:0 ${u(10)} ${u(30)} rgba(0,0,0,.45), inset 0 0 0 ${u(3)} rgba(29,26,38,.5);transform:rotate(${issue % 2 ? 1.6 : -1.6}deg);z-index:3` },
       h('div.show', { style: `position:absolute;left:0;right:0;top:${u(2)};text-align:center;font-size:${u(m === 1 ? 168 : 150)};line-height:1;letter-spacing:${u(m === 1 ? 6 : 26)};color:#fffaf0;opacity:.94;text-shadow:0 ${u(4)} ${u(10)} rgba(0,0,0,.45)` }, 'VAGUE'),

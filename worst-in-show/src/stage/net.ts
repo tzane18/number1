@@ -1,4 +1,5 @@
 import { Link, wsBase } from '../net/link';
+import { NEAR, stageWords } from '../shared/near';
 import type { FromPhone, ToPhone } from '../shared/proto';
 import { CLOSE, cleanCode, randomCode, randomId, type JoinInfo, type StageWelcome } from '../shared/wire';
 
@@ -16,7 +17,7 @@ export interface NetEvents {
 const KEEP_MS = 13 * 24 * 60 * 60 * 1000;
 
 /** how long messages to phones may wait for company, in ms */
-const GATHER = 50;
+const GATHER = NEAR ? 0 : 50;
 interface Letter { all: boolean; to: Set<number>; body: string }
 
 /** The TV's end of the relay. */
@@ -25,6 +26,7 @@ export class Net {
   /** bytes and messages, for the load tests */
   sent = 0; got = 0;
   constructor(private ev: NetEvents, want?: string) {
+    if (NEAR) { this.code = 'SOLO'; this.key = 'solo'; this.open(); return; }
     let old: { code: string; key: string; at: number } | null = null;
     try { old = JSON.parse(localStorage.getItem('wis.room') || 'null'); } catch { /* private window */ }
     const forced = cleanCode(want ?? '');
@@ -66,7 +68,7 @@ export class Net {
    * one, not thirty. Order is kept for every single phone, and the first message after a pause leaves at once.
    */
   send(to: number | number[] | '*', m: ToPhone) {
-    const body = JSON.stringify(m); if (m.t === 'clk') { this.post('T' + String(to) + '|' + body); return; }
+    const body = stageWords(JSON.stringify(m)); if (m.t === 'clk') { this.post('T' + String(to) + '|' + body); return; }
     const all = to === '*', list = all ? [] : Array.isArray(to) ? to : [to]; if (!all && !list.length) return;
     let same: Letter | null = null;
     for (let i = this.box.length - 1; i >= 0 && !same && !all; i--) { const b = this.box[i]!; if (b.all) break; if (b.body === body) same = b; else if (list.some(s => b.to.has(s))) break; }
