@@ -214,12 +214,18 @@ export class World {
   prop(d: Doodle, height: number, x = 0, y = 0, z = 0, o: { still?: boolean; res?: number } = {}): Prop { const p = new Prop(d, height, o.res ?? 256, o.still); p.mesh.position.set(x, y, z); this.set.add(p.mesh); this.props.push(p); return p; }
   /** Run a function every frame until the set is struck. */
   every(fn: (dt: number, t: number) => void) { this.ticks.push(fn); }
+  /**
+   * Paint something that takes long, such as a big canvas, once for every picture that is really shown, with the time since the last one.
+   * Where several phones run a show in step a slow phone does several steps between two pictures. So this is for the eyes only: nothing in the show may depend on it.
+   */
+  paint(fn: (dt: number) => void) { this.paints.push(fn); }
+  private paints: ((dt: number) => void)[] = []; private dry = 0;
   /** Clear the stage completely. */
   strike() {
     for (const t of this.tags.values()) t.dispose();
     this.tags.clear(); this.names.clear(); this.byPlayer.clear(); this.crew.clear(); this.bits.clear();
     for (const p of this.props) p.dispose();
-    this.props = []; this.ticks = [];
+    this.props = []; this.ticks = []; this.paints = []; this.dry = 0;
     this.set.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !(m.geometry.userData.keep)) m.geometry.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; for (const k of Array.isArray(mat) ? mat : mat ? [mat] : []) if (!k.userData.keep) { (k as THREE.MeshStandardMaterial).map?.dispose?.(); k.dispose(); } });
     // pictures of things that were thrown away in the middle of an event. Anything that is still wanted is simply sent again
     for (const t of uploaded) if (!t.userData.keep) { uploaded.delete(t); t.dispose(); }
@@ -239,7 +245,7 @@ export class World {
   /** Everybody and everything moves on by this much. */
   step(dt: number) {
     const act = dt * this.slow;
-    this.t += act;
+    this.t += act; this.dry += act;
     this.stop -= dt;
     this.crew.update(this.stop > 0 ? 0.0001 : act); this.record();
     for (const p of this.props) p.update(act);
@@ -263,7 +269,7 @@ export class World {
   }
   /** And this is what it looks like. */
   draw() {
-    if (this.blind) return;
+    if (this.blind) return; if (this.paints.length) { const d = Math.min(this.dry, 0.25); dice.aside(() => { for (const f of this.paints) f(d); }); } this.dry = 0;
     // a tired laptop draws the shadows only for every second picture, which is hard to see and saves a lot
     const map = this.renderer.shadowMap; map.autoUpdate = this.quality > 0.65; if (!map.autoUpdate && (this.odd = !this.odd)) map.needsUpdate = true;
     dice.aside(() => this.renderer.render(this.scene, this.cam));

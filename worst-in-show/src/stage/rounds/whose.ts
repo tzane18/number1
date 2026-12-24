@@ -71,7 +71,7 @@ const whose: Round = {
     waves = [0, 1, 2].map(i => { const p: number[] = [-19, -4]; for (let k = 0; k <= 76; k++) p.push(-19 + k * 0.5, 0.9 + (k % 4 === 1 ? 0.55 : k % 4 === 2 ? 0.42 : 0)); p.push(19, -4); const o = cutShape(p, 0.12, ['#8fd6f0', '#5cb8e0', '#3f9fd0'][i]!); o.visible = false; return w.add(o, 0, -4, [9, 5.6, 0.4][i]!); });
     const sea = new THREE.Mesh(new THREE.BoxGeometry(38, 4, 9), paint('#5cb8e0')); sea.geometry.translate(0, -1.35, 0); sea.visible = false; waves.push(w.add(sea, 0, -6, 4.4));
     w.look(HOME, 0); w.spread(15);
-    w.every(dt => lens.draw(dt));
+    w.paint(dt => lens.draw(dt));
     // the guests arrive in their bags behind the curtain
     const n = g.players.length, rows = n > 20 ? 3 : n > 10 ? 2 : 1, per = Math.ceil(n / rows), gap = Math.min(2.7, 15.4 / per), sc = [1.5, 1.22, 1][rows - 1]! * Math.min(1, gap / [1.82, 1.4, 1.15][rows - 1]!), step = [0, 0.95, 0.66][rows - 1]!, front = [6.4, 6.6, 7.2][rows - 1]!;
     for (let r = 1; r < rows; r++) { const z = front - r * 2.1; w.add(slab(22, step * r, 2, '#a92333', { raw: true }), 0, 0, z); w.add(slab(22, 0.12, 0.12, '#f5b52e', { raw: true }), 0, step * r - 0.1, z + 1); }

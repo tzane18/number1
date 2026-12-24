@@ -26,7 +26,8 @@ export class Custard {
     geo.setIndex(idx); geo.setAttribute('position', this.pos); geo.setAttribute('normal', this.nor); geo.setAttribute('color', this.col);
     this.mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.26, metalness: 0 })); this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; w.set.add(this.mesh);
     this.gobs = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: '#ffd84d', roughness: 0.25 }), GOBS); this.gobs.castShadow = true; this.gobs.frustumCulled = false; w.set.add(this.gobs);
-    w.every((dt, t) => { const n = Math.min(8, Math.ceil(dt / 0.034)); for (let i = 0; i < n; i++) this.update(dt / n, t, i === n - 1); });
+    w.every((dt, t) => { const n = Math.min(8, Math.ceil(dt / 0.034)); for (let i = 0; i < n; i++) this.update(dt / n, t); });
+    w.paint(() => this.shape());
   }
   private cell(x: number, z: number): [number, number] { return [clamp((x / this.size) * 0.5 + 0.5, 0, 1) * (N - 1), clamp((z / this.size) * 0.5 + 0.5, 0, 1) * (N - 1)]; }
   private sample(x: number, z: number): number { const [i, j] = this.cell(x, z), a = Math.min(N - 2, i | 0), b = Math.min(N - 2, j | 0), u = i - a, q = j - b, h = this.h, k = b * N + a; return (h[k]! * (1 - u) + h[k + 1]! * u) * (1 - q) + (h[k + N]! * (1 - u) + h[k + N + 1]! * u) * q; }
@@ -42,13 +43,12 @@ export class Custard {
   }
   gob(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number) { const i = this.at * 7; this.at = (this.at + 1) % GOBS; this.g.set([x, y, z, vx, vy, vz, r], i); }
 
-  private update(dt: number, t: number, show: boolean) {
+  private update(dt: number, t: number) {
     this.t = t; const { h, v, g, o } = this, steps = 2, d = dt / steps;
     if (dt > 0) for (let s = 0; s < steps; s++) {
       for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const k = j * N + i, lap = h[k - 1]! + h[k + 1]! + h[k - N]! + h[k + N]! - 4 * h[k]!, lv = v[k - 1]! + v[k + 1]! + v[k - N]! + v[k + N]! - 4 * v[k]!; v[k]! += (lap * 62 + lv * 6 - v[k]! * 2.3 - h[k]! * 13) * d; }
       for (let k = 0; k < h.length; k++) h[k] = clamp(h[k]! + v[k]! * d, -0.42, 0.9);
     }
-    if (show) this.shape();
     for (let k = 0; k < GOBS; k++) {
       const i = k * 7, r = g[i + 6]!; if (r <= 0) { o.scale.setScalar(0); o.updateMatrix(); this.gobs.setMatrixAt(k, o.matrix); continue; }
       g[i + 4]! -= 19 * dt; for (let q = 0; q < 3; q++) g[i + q]! += g[i + 3 + q]! * dt;

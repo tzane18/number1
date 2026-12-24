@@ -118,7 +118,8 @@ Without a TV every phone runs the stage by itself (`src/stage/tape.ts`): the sam
 * `cut.hull`, `cut.legs`, `cut.arms` and `cut.eyes` are measured from pixels and are for drawing only. `u.w`, `u.h`, `u.tall` and `p.body` are the same everywhere.
 * Only await what runs on the show's clock: `g.wait`, `g.loop`, `g.gather`, `g.say`, the functions of the hud, and functions made of those. Never a picture, a font or a file.
 * No dice inside a sort (`() => rng.next() - 0.5`): every browser compares in another order. Use `g.rng.shuffle` first.
-* Pictures that are painted once and kept use `dice.aside(...)` if they need dice, or the phone that paints them first is one throw ahead.
+* Pictures that are painted once and kept use `dice.aside(...)` if they need dice, or the phone that paints them first is one throw ahead. The same goes for noises: a phone without sound never mixes them. Use `chance()` from `src/shared/steady.ts` there, never `Math.random`.
+* Big canvases and other things that take long and are only for the eyes belong in `w.paint(...)`, not in `w.every(...)`: a slow phone does several steps between two pictures.
 * A press arrives late. `i.t` says when it happened, up to half a second ago.
 
-`node tools/twins.mjs --only=<id>` plays an event twice and compares every step, also in another browser. `node tools/phones.mjs` does the same with real phones pages.
+`node tools/twins.mjs --only=<id>` plays an event twice, once with the sound on and once without, and compares every step, also in another browser and as a special edition (`<id>:<edition>`). `node tools/phones.mjs` does the same with real phones pages.

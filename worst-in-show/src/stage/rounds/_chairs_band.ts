@@ -1,3 +1,4 @@
+import { chance } from '../../shared/steady';
 import type { Game } from '../game';
 
 /**
@@ -16,6 +17,7 @@ const BASS = [0, 7, 0, 7, 0, 7, 0, 7, 0, 7, 0, 4, 5, 9, 7, 2, 2, 7, 2, 7, 2, 7, 
 
 export function makeBand(g: Game): Band {
   const c = g.sound.ctx, recorded = g.sound.hasMusic(TRACK);
+  // (noises never throw the show's dice: a phone that keeps quiet does not mix them, and still has to show the same)
   // the recording itself, for the two tricks a gramophone can do and the sound desk can not
   let disc: AudioBuffer | null = null, wrong: AudioBuffer | null = null, rev: { s: AudioBufferSourceNode; v: GainNode } | null = null;
   const slice = (from: number, secs: number, back: boolean, soft = 0): AudioBuffer | null => {
@@ -23,7 +25,7 @@ export function makeBand(g: Game): Band {
     for (let ch = 0; ch < disc.numberOfChannels; ch++) { const x = disc.getChannelData(ch), y = out.getChannelData(ch); for (let i = 0; i < n; i++) y[i] = x[a + (back ? n - 1 - i : i)]! * (soft ? Math.min(1, i / f, (n - i) / f) : 1); }
     return out;
   };
-  if (recorded && c) void g.sound.load('/audio/music/waltz.mp3').then(b => { disc = b; if (b) wrong = slice(8 + Math.random() * 14, 16, true); }).catch(() => {});
+  if (recorded && c) void g.sound.load('/audio/music/waltz.mp3').then(b => { disc = b; if (b) wrong = slice(8 + chance() * 14, 16, true); }).catch(() => {});
   const desk = (g.sound as unknown as { musicBus?: AudioNode }).musicBus;
   const unwind = () => { if (!rev) return; try { rev.v.gain.value = 0; rev.s.stop(); } catch { /* never started */ } rev = null; g.sound.music(TRACK, 0.05); };
   const make = (secs: number, fn: (t: number, k: number) => number): AudioBuffer | null => { if (!c) return null; const n = Math.floor(c.sampleRate * secs), b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = fn(i / c.sampleRate, i / n); return b; };
@@ -32,9 +34,9 @@ export function makeBand(g: Game): Band {
   const lead = make(0.24, (t, k) => (sq(F * 2 * t + Math.sin(t * 38) * 0.25) * 0.5 + Math.sin(F * 4 * t) * 0.2) * env(t, k));
   const tuba = make(0.26, (t, k) => (Math.sin((F / 2) * t) + 0.45 * Math.sin(F * t) + 0.25 * Math.sin(F * 1.5 * t)) * 0.7 * env(t, k, 0.014));
   const pah = make(0.13, (t, k) => (sq(F * t) + sq(F * 1.26 * t) + sq(F * 1.498 * t)) * 0.2 * env(t, k));
-  let ph = 0, y = 0; const raspberry = make(1.15, (t, k) => { const f = 92 - 46 * k + Math.sin(t * 47) * 9; ph += f / (c?.sampleRate ?? 48000); const s = (ph % 1) * 2 - 1, gate = Math.sin(t * (128 - 60 * k)) > -0.35 ? 1 : 0.12; y += ((s + (Math.random() - 0.5) * 0.7) * gate - y) * 0.3; return y * 0.95 * Math.min(1, t / 0.012) * (1 - k ** 5); });
-  let z = 0; const needle = make(0.26, (t, k) => { z += ((Math.random() * 2 - 1) - z) * (0.1 + 0.75 * Math.abs(Math.sin(k * 5.2))); return z * 0.9 * (1 - k) ** 0.7 * Math.min(1, t / 0.003); });
-  let u1 = 0, u2 = 0; const water = make(1.7, (t, k) => { u1 += ((Math.random() * 2 - 1) - u1) * (0.05 + 0.3 * Math.sin(Math.min(1, k * 1.15) * Math.PI)); u2 += (u1 - u2) * 0.6; return u2 * 2.6 * Math.min(1, t / 0.05) * (1 - k) ** 0.8 * (1 + 0.45 * Math.sin(t * (30 + 50 * k)) * k); });
+  let ph = 0, y = 0; const raspberry = make(1.15, (t, k) => { const f = 92 - 46 * k + Math.sin(t * 47) * 9; ph += f / (c?.sampleRate ?? 48000); const s = (ph % 1) * 2 - 1, gate = Math.sin(t * (128 - 60 * k)) > -0.35 ? 1 : 0.12; y += ((s + (chance() - 0.5) * 0.7) * gate - y) * 0.3; return y * 0.95 * Math.min(1, t / 0.012) * (1 - k ** 5); });
+  let z = 0; const needle = make(0.26, (t, k) => { z += ((chance() * 2 - 1) - z) * (0.1 + 0.75 * Math.abs(Math.sin(k * 5.2))); return z * 0.9 * (1 - k) ** 0.7 * Math.min(1, t / 0.003); });
+  let u1 = 0, u2 = 0; const water = make(1.7, (t, k) => { u1 += ((chance() * 2 - 1) - u1) * (0.05 + 0.3 * Math.sin(Math.min(1, k * 1.15) * Math.PI)); u2 += (u1 - u2) * 0.6; return u2 * 2.6 * Math.min(1, t / 0.05) * (1 - k) ** 0.8 * (1 + 0.45 * Math.sin(t * (30 + 50 * k)) * k); });
   /** seconds in a note. The dancers hop to it, so it is the same with and without the recording */
   const NOTE = 0.168; let step = 0, acc = 0, hush = 0, look = 0;
   const B: Band = {
