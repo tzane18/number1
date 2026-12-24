@@ -21,6 +21,8 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const watch = (page, who) => { page.on('console', m => { const t = m.text(); if (/GPU stall|GL Driver|swiftshader/i.test(t) || /\/audio\//.test(m.location().url)) return; if (m.type() === 'error') { bad++; say(`[${who} error] ${t.slice(0, 500)}`); } }); page.on('pageerror', e => { bad++; say(`[${who} CRASH] ${String(e.stack || e).slice(0, 700)}`); }); };
 const until = async (fn, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await fn()) return true; } catch { /* not yet */ } await sleep(80); } return false; };
 async function draw(f, m, box) { const X = x => box.x + box.width * x, Y = y => box.y + box.height * y; await m.move(X(.3), Y(.3)); await m.down(); for (let k = 0; k <= 20; k++) { const t = k / 20 * 6.4 - 2.4; await m.move(X(.5 + Math.cos(t) * .24), Y(.52 + Math.sin(t) * .27)); } await m.up(); }
+/** a game that nobody touches does not count, and the show waits for people: so somebody presses the big button now and then. The events go to it directly, because a machine with much to do misses its turn otherwise */
+const thumb = f => setInterval(() => { f.evaluate(() => { const e = document.querySelector('.pad.press, .cakepad'); if (!e) return; const at = (t, y) => e.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, clientX: innerWidth / 2, clientY: innerHeight * y })); at('pointerdown', 0.15); at('pointermove', 0.9); at('pointerup', 0.9); }).catch(() => {}); }, 400);
 /** every check for a phone in charge. `f` is the page or frame with the buttons, `pg` the page to photograph, `tv` where the show runs */
 async function menu(f, pg, tv, name, solo) {
   const shot = n => pg.screenshot({ path: join(out, `${name}-${n}.png`) }), S = fn => tv.evaluate(fn);
@@ -51,13 +53,14 @@ async function menu(f, pg, tv, name, solo) {
   await f.locator('.game[data-id=ten] .rowhead').click(); await sleep(350); await shot('next'); await f.locator('.game.on .btn.go').click(); ok('the next game waits', await until(() => S(() => window.wis.show.wish?.r.id === 'ten')));
   if (solo) await f.locator('.paused .btn.go').click();
   ok('and starts by itself', await until(() => S(() => window.wis.show.now === 'ten'), 60000), await S(() => window.wis.show.now));
-  ok('then the board asks what is next', await until(() => S(() => window.wis.show.now === 'what next'), 90000)); await S(() => { window.wis.clock.speed = 1; }); await sleep(2500); await shot('what-next');
+  const busy = thumb(f);
+  ok('then the board asks what is next', await until(() => S(() => window.wis.show.now === 'what next'), 90000)); clearInterval(busy); await S(() => { window.wis.clock.speed = 1; }); await sleep(2500); await shot('what-next');
   ok('two games have been played', await S(() => Object.keys(window.wis.show.won).length === 2), await S(() => window.wis.show.won)); ok('no countdown', await until(() => f.locator('.doors .btn', { hasText: 'Same again!' }).isVisible()));
   await f.locator('.doors .btn', { hasText: 'Pick a game' }).click(); await f.locator('.page .game').first().waitFor(); await sleep(400); await shot('games2'); ok('two of sixteen', (await f.locator('.count').innerText()).includes('2 of 16')); await f.locator('.page .head .btn').click();
   await f.locator('.doors .btn', { hasText: 'Same again!' }).click(); ok('the same again', await until(() => S(() => window.wis.show.now === 'ten' && window.wis.show.phase === 'show'), 9000)); await sleep(800);
   await S(() => { window.wis.clock.speed = 6; }); ok('and the board again', await until(() => S(() => window.wis.show.now === 'what next'), 90000)); await S(() => { window.wis.clock.speed = 1; });
   await f.locator('.doors .btn', { hasText: 'Pick a game' }).click(); await f.locator('.btn.any').click(); await sleep(1100); await shot('surprise'); ok('a surprise', await until(() => S(() => window.wis.show.phase === 'show' && !['ten', 'derby', 'what next'].includes(window.wis.show.now)), 12000), await S(() => window.wis.show.now));
-  await S(() => { window.wis.show.command('skip'); }); ok('skipping leads back to the board', await until(() => S(() => window.wis.show.now === 'what next'), 20000)); await f.locator('.doors .btn', { hasText: 'Back to the green' }).click(); ok('and the green', await until(() => S(() => window.wis.show.phase === 'lobby'), 9000));
+  await S(() => { window.wis.show.command('skip'); }); ok('skipping leads back to the board', await until(() => S(() => window.wis.show.now === 'what next'), 20000)); await f.locator('.doors .btn', { hasText: 'Back to the start' }).click(); ok('and the green', await until(() => S(() => window.wis.show.phase === 'lobby'), 9000));
 }
 try {
   if (a.part !== 'solo') {
@@ -77,14 +80,16 @@ try {
     ok('without a single error', (await tv.evaluate(() => window.wis.show.errors)).length === 0, await tv.evaluate(() => window.wis.show.errors));
     }
     if (two) {
+    const busy = ph.map(thumb);
     // ---- a show in which the host chooses, and which gets longer on the way
     await tv.evaluate(() => { const s = window.wis.show; window.wis.clock.speed = 8; s.command('set:n:3'); s.command('set:half:0'); s.command('set:pick:1'); s.command('start'); }); await until(() => tv.evaluate(() => window.wis.show.phase === 'show' && window.wis.show.prog.length === 3), 9000);
     const plan = await tv.evaluate(() => window.wis.show.prog.map(r => r.id)); await tv.evaluate(() => window.wis.show.command('set:n:6')); ok('a show gets longer while it is on', await tv.evaluate(() => window.wis.show.prog.length === 6), await tv.evaluate(() => window.wis.show.prog.map(r => r.id))); say('first ' + plan + ', then ' + await tv.evaluate(() => window.wis.show.prog.map(r => r.id)));
     await tv.evaluate(() => window.wis.show.command('next:cake')); ok('a wish comes next', await until(() => tv.evaluate(() => window.wis.show.now === 'cake'), 120000), await tv.evaluate(() => window.wis.show.now)); ok('and takes a place that was planned', await tv.evaluate(() => window.wis.show.prog.length === 6), await tv.evaluate(() => window.wis.show.prog.map(r => r.id)));
-    await tv.evaluate(() => window.wis.show.command('next:climb')); ok('straight to the final', await until(() => tv.evaluate(() => window.wis.show.now === 'climb'), 120000), await tv.evaluate(() => window.wis.show.now + ' ' + window.wis.show.prog.map(r => r.id))); ok('and the ceremony', await until(() => tv.evaluate(() => window.wis.show.phase === 'end'), 200000));
+    await tv.evaluate(() => window.wis.show.command('next:climb')); ok('straight to the final', await until(() => tv.evaluate(() => window.wis.show.now === 'climb'), 120000), await tv.evaluate(() => window.wis.show.now + ' ' + window.wis.show.prog.map(r => r.id))); ok('and the ceremony', await until(() => tv.evaluate(() => window.wis.show.phase === 'end'), 200000), await tv.evaluate(() => [window.wis.show.now, window.wis.clock.paused, window.wis.show.players.filter(p => !p.bot).map(p => [p.name, p.on, p.asleep, p.missed, p.quiet])]));
     await tv.evaluate(() => { window.wis.clock.speed = 1; }); await sleep(1500); await tv.screenshot({ path: join(out, 'tv-end.png') }); await host.screenshot({ path: join(out, 'host-end.png') }); await tv.evaluate(() => window.wis.show.command('menu')); await sleep(700); await tv.screenshot({ path: join(out, 'tv-end-board.png') }); await tv.evaluate(() => window.wis.show.command('one:blow:plain')); ok('a single game after a show', await until(() => tv.evaluate(() => window.wis.show.now === 'blow'), 9000));
     ok('still without an error', (await tv.evaluate(() => window.wis.show.errors)).length === 0, await tv.evaluate(() => window.wis.show.errors));
     // ---- what is remembered
+    busy.forEach(clearInterval);
     await tv.evaluate(() => window.wis.show.command('skip')); await until(() => tv.evaluate(() => window.wis.show.now === 'what next'), 9000); await tv.evaluate(() => window.wis.show.command('set:lvl:-1')); await sleep(600); await tv.reload(); await tv.waitForSelector('.gate .go'); await sleep(900); await tv.click('.gate .go'); await sleep(1200);
     ok('a restarted laptop remembers it all', await tv.evaluate(() => { const s = window.wis.show; return s.rules.lvl === -1 && s.rules.n === 6 && Object.keys(s.won).length >= 2; }), await tv.evaluate(() => [window.wis.show.rules, window.wis.show.won]));
     }

@@ -66,7 +66,7 @@ export interface ThrowPad { k: 'throw'; ask: string; things: ('rose' | 'tomato' 
 export interface SlidePad { k: 'slide'; ask: string; lo: string; hi: string; v?: number; end?: number }
 
 /** Tap along. Judged on the phone's own clock. */
-export interface BeatPad { k: 'beat'; label: string; t0: number; /** ms between beats */ gap: number; beats: number[]; /** how late this person is allowed to be, because of the television or by nature: only for the words on the phone */ lean?: number }
+export interface BeatPad { k: 'beat'; label: string; t0: number; /** ms between beats */ gap: number; beats: number[]; /** how late this person is allowed to be, because of the television or by nature: only for the words on the phone */ lean?: number; /** how far from the beat still counts, in ms */ near?: number }
 
 /** One straight cut with a finger through a shape. */
 export interface CutPad { k: 'cut'; ask: string; shape: number[]; fill: string; end: number }

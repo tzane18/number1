@@ -125,7 +125,7 @@ export async function ceremony(g: Game, all: Player[] = [...g.all], wreck: Playe
         // a tomato always finds Sir Reginald. Nobody has ever been able to explain it
         const b = tom ? new THREE.Vector3(reginald.x + g.rng.range(-0.5, 0.5), reginald.y + g.rng.range(1.2, 2.7), reginald.z + 0.3) : new THREE.Vector3(star.x + x * 3 + g.rng.range(-1.6, 1.6), 0.1, star.z + g.rng.range(0.6, 2.2));
         o.position.copy(a); w.set.add(o); air.push({ o, a, b, t: 0, T: g.rng.range(0.7, 0.95), hi: g.rng.range(2.4, 4), tom }); g.play('whoosh', { vol: 0.14, rate: 1.5 });
-      } else if (p.pad?.k === 'btn' && !frozen && (i.n || i.v === 1)) { const u = U(p), k = POSES.indexOf(u.mood); u.mood = POSES[(k + 1 + (g.rng.chance(0.3) ? 1 : 0)) % POSES.length]!; u.punch(0.22); if (g.rng.chance(0.3)) u.face *= -1; g.play('squeak', { vol: 0.16, rate: 0.8 + (p.slot % 7) * 0.1 }); p.taps = 0; }
+      } else if (p.pad?.k === 'btn' && !frozen && (i.n || i.v === 1)) { const u = w.puppetOf(p); if (!u) return; /* a house creature that still holds a button of the final */ const k = POSES.indexOf(u.mood); u.mood = POSES[(k + 1 + (g.rng.chance(0.3) ? 1 : 0)) % POSES.length]!; u.punch(0.22); if (g.rng.chance(0.3)) u.face *= -1; g.play('squeak', { vol: 0.16, rate: 0.8 + (p.slot % 7) * 0.1 }); p.taps = 0; }
     };
     live(dt => {
       for (const q of [...air]) {

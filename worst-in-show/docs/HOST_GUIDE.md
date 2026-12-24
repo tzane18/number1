@@ -9,10 +9,10 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 ## Good to know
 
 * **Explain nothing.** The TV does it, in one sentence, before every event.
-* **The next show starts by itself** half a minute after the prizes, in a bigger place. Pause holds it while you fill the glasses (the wheel on the host's phone, or the space bar). To stop, press "Back to the green".
-* **"Pick a game" on the host's phone** plays any of the sixteen games on its own, whenever you like. The list says which ones you have not had yet and who won the others, every game comes in four versions, and "Surprise us!" chooses for you. Everybody else can point at the one they want. A show always starts with the games you have not seen.
-* **The little wheel on the host's phone** opens a menu: pause, skip an event, never play it again, choose what comes next, let somebody else be the host, and the settings.
-* **Settings:** 3 games in a show or all 15, quick or long games, easy or hard, who picks the next game, special editions, house players, a helping hand for somebody small, music, commentary, subtitles, a calm picture. The same page opens at the laptop with the wheel on the green, or with the S key.
+* **The next show starts by itself** half a minute after the prizes, in a bigger place. Pause holds it while you fill the glasses (the wheel on the host's phone, or the space bar). If everybody has left, it waits. To stop, press "Back to the start". Without a TV nothing starts by itself: the host presses the button.
+* **"Pick a game" on the host's phone** plays any of the sixteen games on its own, whenever you like. The list says which ones you have not had yet and who won the others, every game but the final comes in four versions, and "Surprise us!" chooses for you. Everybody else can point at the one they want. A show always starts with the games you have not seen.
+* **The little wheel on the host's phone** opens a menu: pause, skip an event, never play it again, choose what comes next, let somebody else be the host, and the settings. Without a TV it is a pause sign while a game is on, and the wheel is there between the games.
+* **Settings:** 3 games in a show or all 15, quick or long games, easy or hard, who picks the next game, special editions, house players, a helping hand for somebody small, music, commentary, subtitles, a calm picture. The same page opens at the laptop with the wheel at the start, or with the S key.
 * **Three or four people?** The house lends you a few creatures to fill the stage. They cannot win.
 * **No TV? Play on your phones.** Open **worstinshow.pages.dev/phones** on your phone, press **Open the doors!** and send the others the link, or let them point a camera at the code. Everybody has the show on the upper half of their own phone and their buttons underneath, in the same room or at the other end of the country. Whoever sits next to you taps "In the same room", so that only your phone makes the noise; whoever is far away taps "Somewhere else" and hears everything. Your phone runs the show, so leave it open: if you look at something else, everybody waits for you. Should it disappear for good, the others get a button after half a minute, "Carry on without you", and the show goes on from the last event on the phone of whoever presses it. You can come back with the same link. Wi-Fi is better than mobile data, because every phone fetches 25 to 30 MB. Far apart it is a lot funnier when you can hear each other, so let a laptop or a spare phone run a video call next to you.
 * **A laptop** in the middle of the table also does the job for a small group. A big tablet should too, but try it first.
@@ -21,7 +21,7 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 * **Late arrivals** point at the small code in the corner between two events, and join at the next one. Whoever goes to bed leaves a sleepwalker behind.
 * **Somebody far away, and you have a TV?** Share the laptop's screen in a video call. They join with their own phone and the same code, wherever they are. They see everything a moment late, so the events about timing are harder for them. When everybody plays on phones, as described above, distance hardly matters.
 * **Drawings, plasters and records** are still there tomorrow if you use the same laptop and browser. After two weeks they are gone.
-* **Flashing lights:** there are camera flashes, and now and then a thunderstorm. We kept them to three a second at most, but if somebody in the room is sensitive to flashes, sit further from the screen and skip what bothers them: the wheel can also make sure an event never comes back.
+* **Flashing lights:** there are camera flashes, and now and then a thunderstorm. We kept them to three a second at most, but if somebody in the room is sensitive to flashes, sit further from the screen and skip what bothers them: the wheel can also make sure an event never comes back. "Calm picture" in the settings switches the flashes and the shaking off.
 
 ## If something is wrong
 
@@ -31,6 +31,8 @@ The printable version of this page, with four rosettes to cut out, is at <https:
 | "This browser cannot draw the show" | Switch on graphics acceleration in the browser's settings and restart it, or use another browser or laptop. |
 | The edges of the picture are cut off | On the TV remote, set the picture size to "Just scan", "Screen fit" or "1:1". |
 | No sound | Click once on the laptop's page, then check that the laptop sends its sound to the TV. |
+| No sound without a TV | It comes from the phone that runs the show. If that is an iPhone, make sure that it is not set to silent (the little switch at the side, or the bell in the Control Centre). |
+| Two phones show different things | One of them still has an old page open. Reload it on every phone, first on the one that runs the show. |
 | Jerky picture | Plug in the laptop's charger and close other tabs. The game also makes itself lighter after a few seconds. |
 | A phone lost the TV | Wait five seconds, or reload the page. The seat and the points are kept. |
 | The laptop was restarted | Open the same address in the same browser. Everybody is still there, and the show carries on where it was. |
@@ -50,7 +52,7 @@ The game's server is free and has a daily allowance, shared with everything else
 
 ## Keys on the laptop
 
-Space pauses and carries on, also while the next show is counting down. N skips an event, the up and down arrows change the volume, F is full screen, G shows all the games, S the settings, and B adds a house creature while you wait on the green.
+Space pauses and carries on, also while the next show is counting down. N skips an event, the up and down arrows change the volume, F is full screen, G shows all the games, S the settings, and B adds a house creature while you wait for the first show.
 
 ## For the best evening
 

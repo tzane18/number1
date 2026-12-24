@@ -18,7 +18,7 @@ const wall: Make<Wall> = (pad, ctx) => {
   const cards = pad.opts.map((o, i) => {
     const c = still(o.d, 340); c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain';
     const stamp = h('b', { style: 'position:absolute;left:50%;top:50%;padding:3px 12px 5px;border-radius:10px;border:4px solid #1d1a26;color:#1d1a26;font-size:clamp(18px,5.6vw,30px);transform:translate(-50%,-50%) rotate(-9deg);display:none;white-space:nowrap' });
-    const b = h<HTMLButtonElement>('button.card.opt', { style: 'min-height:0;height:100%;padding:8px 8px 7px;gap:3px;border:5px solid #e0a52e;justify-content:stretch' }, h('div', { style: 'position:relative;flex:1;min-height:0;width:100%' }, c, stamp), h('span', { style: 'flex:none;font-size:clamp(15px,4.2vw,24px);line-height:1.05;text-wrap:balance' }, o.t));
+    const b = h<HTMLButtonElement>('button.card.opt', { style: 'min-height:0;height:100%;padding:8px 8px 7px;gap:3px;border:5px solid #e0a52e;justify-content:stretch;flex-direction:column' }, h('div', { style: 'position:relative;flex:1;min-height:0;width:100%' }, c, stamp), h('span', { style: 'flex:none;font-size:clamp(15px,4.2vw,24px);line-height:1.05;text-wrap:balance' }, o.t));
     press(b, () => {
       // the question has only just changed: that finger was still answering the last one
       if (performance.now() - turned < 400) return; if (step && i === mus) { ctx.play('no'); return; }
@@ -34,7 +34,7 @@ const wall: Make<Wall> = (pad, ctx) => {
     cards.forEach(({ b, stamp }, k) => { const m = k === mus, l = k === loo; stamp.style.display = m || l ? '' : 'none'; stamp.textContent = m ? 'MUSEUM' : 'TOILET'; stamp.style.background = m ? GOLD : PINK; b.style.borderColor = m ? GOLD : l ? PINK : '#e0a52e'; b.classList.toggle('on', m || l); });
   };
   const grid = h('div.grid', { style: `flex:1;min-height:0;grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:9px` }, ...cards.map(c => c.b));
-  const fit = () => { if (!el.isConnected) return; const wide = el.clientWidth > el.clientHeight * 1.15; grid.style.gridTemplateColumns = `repeat(${wide ? Math.ceil(n / (n > 3 ? 2 : 1)) : cols},minmax(0,1fr))`; };
+  const fit = () => { if (!el.isConnected) return; const wide = el.clientWidth > el.clientHeight * 0.8; for (const q of cards) (q.b.lastElementChild as HTMLElement).style.display = el.clientHeight < 400 ? 'none' : ''; grid.style.gridTemplateColumns = `repeat(${wide ? Math.ceil(n / (n > 3 ? 2 : 1)) : cols},minmax(0,1fr))`; };
   const el = h('div.pad.pick', { style: 'overflow:hidden;gap:9px;justify-content:stretch' }, ask, grid);
   show(); requestAnimationFrame(fit); addEventListener('resize', fit);
   return { el, update(u) { if (u.step === 1 && !step) { step = 1; turned = performance.now(); ctx.play('chime'); ctx.buzz([40, 40, 40]); show(); } }, close() { removeEventListener('resize', fit); } };

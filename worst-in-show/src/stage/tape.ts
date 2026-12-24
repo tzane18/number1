@@ -19,7 +19,7 @@ import type { World } from './world/world';
  * Between two shows nobody keeps step, because there may be minutes in which nothing happens: that is a "free" scene.
  */
 type Item = [n: number, h: Heard];
-export interface Turn { k: number; n: number; free: boolean; /** the show after this many steps, as Show.snap writes it, or only its sum */ text?: string; sum?: number; /** what has happened since, and how far the scene is by now */ log?: Item[]; up?: number; /** for the day when the leader is gone */ pass?: Pass }
+export interface Turn { k: number; n: number; free: boolean; /** the show after this many steps, as Show.snap writes it, or only its sum */ text?: string; sum?: number; /** what has happened since, and how far the scene is by now */ log?: Item[]; up?: number; /** for the day when the leader is gone */ pass?: Pass; /** which version of the show the leader has */ v?: string }
 /** how often the others hear from the leader when nothing happens, in ms */
 const EVERY = 40, QUIET = 1500;
 
@@ -30,7 +30,7 @@ export class Lead {
   /** how many of them have been sent, and until when everybody knows the show */ private sent = 0; private told = -1; private at = 0;
   /** new scenes that still have to be announced */ private news: string[] = [];
   /** phones with a picture, and those among them that have asked, with what they know already */ private seats = new Set<number>(); private asked = new Map<number, [number, number]>();
-  constructor(private clock: Clock, private describe: () => string, private pass: () => Pass) {}
+  constructor(private clock: Clock, private describe: () => string, private pass: () => Pass, private v = '') {}
 
   /** Everything that happens to the show is written down before it happens. */
   note(h: Heard) { if (!this.open) return; this.log.push([this.clock.n, h[0] === 'ready' ? ['ready', h[1], h[2].map(p => ({ slot: p.slot, pid: '' })), null] : h[0] === 'join' ? ['join', { ...h[1], pid: '' }] : h]); }
@@ -60,7 +60,7 @@ export class Lead {
     if (old.length) for (const l of [...news, line]) out.push({ to: old, line: l });
     // whoever asks gets everything up to now, so what is new at this very moment is in it already
     for (const [slot, [k, i]] of this.asked) if (k === this.k && i <= this.log.length) out.push({ to: [slot], line: `~${k},${this.clock.n},${i}|${JSON.stringify(this.log.slice(i))}` }); else all.push(slot);
-    if (all.length) out.push({ to: all, line: '~!' + JSON.stringify({ pass: this.pass(), k: this.k, ...(this.free ? { n: this.clock.n, free: true, text: this.describe(), up: this.log.length } : { n: this.start, free: false, text: this.text, log: this.log, up: this.clock.n }) } satisfies Turn) });
+    if (all.length) out.push({ to: all, line: '~!' + JSON.stringify({ v: this.v, pass: this.pass(), k: this.k, ...(this.free ? { n: this.clock.n, free: true, text: this.describe(), up: this.log.length } : { n: this.start, free: false, text: this.text, log: this.log, up: this.clock.n }) } satisfies Turn) });
     this.asked.clear(); return out;
   }
 }
@@ -88,7 +88,7 @@ export class Follow extends Beat {
   /** the scene this phone cannot get right, and how often it has tried */ private bad = -1; private tries = 0;
   /** steps to keep in hand, so that a late packet does not make the picture stutter */ spare = 4; private low = 99; private since = 0;
   /** for the tests: how often this phone had to be put right, and how many lines have come */ odd = 0; lines = 0; /** when the leader was last heard */ last = performance.now();
-  constructor(private time: Clock, world: World, private show: Stage, private ask: (k: number, i: number) => void, private trust: (p: Pass) => void) { super(time, world, show); }
+  constructor(private time: Clock, world: World, private show: Stage, private ask: (k: number, i: number) => void, private trust: (p: Pass) => void, private v = '', private mixed: () => void = () => {}) { super(time, world, show); }
 
   /** Something is missing here: the rest of this scene, or everything. */
   private more(all: boolean) { const now = performance.now(); if (now - this.asked < 1500) return; this.asked = now; this.ask(all ? -1 : this.k, all ? 0 : this.have); }
@@ -102,7 +102,7 @@ export class Follow extends Beat {
     if (line[1] === '!') {
       const t = JSON.parse(line.slice(2)) as Turn; if (t.pass) this.trust(t.pass);
       // the whole story up to this moment: nothing that is still waiting here matters any more
-      if (t.up !== undefined) { this.asked = -1e9; this.list = [t, ...(t.log ?? [])]; this.have = t.log ? t.log.length : t.up; this.up = t.free ? 0 : t.up; }
+      if (t.up !== undefined) { if ((t.v ?? '') !== this.v) this.mixed(); this.asked = -1e9; this.list = [t, ...(t.log ?? [])]; this.have = t.log ? t.log.length : t.up; this.up = t.free ? 0 : t.up; }
       else if (this.k !== t.k - 1) { this.more(true); return; }
       else { this.list.push(t); this.have = 0; this.up = t.n; }
       this.k = t.k; this.ring(); return;

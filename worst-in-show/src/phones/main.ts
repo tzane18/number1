@@ -27,22 +27,27 @@ const state = history.state as { lead?: string; heir?: 1 } | null, lead = !asked
 let wire: WebSocket | null = null, mirror: Mirror | null = null, seat = 0;
 /** with this a guest can run the show, if the phone that does it now should disappear for good */ let pass: Pass | null = null;
 try { const p = JSON.parse(recall('wis.pass') || 'null') as Pass | null; if (p?.code === asked) pass = p; } catch { /* unreadable */ }
+/** the buttons look after their own line, and this makes them do it at once (Link.nudge) */ const nudge = () => { buttons?.contentWindow?.dispatchEvent(new Event('online')); };
+let opened = 0;
 function line(url: string): WebSocket {
-  const ws = new WebSocket(url); if (lead) return ws; wire = ws;
+  const ws = new WebSocket(url);
+  // on the phone that leads, the show notices first when the line is dead, and then the one of the buttons most likely is too
+  if (lead) { if (url.includes('role=stage')) ws.addEventListener('open', () => { if (opened++) nudge(); }); return ws; }
+  wire = ws;
   ws.addEventListener('open', () => mirror?.back());
   // the show has come back from somewhere, and does not know that there are pictures out here
   ws.addEventListener('message', e => { const s = e.data as string; if (s[0] === 'W') seat = (JSON.parse(s.slice(1)) as PhoneWelcome).slot; if (s[0] === '~') mirror?.take(s); else if (s === 'H1') mirror?.back(); });
   return ws;
 }
 
-// The picture hears from the leader at least every other second. If it does not, this phone's own line may have died without a word: have it looked after (Link.nudge)
+// The picture hears from the leader at least every other second. If it does not, this phone's own line may have died without a word: have it looked after
 let poked = 0;
-if (!lead) setInterval(() => { if (!mirror || mirror.silent() < 4 || Date.now() - poked < 9000) return; poked = Date.now(); buttons?.contentWindow?.dispatchEvent(new Event('online')); }, 1000);
+if (!lead) setInterval(() => { if (!mirror || mirror.silent() < 4 || Date.now() - poked < 9000) return; poked = Date.now(); nudge(); }, 1000);
 
 // ---------------------------------------------------------------- the two halves
 let show: { unlock(): void; begin(): void; noise(on: boolean): void } | null = null, pressed = false, buttons: HTMLIFrameElement | null = null;
 const near: Near = {
-  many: lead ? 'lead' : 'follow', code: lead ? undefined : asked, loud: true, covered: true, line, invite,
+  many: lead ? 'lead' : 'follow', code: lead ? undefined : asked, loud: lead || recall('wis.where') !== asked + '0', covered: true, line, invite,
   // it may come back a second time, when the phone took its graphics away and the stage had to start again
   enter(s) { show = s; if (pressed) s.begin(); else ready(); },
   broken() {
@@ -64,6 +69,8 @@ const near: Near = {
   trust(p) { pass = p; keep('wis.pass', JSON.stringify(p)); },
   // two people may press this at the same time, so no two of them get the same number
   heir: () => (pass && wire && wire.readyState === 1 ? () => { const p = pass!; keep('wis.phones', JSON.stringify({ ...p, at: Date.now(), gen: Math.floor(p.gen) + 1 + seat / 100 })); again(p.code, { lead: p.code, heir: 1 }); } : null),
+  // once for every version, or it would never end if the new page did not arrive
+  renew(to) { try { if (sessionStorage.getItem('wis.renewed') === to) return; sessionStorage.setItem('wis.renewed', to); } catch { return; } location.reload(); },
   resign(code) {
     keep('wis.phones', null); // whoever has opened this page without a code wants to run a show of their own
     if (!asked && !near.code) { location.reload(); return; } keep('wis.where', code + 2); again(code, null);

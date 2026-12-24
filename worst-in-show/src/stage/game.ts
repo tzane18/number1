@@ -148,7 +148,7 @@ export class Game {
 
   /** Everything a phone or a robot sends arrives here. */
   receive(p: Player, padId: number, i: Input) {
-    p.asleep = false; p.missed = 0;
+    p.asleep = false; p.missed = p.quiet = 0;
     if (padId !== p.padId || !p.pad) return;
     p.touched = true;
     const k = p.pad.k, now = this.ms, t = typeof i.t === 'number' && Number.isFinite(i.t) ? Math.min(now, Math.max(now - 1500, i.t)) : now; i.t = t;

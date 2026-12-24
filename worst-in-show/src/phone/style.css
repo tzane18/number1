@@ -35,7 +35,7 @@ a.btn { text-decoration: none; }
 .btn[disabled] { opacity: .45; }
 
 /* joining */
-.join { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; gap: 18px; padding: calc(18px + var(--st)) 22px calc(18px + var(--sb)); text-align: center; overflow: auto; }
+.join { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; gap: 18px; padding: calc(18px + var(--st)) 22px calc(18px + var(--sb)); text-align: center; overflow: auto; } .join > .btn { flex-shrink: 0; }
 .logo { font-family: 'Abril', Georgia, serif; font-weight: 400; line-height: .84; font-size: clamp(50px, 17vw, 96px); margin: 0; letter-spacing: -.01em; }
 .logo i { display: block; font-style: normal; font-size: .4em; line-height: 1.05; letter-spacing: .08em; }
 .logo.sm { font-size: 40px; }

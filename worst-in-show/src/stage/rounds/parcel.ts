@@ -222,7 +222,7 @@ const parcel: Round = {
     const launch = (q: Guy, v = 21) => { q.state = 'sky'; q.t = 0; q.u.vy = v; q.u.mood = 'flail'; q.soot = 1; q.u.flashColour.set(SOOT); q.u.flash = 0.9; };
     const blow = (b: Box) => {
       const q = b.at!, u = q.u, big = b === huge, got = bank(b, b.doom); bangs++; boxes = boxes.filter(o => o !== b); b.o.visible = false;
-      const loss = Math.ceil(q.pocket * g.tough(0.3, 0.5, 0.7) * g.kind(q.p, 1, 0.67)); q.pocket -= loss; q.lost += loss; q.lastLoss = loss; q.worstLoss = Math.max(q.worstLoss, loss); q.booms++; if (big || loss === q.worstLoss) q.last = b;
+      const due = Math.ceil(q.pocket * g.tough(0.3, 0.5, 0.7) * g.kind(q.p, 1, 0.67)), loss = g.level < 0 ? Math.min(q.pocket, Math.max(got, due)) : due; q.pocket -= loss; q.lost += loss; q.lastLoss = loss; q.worstLoss = Math.max(q.worstLoss, loss); q.booms++; if (big || loss === q.worstLoss) q.last = b;
       for (const o of [...q.boxes]) { q.boxes.splice(q.boxes.indexOf(o), 1); o.at = null; lob(o, spare([q]), u.x, u.y + u.tall, u.z, 'sorry about this'); }
       const y = u.y + u.tall + 0.3, z = u.z + 0.6; w.bits.burst('bang', u.x, y, z, 1, { colours: ['#fff3b0'], size: big ? 14 : 4.6, speed: 0, up: 0, life: 0.2, gravity: 0 }); w.bits.burst('bang', u.x, y, z, 2, { colours: ['#ff7f1f', '#ffc61a'], size: big ? 9 : 3.2, speed: 1, up: 0, life: 0.26, gravity: 0 });
       w.bits.burst('puff', u.x, y, z, crowd ? 9 : 16, { colours: ['#3a3440', '#5a5262', '#8b8292'], speed: 6, size: 0.95, life: 1.3 }); w.bits.burst('paper', u.x, y, z, crowd ? 8 : 16, { colours: [KRAFT, '#e5342b', '#fffdf6'], speed: 7, size: 0.4 });
@@ -301,7 +301,7 @@ const parcel: Round = {
         // a robbery: the earliest thumb wins, everybody else meets the floor
         if (b.grabAt && g.now >= b.grabAt) {
           const l = b.grabs.filter(e => e.g.state === 'dive').sort((x, y) => x.t - y.t), win = l[0]?.g; b.grabAt = 0; b.grabs = [];
-          if (win) { const from = q.p.name; b.state = 'hold'; b.w.move(0, 0); bank(b); b.by = q; q.u.jolt(win.x < q.x ? 0.5 : -0.5); q.u.mood = 'idle'; win.steals++; win.cool = g.ms + 6000; win.from = q; take(b, win); b.nicked = true; g.fx(q.p, { m: 'Robbed!', sub: 'by ' + win.p.name, s: 'no', v: [40, 30, 40], ms: 800 }); g.fx(win.p, { m: 'YOINK!', sub: 'from ' + from, ms: 600 }); sync(q, true); if (crowd) w.bits.burst('star', win.x, win.y + 2, 1, 8, { colours: [win.p.c, '#ffffff'], speed: 5, size: 0.4, life: 0.7 }); else shout(`${win.p.name} robs ${from}!`, win.p.c, win.x); g.play('zap', { vol: 0.35 }); if (win.steals === 1 || !crowd) speak('parcel.steal', { p: win.p }, 9); }
+          if (win) { const from = q.p.name; b.state = 'hold'; b.w.move(0, 0); const paid = bank(b); if (g.level < 0) q.pocket -= Math.round(paid / 2); b.by = q; q.u.jolt(win.x < q.x ? 0.5 : -0.5); q.u.mood = 'idle'; win.steals++; win.cool = g.ms + 6000; win.from = q; take(b, win); b.nicked = true; g.fx(q.p, { m: 'Robbed!', sub: 'by ' + win.p.name, s: 'no', v: [40, 30, 40], ms: 800 }); g.fx(win.p, { m: 'YOINK!', sub: 'from ' + from, ms: 600 }); sync(q, true); if (crowd) w.bits.burst('star', win.x, win.y + 2, 1, 8, { colours: [win.p.c, '#ffffff'], speed: 5, size: 0.4, life: 0.7 }); else shout(`${win.p.name} robs ${from}!`, win.p.c, win.x); g.play('zap', { vol: 0.35 }); if (win.steals === 1 || !crowd) speak('parcel.steal', { p: win.p }, 9); }
         }
       }
       for (const q of guys) {

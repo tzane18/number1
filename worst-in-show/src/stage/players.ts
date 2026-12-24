@@ -31,6 +31,8 @@ export interface Player {
   asleep: boolean;
   /** questions in a row without touching the phone */
   missed: number;
+  /** events in a row without touching the phone at all */
+  quiet: number;
   /** on stage only because there are few of us: a house contestant, or somebody who went to bed and is sleepwalking */
   extra?: 'fill' | 'walk';
   /** has asked for a helping hand: see Game.kind */
@@ -83,7 +85,7 @@ export const isHouse = (p: Player) => !!p.bot?.npc;
 
 export function blankPlayer(slot: number, pid: string): Player {
   return {
-    slot, pid, name: '', c: '#e5342b', cn: 'Red', d: null, wear: { plasters: 0, crown: false }, look: null, body: bodyOf(null), on: true, offAt: 0, bot: null, score: 0, gain: 0, spot: 0, asleep: false, missed: 0, late: false, medals: { best: 0, worst: 0 }, prizes: [], marks: {}, art: [], voice: null, noise: slot,
+    slot, pid, name: '', c: '#e5342b', cn: 'Red', d: null, wear: { plasters: 0, crown: false }, look: null, body: bodyOf(null), on: true, offAt: 0, bot: null, score: 0, gain: 0, spot: 0, asleep: false, missed: 0, quiet: 0, late: false, medals: { best: 0, worst: 0 }, prizes: [], marks: {}, art: [], voice: null, noise: slot,
     pad: null, padId: -1, held: false, heldAt: 0, fainted: false, taps: 0, aim: { a: Math.PI / 2, p: 0 }, choice: -1, choices: [], slide: 0.5, draft: null, words: '', done: false, touched: false, last: null,
   };
 }

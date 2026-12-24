@@ -17,6 +17,7 @@ const CSS = `
 .parcel .opt{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;min-width:0;overflow:hidden;padding:8px;font-size:clamp(22px,7vw,42px);line-height:1;font-weight:800;border:5px solid rgba(0,0,0,.25);transition:transform .06s}
 .parcel .opt canvas{flex:0 1 auto;min-height:0;max-width:78%;max-height:62%;object-fit:contain;pointer-events:none;background:#fffdf6;border-radius:16px;padding:4px;margin-bottom:6px}
 .parcel .opt.dn{transform:scale(.93)}
+@media (max-height:450px){.near .parcel .opt{flex-direction:row;gap:6px;padding:4px 6px;font-size:clamp(16px,4.7vw,26px)}.near .parcel .opt canvas{margin:0;max-height:100%;max-width:34%}}
 .parcel .names.gone .opt:not(.dn){opacity:.25}
 .parcel .knob b{display:block}
 .parcel .mine{display:none;margin:0 auto 4px;height:min(26vw,18vh);pointer-events:none}.parcel .mine canvas{height:100%;max-width:min(46vw,32vh);object-fit:contain}.parcel.idle .mine{display:block}.parcel.idle .knob{transition:transform .06s,box-shadow .06s}.parcel.idle .knob b{font-size:clamp(32px,10.5vw,68px)}

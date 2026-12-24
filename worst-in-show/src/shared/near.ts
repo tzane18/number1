@@ -38,6 +38,8 @@ export interface Near {
   trust?(p: Pass): void;
   /** that day has come: what to call when somebody wants to carry on from here, or null when this phone has no key or no line */
   heir?(): (() => void) | null;
+  /** this page is older than the one that everybody else gets now, which has this name */
+  renew?(to: string): void;
   /** somebody else carries on with the show of this phone, which is a guest from now on */
   resign?(code: string): void;
 }

@@ -28,7 +28,9 @@ const act: Stage = {
   step() { const dt = clock.step(); show.frame(dt); world.step(dt); hud.frame(); }, hear: h => show.hear(h), print: parts => show.print(parts),
   snap: () => show.snap(), load: text => show.place(text), leave: () => show.leave(), rush: on => sound.rush(on),
 };
-const lead = NEAR?.many === 'lead' ? new Lead(clock, () => show.snap(), () => show.net.pass) : null, follow = NEAR?.many === 'follow' ? new Follow(clock, world, act, (k, i) => NEAR!.ask!(k, i), p => NEAR!.trust!(p)) : null;
+/** which version of the show a page has: the name of its script */
+const version = (page: string) => /stage-\w+(?=\.js)/.exec(page)?.[0] ?? '', mine = version(document.documentElement.innerHTML);
+const lead = NEAR?.many === 'lead' ? new Lead(clock, () => show.snap(), () => show.net.pass, mine) : null, follow = NEAR?.many === 'follow' ? new Follow(clock, world, act, (k, i) => NEAR!.ask!(k, i), p => NEAR!.trust!(p), mine, () => void mixed()) : null;
 const beat = follow ?? (STEADY ? new Beat(clock, world, act) : null);
 if (follow) { opt.agree = text => follow.agree(text); opt.next = async () => (await follow.next()).free; }
 else if (beat) {
@@ -45,6 +47,13 @@ function explain(f: Follow, real: number) {
   const says = gone ? `The show runs on ${who ? `the phone of ${who}` : 'another phone'}, and it cannot be reached. ${carry ? 'Wait for it, or carry on from here.' : 'Ask them to open it again!'}` : clock.paused ? '' : hush > (on ? 4.5 : 12) ? `Waiting for ${who ?? 'the show'}.` : f.behind > 260 || (f.rushing && said) ? 'Catching up with the others.' : ''; if (says === said) return; said = says;
   word?.remove(); word = says ? h(gone ? 'div.pause.gone' : 'div.pause', null, h('b.show', null, 'One moment!'), says) : null; if (!word) return;
   if (carry) word.append(h('div', null, h('button.go.on', { onclick: carry }, `Carry on without ${who ?? 'them'}`))); hud.root.append(word);
+}
+/** The phone that runs the show has another version of it: one of the two pages has been open since before the last repairs, and they would play slightly different shows. */
+let asked = -1e9;
+async function mixed() {
+  if (performance.now() - asked < 60000) return; asked = performance.now();
+  const now = version(await fetch('/tv', { cache: 'no-store' }).then(r => (r.ok ? r.text() : ''), () => '')); if (!now) return;
+  if (now !== mine) NEAR!.renew!(now); else hud.toast(`${show.leader?.name ? 'The phone of ' + show.leader.name : 'The first phone'} still has an old page open. Reload it there once!`, '#ff7f1f', 12);
 }
 /** the leader tells the others what they have missed */
 function post() { if (lead && show) for (const l of lead.letters(performance.now())) show.net.tell(l.to, l.line); }
@@ -104,7 +113,7 @@ function gate(): Promise<void> {
     const go = () => { removeEventListener('keydown', key); void sound.unlock().then(() => sound.play('fanfare')); void awake(); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); el.remove(); ok(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
     const open = h('button.go', { onclick: go }, 'Open the doors'), hint = h('div', { style: 'font-size:calc(40*var(--u));opacity:.9' }, 'Put this on the biggest screen you have and turn the sound up');
-    const el = h('div.gate', null, h('h1.logo', { html: 'Worst<i>IN</i>Show' }), h('div', null, 'The most prestigious competition for terrible drawings'), open, hint, h('a', { href: '/host', target: '_blank', style: 'position:absolute;top:calc(34*var(--u));right:calc(44*var(--u));color:#ffe9b8;font-size:calc(32*var(--u))' }, 'How to host, and rosettes to print'));
+    const el = h('div.gate', null, h('h1.logo', { html: 'Worst<i>IN</i>Show' }), h('div', null, 'The most prestigious competition for terrible drawings'), open, hint, h('a.on', { href: '/host', target: '_blank', style: 'position:absolute;top:calc(34*var(--u));right:calc(44*var(--u));color:#ffe9b8;font-size:calc(32*var(--u))' }, 'How to host, and rosettes to print'));
     // a phone can be the big screen for people around a table, but most likely there is no television here
     if (matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 600) el.append(h('div.notv', null, h('a.go.on', { href: '/phones' }, 'No TV? Play on your phones'), h('a.go.on.pale', { href: '/solo' }, 'Only you?')));
     hud.root.append(el); addEventListener('keydown', key);

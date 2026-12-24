@@ -117,7 +117,7 @@ try {
   await tv.evaluate(() => { window.WebSocket = window.__WS; dispatchEvent(new Event('online')); }); ok('and it carries on by itself when the line is back', await until(() => tv.evaluate(() => !window.wis.clock.paused && !document.querySelector('.pause')), 9000));
   ok('on the phones as well', await until(async () => (await Promise.all(['Ben', 'Fay'].map(n => ph[n].locator('.paused, .lost').count()))).every(c => c === 0)));
   await tv.evaluate(() => window.wis.show.command('skip')); await sleep(250); ok('a skip is announced', await tv.locator('.toast').count() > 0);
-  await sleep(1500); await tv.evaluate(() => window.wis.show.command('end')); ok('ending the show ends the evening', await until(() => tv.evaluate(() => window.wis.show.phase === 'end' && document.body.innerText.includes('Back to the green in')), 15000)); await sleep(1200); await tv.screenshot({ path: join(out, 'ended.png') });
+  await sleep(1500); await tv.evaluate(() => window.wis.show.command('end')); ok('ending the show ends the evening', await until(() => tv.evaluate(() => window.wis.show.phase === 'end' && document.body.innerText.includes('Back to the start in')), 15000)); await sleep(1200); await tv.screenshot({ path: join(out, 'ended.png') });
   await tv.evaluate(() => { window.wis.clock.speed = 6; }); ok('and leads back to the green, not into another show', await until(() => tv.evaluate(() => window.wis.show.phase === 'lobby'), 15000), await tv.evaluate(() => window.wis.show.phase + ' ' + window.wis.show.now));
   ok('without a single error', (await tv.evaluate(() => window.wis.show.errors)).length === 0, await tv.evaluate(() => window.wis.show.errors));
 

@@ -126,7 +126,9 @@ async function evening(g: Game) {
     /** how far from the beat, after taking off what is only the room, the phone or a habit. For somebody with a helping hand it counts a little less */
     const miss = (d: Dancer, e: number) => Math.abs(e - lag - d.own) * g.kind(d.p, 1, 0.72);
     const pose = (d: Dancer, b: Beat, off: number) => { if (d.st === 'stuck' || d.st === 'fly' || d.st === 'star') return; d.l.strike(b.m, b.side, b.m === 'duck' ? (gap / 1000) * 1.55 + SLOW : (gap / 1000) * 0.5, off); if (b.m !== 'duck') d.hop = 0.12; if (ice) d.sv += b.side * (off ? 4.6 : 3) * sc; };
+    /** whoever hammers hits every beat somewhere, and nobody can learn anything from that */ const taps = new Map<Dancer, number>();
     const judge = (d: Dancer, t: number) => {
+      taps.set(d, (taps.get(d) ?? 0) + 1);
       const c = g.level > 0 ? lag + d.own : 0; // where the beats are close together, a slow phone must not hit the next one
       let b: Beat | null = null, e = 1e9; for (const q of beats) { const x = t - q.t; if (Math.abs(x - c) < Math.abs(e - c) && Math.abs(x - c) < WINDOW && (q.res.get(d) ?? null) === null) { e = x; b = q; } }
       if (!b) { d.hop = 0.16; if (d.st === 'star') solo(d); return; }
@@ -208,13 +210,13 @@ async function evening(g: Game) {
       for (let b = 0; b < bars; b++) cue(start + (b * 4 - 0.35) * gap, () => pattern.forEach((_, k) => S.star(k, 0)));
       for (const d of ds) if (d.p.bot) { const q = d.p.bot; d.plan = made.filter(b => !g.rng.chance(0.015 + (1 - q.skill) * 0.15 + (b.m === 'duck' ? 0.05 + (1 - q.nerve) * 0.14 : 0))).map(b => ({ t: b.t + d.lean + g.rng.bell() * (55 + (1 - q.skill) * 380) * AIM })).sort((a, b) => a.t - b.t); }
       const own = new Map(ds.map(d => [d.p, Math.round(lag + d.own)])), beats1 = [...pattern.map(x => x - 4), ...made.map(b => (b.t - start) / gap)];
-      g.pads(p => ({ k: 'beat', label, t0: start, gap, beats: beats1, lean: own.get(p) ?? 0 })); // the rings meet during the demonstration too: practice that nobody marks
+      g.pads(p => ({ k: 'beat', label, t0: start, gap, beats: beats1, lean: own.get(p) ?? 0, near: OFF / g.kind(p, 1, 0.72) })); // the rings meet during the demonstration too: practice that nobody marks
       return made;
     };
     const show = (moves: Move[], pattern: number[], start: number) => { pattern.forEach((x, k) => { const t = start + x * gap, m = moves[k % moves.length]!; onBeat(t, 'drum', { vol: 0.9 }); onBeat(t, 'clap', { vol: 0.5 }); cue(t, () => { S.star(k, 1); teach.forEach((l, i) => l.strike(m, (k % 2 ? -1 : 1) * (i ? -1 : 1), (gap / 1000) * 0.6)); }); }); };
-    const learn = () => { const m = ds.filter(d => !d.p.bot).map(d => d.errs.filter((e): e is number => typeof e === 'number').sort((a, b) => a - b)).filter(l => l.length > 2).map(l => l[l.length >> 1]!).sort((a, b) => a - b); if (m.length) lag = clamp(m[m.length >> 1]!, -150, 180);
+    const learn = () => { const fair = (d: Dancer) => (taps.get(d) ?? 0) <= counted * 2 + 4, m = ds.filter(d => !d.p.bot && fair(d)).map(d => d.errs.filter((e): e is number => typeof e === 'number').sort((a, b) => a - b)).filter(l => l.length > 2).map(l => l[l.length >> 1]!).sort((a, b) => a - b); if (m.length) lag = clamp(m[m.length >> 1]!, -150, 180);
       // somebody who is always a little late is a dancer with a style, not a bad dancer: most of a steady habit is forgiven
-      for (const d of ds) { const l = d.errs.filter((e): e is number => typeof e === 'number').map(e => e - lag).sort((a, b) => a - b); if (l.length > 3) d.own = clamp(l[l.length >> 1]! * 0.75, -110, 110); } };
+      for (const d of ds) if (!fair(d)) d.own = 0; else { const l = d.errs.filter((e): e is number => typeof e === 'number').map(e => e - lag).sort((a, b) => a - b); if (l.length > 3) d.own = clamp(l[l.length >> 1]! * 0.75, -110, 110); } };
     /** 0..100, how much of the dance they were in step for */
     const mark = (d: Dancer, from = 0) => { let s = 0, k = 0; for (let i = from; i < index; i++) { const e = d.errs[i]; k++; if (typeof e === 'number') { const a = miss(d, e); s += a <= TOP ? 1 : a >= NIL ? 0 : 1 - (a - TOP) / (NIL - TOP); } } return k ? (s / k) * 100 : 0; };
     const W = wide(), tutor = { x: S.podX + 0.8, y: 3.6 + P.lift, z: S.podZ + 11 + P.lift * 2, lx: S.podX, ly: 2.95 + P.lift * 0.55, lz: S.podZ, fov: 30 };

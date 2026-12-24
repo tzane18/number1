@@ -209,7 +209,7 @@ function askCode(err = '') {
   box.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   // somebody who opens the short address on a laptop is most likely the one who is setting up the television
   const desk = innerWidth >= 900 && matchMedia('(pointer: fine)').matches;
-  show(h('div.join', null, logo(), desk ? h('div.mid', null, 'Is this the big screen that everybody will look at?') : null, desk ? h('a.btn.go', { href: '/tv' }, 'Yes, open the show here') : null, h('div.mid', null, desk ? 'Or join in with the four letters from the TV' : 'Type the four letters from the TV'), box, h('div.err', null, err), press(h('button.btn' + (desk ? '.pale' : '.go'), null, 'Join'), go), desk ? null : h('div.small', null, 'No TV open yet? On the big screen go to ', h('b', null, location.host + '/tv')), h('a.btn.pale', { href: '/phones' }, 'No TV? Play on your phones'), h('a.btn.pale', { href: '/solo' }, 'Play alone here')), 'plain');
+  show(h('div.join', null, logo(), desk ? h('div.mid', null, 'Is this the big screen that everybody will look at?') : null, desk ? h('a.btn.go', { href: '/tv' }, 'Yes, open the show here') : null, h('div.mid', null, desk ? 'Or join in with the four letters of the show' : 'Type the four letters of the show'), box, h('div.err', null, err), press(h('button.btn' + (desk ? '.pale' : '.go'), null, 'Join'), go), desk ? null : h('div.small', null, 'No TV open yet? On the big screen go to ', h('b', null, location.host + '/tv')), h('a.btn.pale', { href: '/phones' }, 'Start a show without a TV'), h('a.btn.pale', { href: '/solo' }, 'Play alone here')), 'plain');
   if (!desk) setTimeout(() => box.focus(), 60);
 }
 
@@ -265,7 +265,7 @@ function connect() {
   link?.stop();
   me = null; padId = -1; early = null; selfie = null;
   const looking = h('div.mid', null, NEAR ? 'One moment…' : 'Finding the room…'); show(h('div.join', null, logo(), looking), 'plain');
-  if (!ALONE) setTimeout(() => { if (looking.isConnected) looking.textContent = NEAR ? (tvHere || !link?.up ? 'Still looking. Is this phone online?' : 'The show is on somebody else’s phone, and they are looking at something else. Tell them to open it again!') : 'Still looking. Is this phone online? If it is, the TV knows what is wrong.'; }, 7000);
+  if (!ALONE) setTimeout(() => { if (looking.isConnected) looking.textContent = NEAR ? (link?.up ? 'The show is on somebody else’s phone, and they are looking at something else. Tell them to open it again!' : 'Still looking. Is this phone online?') : 'Still looking. Is this phone online? If it is, the TV knows what is wrong.'; }, 7000);
   // whoever ran the show does not come. A phone that has been in it before can do that just as well
   if (NEAR?.heir) setTimeout(() => { const carry = looking.isConnected && !tvHere ? NEAR!.heir!() : null; if (carry) looking.after(press(h('button.btn.go', null, 'Carry on from here'), carry)); }, 20000);
   link = new Link(() => `${wsBase()}/ws/${code}?role=phone&pid=${pid}`, {
@@ -273,8 +273,9 @@ function connect() {
     status(up) { app.classList.toggle('off', !up); if (up) document.querySelector('.lost')?.remove(); else if (me && !document.querySelector('.lost')) setTimeout(() => { if (link && !link.up && me && !document.querySelector('.lost')) app.append(h('div.card.lost', null, 'Reconnecting. Your seat is safe.')); }, 1200); },
     wedged() { location.reload(); },
     refused(c) {
+      me = null; // no card about a lost line on top of this
       if (c === CLOSE.REPLACED) show(h('div.join', null, logo(), h('div.mid', null, 'You are playing in another tab on this phone.'), press(h('button.btn.go', null, 'Play here instead'), () => { /* the show has moved away as well */ if (NEAR?.many === 'lead') parent.location.reload(); else connect(); })), 'plain');
-      else askCode(c === CLOSE.NO_ROOM ? (NEAR ? 'There is no show with this link any more.' : 'No show with that code. Check the TV!') : c === CLOSE.FULL ? 'That room is completely full.' : 'That did not work. Try again?');
+      else askCode(c === CLOSE.NO_ROOM ? (NEAR ? 'There is no show with this link any more.' : 'No show with these letters. Check them again!') : c === CLOSE.FULL ? 'That room is completely full.' : 'That did not work. Try again?');
     },
     text(raw) {
       if (raw === 'H0' || raw === 'H1') {

@@ -174,7 +174,10 @@ export class Sound {
   private recording(k: Say): Promise<AudioBuffer | null> {
     const c = this.clip(k), id = (k.line ? 'l/' : 'n/') + (k.line ?? k.name); if (!c || !this.ctx) return Promise.resolve(null);
     let p = this.spoken.get(id);
-    if (!p) { p = this.slice(`/audio/voice/${c[0]}.bin`, c[1], c[2]); this.spoken.set(id, p); void p.then(b => { if (!b) this.spoken.delete(id); }); }
+    if (p) this.spoken.delete(id); /* and in again at the end, so that the oldest come first */ else { p = this.slice(`/audio/voice/${c[0]}.bin`, c[1], c[2]); void p.then(b => { if (!b) this.spoken.delete(id); }); }
+    this.spoken.set(id, p);
+    // one line takes about 0.4 MB once it is unpacked, and a phone has no room for a whole evening of them. An event has fewer than 50
+    while (this.spoken.size > (NEAR ? 90 : 400)) this.spoken.delete(this.spoken.keys().next().value!);
     return p;
   }
   private packs = new Map<string, Promise<ArrayBuffer | null>>();

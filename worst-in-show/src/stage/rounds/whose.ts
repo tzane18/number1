@@ -190,7 +190,7 @@ const whose: Round = {
 
       // ---------------------------------------------------------- guess
       sitter = who; t0 = g.now * 1000; open = true; late = false; const end = t0 + T * 1000, mine = (p: Player) => owners.includes(p);
-      g.pads(p => (mine(p) ? { k: 'btn', mode: 'tap', label: 'THROW CUSTARD!', sub: 'It is YOU. Look innocent.', note: 'Every wrong guess pays you', tone: '#ffc61a' } : { k: 'pick', ask: 'Whose creature is this?', opts: of.get(p)!.opts.map(o => ({ t: o.label, c: o.c, d: o.d })), pics: t0 + T * g.tough(100, 400, 750) * g.kind(p, 1, 0.7), cols: of.get(p)!.opts.length > 5 ? 2 : 1, change: false, end })); // the drawings come later, for everybody who cannot read: by then the quick ones have the points
+      g.pads(p => (mine(p) ? { k: 'btn', mode: 'tap', label: 'THROW CUSTARD!', sub: 'It is YOU. Look innocent.', note: 'Every wrong guess pays you', tone: '#ffc61a' } : { k: 'pick', ask: 'Whose creature is this?', opts: of.get(p)!.opts.map(o => ({ t: o.label, c: o.c, d: o.d })), pics: t0 + T * g.tough(100, 400, 750) * g.kind(p, 1, 0.7), cols: of.get(p)!.opts.length > 3 ? 2 : 1, change: false, end })); // the drawings come later, for everybody who cannot read: by then the quick ones have the points
       const guessing = guests.filter(q => !mine(q.p)); g.fx(guessing.map(q => q.p), { v: [30] }); for (const o of owners) g.fx(o, { m: 'It is YOU!', sub: 'Look innocent.', v: [30, 60, 30, 60, 30], ms: 1200 }); g.hud.timer(g.now + T);
       let step = 0; const quickest = 2.2; let allIn = 0;
       await g.loop((dt, t) => {

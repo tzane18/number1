@@ -562,7 +562,8 @@ const climb: Round = {
     await g.wait(0.8); await epilogue(g, c);
 
     // ---------------------------------------------------------------- decide
-    const order = g.rank(p => { const f = of.get(p)!; return f === c ? 1e9 : (f.lv === LAST + 1 && f.st !== 'swim' ? 1e6 : 0) + (f.arr ? 1e5 - f.arr * 100 : 0) + f.up * 100 + f.best + f.out * 0.001; });
+    // whoever has reached the top is told "1st UP!", "2nd UP!", so that is how they come in. Ledges only count for all the others
+    const order = g.rank(p => { const f = of.get(p)!; return f === c ? 1e9 : (f.lv === LAST + 1 && f.st !== 'swim' ? 1e8 : 0) + (f.arr ? 1e6 - f.arr * 1000 : f.up * 100 + f.best + f.out * 0.001); });
     const real = g.cast.map(p => of.get(p)!), sad = real.filter(f => f !== c && f.how > 0).sort((a, b) => b.how - a.how || a.up - b.up)[0] ?? real.filter(f => f !== c).pop() ?? fs.filter(f => f !== c).pop();
     // the reason on the prize card: something true, and never the same sentence twice in an evening
     const most = Math.max(...fs.map(f => f.up)), swallowed = c.dips === 2 ? 'twice' : `${words(c.dips)} times`, why: string[] = [], any = ['Took the only good seat in the house', 'One tower, one throne, one very pleased bottom', 'Sat down, and nobody could stop them', 'Now rules a tower, a throne and a lot of custard', 'Got the chair, and custard for the whole family', 'Climbs like a cupboard, sits like a monarch', 'The throne is still warm, and it is theirs', 'Not the tidiest way up, but the only one that counted'];
