@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BUSH, CLOUD, DOT, REGINALD } from '../../content/cast';
 import { clamp, damp, lerp, Rng, smooth } from '../../shared/rng';
 import type { Game, Round } from '../game';
-import { isHouse, type Player } from '../players';
+import type { Player } from '../players';
 import { h } from '../ui/hud';
 import { bunting, disc, ground, hill, paint, sign, slab, TINT, type Prop } from '../world/kit';
 import type { Puppet } from '../world/puppet';
@@ -73,7 +73,7 @@ const spend = (key: string, i: number) => { seen[key]![i]!++; };
 let sights: { o: Prop; dx: number; dy: number }[][] = [], beasts: Puppet[] = [], boat: THREE.Group, rain: Rain | null = null, flashes: THREE.Mesh | null = null;
 
 const pin: Round = {
-  id: 'pin', name: 'Hang On!', how: 'Hold on for points. Somebody has a pin.', mood: 'nerve', thumb: 'btn', min: 3, max: 40, secs: 65, music: 'waltz', light: 'day',
+  id: 'pin', name: 'Hang On!', how: 'Hold on for points. Somebody has a pin.', mood: 'nerve', thumb: 'btn', min: 2, max: 40, secs: 65, music: 'waltz', light: 'day',
   editions: [
     { id: 'storm', name: 'The Storm', note: 'Only lightning shows who is still holding on.' },
     { id: 'two', name: 'Two Pins', note: 'Two pins. One of them is rubber.' },
@@ -143,8 +143,8 @@ const pin: Round = {
 
   async play(g) {
     const w = g.world, n = g.players.length, storm = g.edition === 'storm', two = g.edition === 'two', soft = g.edition === 'castle';
-    // three people hold the pin twice each, six hold it once each, everybody else gets five rides
-    const crew = g.people.length, rides = crew === 3 || crew === 6 ? 6 : 5, secret = two ? -1 : g.rng.int(1, rides - 2);
+    // two or three people hold the pin twice each, six hold it once each, everybody else gets five rides
+    const crew = g.people.length, rides = crew === 2 || crew === 3 || crew === 6 ? 6 : 5, secret = two ? -1 : g.rng.int(1, rides - 2);
     let phase: 'gather' | 'fly' | 'dive' | 'after' | 'end' = 'gather', cy = 0, alt = 0, t0 = 0, span = 10, worthTop = 100, hour: Hour = 'day', skyK = 1, diveFrom = 0, diveT = 0, ride = 0, close = 0, hidden = false, last = false;
     const veg: Veg[] = [], sky = new THREE.Color(), cA = new THREE.Color(), cB = new THREE.Color(), skyNow: Record<number, THREE.Color> = { 0: new THREE.Color(SKY.day[0]), 1: new THREE.Color(SKY.day[1]), 2: new THREE.Color(SKY.day[2]) };
     const disasters: { r: Rider; weight: number; why: string }[] = [];
@@ -155,7 +155,7 @@ const pin: Round = {
       const x = (i - (n - 1) / 2) * Math.min(2 * SC, 19 / n); u.place(x, DECK, i % 2 ? -1.3 : -0.2);
       return { p, u, st: 'deck', since: 0, x, y: DECK, z: i % 2 ? -1.3 : -0.2, vx: 0, vy: 0, rig: rigs[0]!, slot: 0, tier: 0, low: 0, strap: s, sw: 0, swv: 0, from: [0, 0, 0], off: 0, want: 3, tx: 0, tz: 4, score: 0, pins: 0, falls: 0, cows: 0, saves: 0, peak: 0, got: 0, secret: false, pants: o, mood: 'idle' };
     });
-    const by = new Map(all.map(r => [r.p, r])), people = all.filter(r => g.people.includes(r.p));
+    const by = new Map(all.map(r => [r.p, r])), people = all.filter(r => g.people.includes(r.p)), staff = all.filter(r => !people.includes(r)), cast = all.filter(r => g.cast.includes(r.p));
     const reg = w.extra(REGINALD, '#24305e'), dot = w.extra(DOT, '#e5342b'), ducks = [0, 1, 2].map(() => w.extra(DUCK, '#ff8a1f', 160)); let hat: Rider | null = null;
     reg.scale = 0.98; dot.scale = 0.92; ducks.forEach(d => { d.scale = 0.5; });
     /** whatever the bottom is made of flies up */
@@ -250,7 +250,7 @@ const pin: Round = {
       const q = k.pin; q.got = 0;
       if (k.fake && !k.fakeDone) g.pad(k.fake.p, { k: 'btn', mode: 'tap', label: 'WAVE!', sub: 'Nobody asked about yours', tone: '#6a3b73', note: `Your points: ${k.fake.score}` });
       if (k.state === 'pop') {
-        k.pot = pot; q.got = pot; q.score += pot; if (lost.length && !isHouse(q.p) && (!feat || pot > feat.got)) feat = { r: q, got: pot, victims: lost.length };
+        k.pot = pot; q.got = pot; q.score += pot; if (lost.length && !g.extra(q.p) && (!feat || pot > feat.got)) feat = { r: q, got: pot, victims: lost.length };
         if (q.secret) { set(q, 'pants'); q.vy = 1.5; unmask(k); w.untag(q.u); g.spot(q.p, `It was ${q.p.name}! +${pot}`, 3); void g.say('pin.reveal', { p: q.p, now: true }).catch(() => {}); g.play('sting'); } else { name(q, `${q.p.name} +${pot}`, 3.4, NB === 3 ? 0.95 : 1.15); if (lost.length && !last) void g.say('pin.bang', { p: q.p }).catch(() => {}); }
         g.pad(q.p, { k: 'btn', mode: 'tap', label: 'GLOAT!', sub: pot ? `You took ${pot} points` : 'They all let go in time', tone: '#f5b52e', note: `Your points: ${q.score}` }); g.fx(q.p, { m: '+' + pot, sub: pot ? 'No regrets' : 'You popped nobody', s: 'win', v: [60, 40, 60], ms: 1400 });
         if (pot) g.play('coin'); if (pot && !q.secret) q.u.mood = 'cheer';
@@ -438,8 +438,10 @@ const pin: Round = {
       if (last && late !== rigs) { rigs = late; use(layB); onlyThese(); for (const r of all) { r.u.scale = SC; r.u.punch(0.3); } }
       for (const q of sight) q.o.mesh.visible = false; const sg = sightAt[ride % sightAt.length]!; spend('sight', sg); sight = sights[sg]!; sightOn = false; sightV = coin(g);
       scareT = ride ? span * g.rng.range(0.3, last ? 0.42 : 0.6) : 1e9; scare = scareAt[ride % 3]!; scareStep = 0; if (ride) spend('scare', scare); wave = false; fell = 0; unseen.length = 0;
-      // ---- whoever is furthest behind gets the pin, and never a house contestant: there is nobody in the room to shout at. It is called justice
-      const want = two ? 2 : NB, pool = people.filter(awake), able = pool.length >= want ? pool : all, few = g.rng.shuffle([...able]).sort((a, b) => a.pins - b.pins || (ride ? a.score - b.score : a.p.spot - b.p.spot)), holders = two ? g.rng.shuffle(few.slice(0, 2)) : few.slice(0, NB), rest = g.rng.shuffle(all.filter(r => !holders.includes(r)));
+      // ---- whoever is furthest behind gets the pin, and never a house contestant: there is nobody in the room to shout at. It is called justice.
+      // only when there are one or two of you does the house hold a pin as well, or nobody would ever have to be afraid of it
+      const want = two ? 2 : NB, pool = people.filter(awake), least = (l: Rider[], k: number) => g.rng.shuffle([...l]).sort((a, b) => a.pins - b.pins || (ride ? a.score - b.score : a.p.spot - b.p.spot)).slice(0, k);
+      const ours = crew > 2 || staff.length < want ? want : crew === 1 ? ride % 2 : two ? 1 : Number(ride % 3 !== 2), able = pool.length >= ours ? [...least(pool, ours), ...least(staff, want - ours)] : least(all, want), holders = two ? g.rng.shuffle(able) : able, rest = g.rng.shuffle(all.filter(r => !holders.includes(r)));
       const groups: Rider[][] = rigs.map(() => []); rest.forEach((r, i) => groups[i % NB]!.push(r)); if (hidden) holders.forEach((r, i) => groups[i]!.splice(g.rng.int(0, groups[i]!.length), 0, r));
       const closeUp = NB === 1 && !hidden && !two; phase = 'gather'; cy = 0; hat = null; close = g.now + (closeUp ? 1.05 : 0.1);
       // the rubber pin must not always be on the same side
@@ -510,12 +512,12 @@ const pin: Round = {
       let laughed = false; await g.loop((_, t) => { if (!laughed && phase === 'after' && all.some(r => r.st === 'swim')) { laughed = true; g.play('laugh', { delay: 0.35, vol: 0.8 }); } return (t > 1.2 && !busy()) || t > 4; });
       if (last) { g.sound.dip(1, 0.3); if (m && !cows) void g.say('pin.bang', { p: rigs[0]!.pin.p }).catch(() => {}); }
       if (cows) void g.say('pin.sat', { p: rigs.find(k => k.cowOn)!.pin.p }).catch(() => {});
-      const lead = [...people].sort((a, b) => b.score - a.score)[0]!; if (lead.score > 0 && !last) g.hud.prompt(`${lead.p.name} leads with ${lead.score}`, undefined, true);
+      const lead = [...cast].sort((a, b) => b.score - a.score)[0]!; if (lead.score > 0 && !last) g.hud.prompt(`${lead.p.name} leads with ${lead.score}`, undefined, true);
       await g.wait(last ? 1.9 : cows ? 1.5 : m ? (soft ? 1.6 : 1.2) : 0.9); if (!last) g.hud.prompt(null);
     }
 
     // ------------------------------------------------------------ the reckoning
-    const order = g.rank(p => by.get(p)!.score), /* prizes go to people in the room, so a house robot in front is politely ignored */ first = order.map(o => o.filter(p => !isHouse(p))).find(o => o.length) ?? order[0]!, champ = by.get(first[0]!)!; g.rest('Look at the TV!'); g.sound.hurry(1);
+    const order = g.rank(p => by.get(p)!.score), /* prizes go to people in the room, so a house robot in front is politely ignored */ first = order.map(o => o.filter(p => !g.extra(p))).find(o => o.length) ?? order[0]!, champ = by.get(first[0]!)!; g.rest('Look at the TV!'); g.sound.hurry(1);
     // the winner steps forward, wherever tonight has left them
     for (const q of all) { w.untag(q.u); if (q === champ) continue; q.mood = 'idle'; if (q.st === 'deck') q.tz = -1.5; }
     champ.tx = Math.max(-2.4, Math.min(-0.6, Math.abs(rigs[0]!.px) - 3.4 * SC)); champ.tz = 0.35;
@@ -527,7 +529,7 @@ const pin: Round = {
     await g.hush(1.1); phase = 'end'; champ.mood = 'cheer';
     const cu = champ.u; w.look({ x: cu.x - 1, y: cu.y + 1 + 2 * SC, z: cu.z + 3 + 6 * SC, lx: cu.x, ly: cu.y + 1.45 * SC, lz: cu.z, fov: 30 }, 0.6); await g.wait(0.4);
     g.hit(cu, 2, champ.p.c); g.play('win'); g.play('cheer'); w.bits.confetti(cu.x, cu.y + 6, 2, 10, 120); w.tag(cu, `${champ.p.name} ${champ.score}`, { c: champ.p.c, size: 1.4 }); await g.wait(1.8);
-    const bad = disasters.filter(d => !first.includes(d.r.p) && !isHouse(d.r.p)).sort((a, b) => b.weight - a.weight)[0], hero = feat as { r: Rider; got: number; victims: number } | null;
+    const bad = disasters.filter(d => !first.includes(d.r.p) && !g.extra(d.r.p)).sort((a, b) => b.weight - a.weight)[0], hero = feat as { r: Rider; got: number; victims: number } | null;
     const best = hero && hero.r === champ && hero.got > champ.score * 0.45 ? `Popped ${hero.victims === 1 ? 'one relative' : hero.victims + ' relatives'} for ${hero.got} points` : champ.falls === 0 && champ.score > 0 ? `${champ.score} points and never fell once` : champ.score > 0 ? `${champ.score} points, one thumb` : soft ? 'Nobody scored. Everybody bounced' : 'Nobody scored. Everybody is damp';
     // the number worth beating: how high you dared to go and still got off
     g.finish({ order, best, worst: bad ? { p: bad.r.p, why: bad.why } : undefined, marks: { of: new Map(people.filter(r => r.peak > 0).map(r => [r.p, Math.round(r.peak * 10) / 10])), say: v => `let go at ${v.toFixed(1)} metres` } });

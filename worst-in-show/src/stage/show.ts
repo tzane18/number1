@@ -32,6 +32,7 @@ export interface Options {
   code?: string; seed?: number; events: number;
   /** for tests: which edition is on, how far the evening has come, what the grand final has been given */ edition?: string; venue?: number; traps?: string[]; played?: string[];
   /** let house contestants fill the stage even in automated tests of single events */ fill?: boolean;
+  /** for tests: difficulty and length from -1 to 1, and names of people who get a helping hand */ level?: number; length?: number; help?: string[];
 }
 /** Honours for the people in between. All of them are true. */
 const MIDDLING = ['Most Adequate', 'Exactly in the Middle', 'Best at Not Being Worst', 'Completely Acceptable', 'Present Throughout'];
@@ -400,6 +401,7 @@ export class Show {
     g.players = all.filter(p => this.here(p)); if (g.players.length < 2) g.players = [...all]; this.sound.room = this.people.length;
     g.result = null; g.onInput = null; g.botPlay = null; g.robotArt = null; g.rng = new Rng((this.opt.seed ?? Math.floor(Math.random() * 1e9)) + this.at * 77 + this.shows * 1009);
     const t0 = this.clock.now, before = new Map(all.map(p => [p, p.score])), ed = this.twist(r), rec = this.records[r.id];
+    g.level = this.opt.level ?? 0; g.length = this.opt.length ?? 0; if (this.opt.help?.length) for (const p of all) p.help = this.opt.help.includes('*') || this.opt.help.includes(p.name);
     g.edition = ed?.id ?? ''; g.venue = this.venue().i; g.played = this.prog.slice(0, this.at).map(q => q.id); if (!final) g.traps = []; else if (this.opt.traps?.length) g.traps = this.opt.traps.map((what, i) => ({ p: all[i % all.length]!, what: what as Trap })); if (this.opt.played?.length) g.played = this.opt.played;
     if (this.idea) { no += `, ${this.idea}’s idea`; this.idea = ''; }
     const ok = await this.part(r.id, async () => {

@@ -83,6 +83,22 @@ export class Game {
   played: string[] = [];
   /** traps for the grand final, each chosen by somebody who was Worst in Show tonight. Label them: "Goose, by Ruth" */
   traps: { p: Player; what: Trap }[] = [];
+  /** how hard it should be: -1 gentle, 0 as it was made, 1 brutal. Events read it with `tough` */
+  level = 0;
+  /** how long it should take: -1 quick, 0 as it was made, 1 long. Events read it with `span` */
+  length = 0;
+  /** One value for each difficulty. The one in the middle is the game as it was made. */
+  tough<T>(gentle: T, normal: T, brutal: T): T { return this.level < 0 ? gentle : this.level > 0 ? brutal : normal; }
+  /** One value for each length. */
+  span<T>(quick: T, normal: T, long: T): T { return this.length < 0 ? quick : this.length > 0 ? long : normal; }
+  /** Somebody small, or somebody who would rather not, may ask for a helping hand: their own rules are a little kinder, and nobody is told. */
+  kind<T>(p: Player, usual: T, helped: T): T { return p.help ? helped : usual; }
+  /**
+   * What an event remembers from one time to the next, such as the riddles that have been used. Plain data only (no Map, no Set):
+   * it is copied to other screens. Change what you get, it is the original.
+   */
+  memo<T extends object>(key: string, fresh: () => T): T { return (this.memory[key] ??= fresh()) as T; }
+  memory: Record<string, object> = {};
   /** set by a round to react the instant a thumb moves */
   onInput: ((p: Player, i: Input) => void) | null = null;
   /** set by a round to make robots play it properly. Return true when handled, false to use the general one */

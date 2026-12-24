@@ -38,7 +38,7 @@ const NOTES = ['BACK IN|5 MINUTES', 'OUT TO|LUNCH', 'GONE|FISHING', 'IT WAS|NOT 
 let start: Doodle = SCRIBBLES[0]!, big: Work, stains: Stains, reg: Puppet, dot: Puppet, loo: ReturnType<typeof lavatory>, hall: ReturnType<typeof rotunda>, line: ReturnType<typeof endless> | null = null, bays = 1;
 
 const scribble: Round = {
-  id: 'scribble', name: 'You Do the Rest', how: 'Turn this scribble into something.', mood: 'art', thumb: 'draw', min: 5, max: 40, secs: 68, music: 'draw', light: 'theatre',
+  id: 'scribble', name: 'You Do the Rest', how: 'Turn this scribble into something.', mood: 'art', thumb: 'draw', min: 2, max: 40, secs: 68, music: 'draw', light: 'theatre',
   editions: [
     { id: 'shut', name: 'With Your Eyes Shut', note: 'Your pen leaves no ink until the end.' },
     { id: 'one', name: 'One Line Only', note: 'Lift your finger and it is finished.' },
@@ -87,7 +87,7 @@ const scribble: Round = {
   },
 
   async play(g) {
-    const w = g.world, n = g.players.length, r = g.rng, walkers: Walker[] = [], flying: Shot3[] = [], works: Work[] = [big]; const rule = (['shut', 'one', 'turn'] as const).find(x => x === g.edition) ?? null, jury = g.people; let star: Work | null = null, phase: 'draw' | 'show' | 'vote' | 'end' = 'draw', victim: Puppet | null = null, soaked: Puppet | null = null;
+    const w = g.world, n = g.players.length, r = g.rng, walkers: Walker[] = [], flying: Shot3[] = [], works: Work[] = [big]; const rule = (['shut', 'one', 'turn'] as const).find(x => x === g.edition) ?? null, /** a handful of people would know every line on the wall and have nobody to vote for, so there the house contestants hang, vote and count as well */ few = g.people.length < 5, jury = few ? g.players : g.people, artists = new Set(g.people); let star: Work | null = null, phase: 'draw' | 'show' | 'vote' | 'end' = 'draw', victim: Puppet | null = null, soaked: Puppet | null = null;
     const say = (k: string, o = {}) => void g.say(k, o).catch(() => {});
 
     // ------------------------------------------------------------ people
@@ -233,7 +233,7 @@ const ASK = 'Turn this scribble into something!', SECS = n > 20 ? 24 : 26;
     void g.hud.open().catch(() => {}); say('scribble.open', { now: true });
 
     // ------------------------------------------------------------ 3. look at it
-    const shows = bays === 1 ? 2 : 1, dull = (e: Entry) => Number(!jury.includes(e.p)) * 4 + Number(!!e.p.bot) * 2 + Number(e.d.s.length <= start.s.length), queue = [...entries].sort((a, b) => dull(a) - dull(b) || a.p.spot - b.p.spot || r.next() - 0.5);
+    const shows = bays === 1 ? 2 : 1, dull = (e: Entry) => Number(!artists.has(e.p)) * 4 + Number(!!e.p.bot) * 2 + Number(e.d.s.length <= start.s.length), queue = [...entries].sort((a, b) => dull(a) - dull(b) || a.p.spot - b.p.spot || r.next() - 0.5);
     for (let b = 0; b < bays; b++) {
       const mine = entries.filter(e => e.bay === b), stars = queue.filter(e => e.bay === b).slice(0, bays > 2 && b > 0 && b < bays - 1 ? 0 : shows), step = Math.min(0.22, (bays > 2 ? 0.55 : 1.0) / mine.length);
       if (b) { gather(b); shot(b, 0.7); await g.wait(0.5); } else await g.wait(0.65);
@@ -256,9 +256,9 @@ const ASK = 'Turn this scribble into something!', SECS = n > 20 ? 24 : 26;
     await g.wait(0.2);
 
     // ------------------------------------------------------------ 4. two votes, never for your own
-    // house contestants hang on the wall and get pelted, but only real people vote, and only real people can win or be flushed
-    const real = entries.filter(e => jury.includes(e.p)), runners = real.length > 1 ? real : entries;
-    phase = 'vote'; const ring = r.shuffle(real.length > 2 ? real : entries), m = ring.length, K = Math.min(m - 1, 6), off = r.shuffle(Array.from({ length: m - 1 }, (_, i) => i + 1)).slice(0, K), thinned = new Map(entries.map(e => [e, light(e.d)]));
+    // house contestants hang on the wall and get pelted, but from five people on only real people vote, and only somebody who plays alone can lose to the house
+    const real = entries.filter(e => artists.has(e.p)), runners = real.length > 1 ? real : entries;
+    phase = 'vote'; const ring = r.shuffle(few ? entries : real), m = ring.length, K = Math.min(m - 1, 6), off = r.shuffle(Array.from({ length: m - 1 }, (_, i) => i + 1)).slice(0, K), thinned = new Map(entries.map(e => [e, light(e.d)]));
     // everybody looks the same distance round the ring, so each work is seen exactly as often as any other
     ring.forEach((e, i) => seenBy.set(e.p, off.map(o => ring[(i + o) % m]!)));
     const opts = (p: Player) => seenBy.get(p)!.map(e => ({ d: thinned.get(e), t: e.title }));
@@ -345,7 +345,7 @@ w.look({ z: 18, y: 5.8, ly: 5.15 }, 0.8); const bow = async () => { await g.wait
     }
 
     const rest = g.rank(p => { const e = entries.find(q => q.p === p)!; return e.museum + e.loo; }, entries.filter(e => e !== best).map(e => e.p));
-    const kept = entries.filter(e => e.museum > 0 && jury.includes(e.p));
+    const kept = entries.filter(e => e.museum > 0 && artists.has(e.p));
     g.finish({
       order: [[best.p], ...rest],
       best: !best.museum ? 'Chosen by Sir Reginald, with his eyes closed' : tied ? `${votes(best.museum)}, and one from Sir Reginald` : `${votes(best.museum)}. The museum has paid in full`,

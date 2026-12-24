@@ -55,7 +55,7 @@ const listen = () => tv().evaluate(() => {
 });
 const diary = async () => { const d = await tv().evaluate(() => ({ d: window.diary ?? [], idle: window.idle?.long ?? [], p: window.wis.show.players.map(p => ({ name: p.name, house: !!p.bot, skill: p.bot?.skill?.toFixed(2), score: p.score, prizes: p.prizes })) })).catch(() => null); if (!d) return; writeFileSync(join(out, 'diary.txt'), [...d.d.map(([t, k, x]) => `${String(t).padStart(6)}  ${k.padEnd(9)} ${x}`), '', 'NOTHING TO PRESS (longer than six seconds)', ...d.idle, '', 'AT THE END', ...d.p.map(p => JSON.stringify(p))].join('\n')); };
 try {
-  const t9 = Date.now(), keys = ['only', 'edition', 'seed', 'speed', 'events', 'venue', 'traps', 'played', 'draft', 'blind'].filter(k => a[k] !== undefined);
+  const t9 = Date.now(), keys = ['only', 'edition', 'seed', 'speed', 'events', 'venue', 'traps', 'played', 'level', 'length', 'help', 'draft', 'blind'].filter(k => a[k] !== undefined);
   await page.goto(`${base}/solo${keys.length ? '?' + new URLSearchParams(Object.fromEntries(keys.map(k => [k, a[k] === true ? '1' : String(a[k])]))) : ''}`); await wait(350); await snap('cover');
   await page.locator('#go:not([disabled])').waitFor({ timeout: 40000 }); say(`ready after ${((Date.now() - t9) / 1000).toFixed(1)} s, ${(bytes / 1e6).toFixed(1)} MB`); await page.locator('#go').click();
   await pad().waitForSelector('input', { timeout: 8000 }); await wait(700); await snap('name'); await pad().fill('input', a.name || 'Theo'); await pad().press('input', 'Enter');

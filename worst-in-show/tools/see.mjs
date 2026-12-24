@@ -27,7 +27,7 @@ const watch = (page, who) => {
 };
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: +(a.dpr || 1) }); watch(page, 'tv');
-  const q = new URLSearchParams({ bots: String(a.bots ?? 6), speed: String(speed), ...(a.lobby ? {} : { auto: '1' }), ...(a.nopics ? { blind: '1' } : {}), ...(a.draft ? { draft: '1' } : {}), ...(a.only ? { only: String(a.only) } : {}), ...(a.seed ? { seed: String(a.seed) } : {}), ...Object.fromEntries(['edition', 'venue', 'traps', 'played'].filter(k => a[k] !== undefined).map(k => [k, String(a[k])])), ...(a.events ? { events: String(a.events) } : {}) });
+  const q = new URLSearchParams({ bots: String(a.bots ?? 6), speed: String(speed), ...(a.lobby ? {} : { auto: '1' }), ...(a.nopics ? { blind: '1' } : {}), ...(a.draft ? { draft: '1' } : {}), ...(a.only ? { only: String(a.only) } : {}), ...(a.seed ? { seed: String(a.seed) } : {}), ...Object.fromEntries(['edition', 'venue', 'traps', 'played', 'level', 'length', 'help'].filter(k => a[k] !== undefined).map(k => [k, String(a[k])])), ...(a.events ? { events: String(a.events) } : {}) });
   await page.goto(`http://localhost:${port}/tv?${q}${a.q ? '&' + a.q : ''}`);
   if (a.lobby) { await page.waitForSelector('.gate .go'); await page.waitForTimeout(400); await page.screenshot({ path: join(out, 'gate.png') }); await page.click('.gate .go'); }
   await page.waitForFunction(() => window.wis?.show?.joinInfo?.code, null, { timeout: 45000 });

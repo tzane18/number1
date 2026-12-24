@@ -39,7 +39,7 @@ let pic: THREE.Mesh, holes: THREE.InstancedMesh;
 let lens: Lens, plate: Plate, reg: Puppet, dot: Puppet, sorry: THREE.Object3D[] = [], waves: THREE.Object3D[] = [];
 
 const whose: Round = {
-  id: 'whose', name: 'Whose Bit Is This?', how: 'Guess whose creature this is.', mood: 'wits', thumb: 'pick', min: 5, max: 40, secs: 66, music: 'sneaky', light: 'theatre',
+  id: 'whose', name: 'Whose Bit Is This?', how: 'Guess whose creature this is.', mood: 'wits', thumb: 'pick', min: 2, max: 40, secs: 66, music: 'sneaky', light: 'theatre',
   editions: [
     { id: 'pair', name: 'Two At Once', note: 'Two creatures, one frame. Name either one.' },
     { id: 'shadow', name: 'The Shadow Show', note: 'The lamp has broken. Shadows only.' },
@@ -146,7 +146,8 @@ const whose: Round = {
     const face = (p: Player): Doodle => p.look ?? p.d ?? SAMPLES[2]!, all: Sitter[] = g.players.map(p => ({ name: p.name, label: p.name, c: p.c, d: face(p), p }));
     // people who have not hung here tonight come first, then people who have changed since
     const seen = (p: Player) => { const was = shown.get(p.pid + p.name); return was === undefined ? 0 : was !== JSON.stringify(face(p)) ? 1 : 2; };
-    const people = g.rng.shuffle(all.filter(s => s.p!.d && g.people.includes(s.p!))).sort((a, b) => Number(b.p!.on || !!b.p!.bot) - Number(a.p!.on || !!a.p!.bot) || seen(a.p!) - seen(b.p!) || a.p!.spot - b.p!.spot);
+    // a family of four would soon run out of faces, so there the creatures of the house sit for their portraits as well, after everybody who is real
+    const real = new Set(g.cast), few = g.people.length < 5, people = g.rng.shuffle(all.filter(s => s.p!.d && (few || g.people.includes(s.p!)))).sort((a, b) => Number(b.p!.on || !!b.p!.bot) - Number(a.p!.on || !!a.p!.bot) || Number(isHouse(a.p!)) - Number(isHouse(b.p!)) || seen(a.p!) - seen(b.p!) || a.p!.spot - b.p!.spot);
     const names = fresh(STRANGERS.map(([s]) => s).filter(s => !g.players.some(p => p.bot?.npc && s.startsWith(p.name.split(' ').pop()!))), g, 'odd'), odd: Sitter[] = names.map(s => ({ name: s, label: s, c: '#8b5a34', d: SAMPLES[STRANGERS.find(q => q[0] === s)![1]]! }));
     const R: Sitter = { name: 'Sir Reginald', label: 'Sir Reginald', c: '#f5b52e', d: REGINALD, judge: 'R' }, D: Sitter = { name: 'Dot', label: 'Dot', c: '#f3a5b5', d: DOT, judge: 'D' }, judge = fresh(['R', 'D'], g, 'judge', 1)[0] === 'R' ? R : D;
     const TURNS = SECS.length, stars = people.slice(0, TURNS), guestsOfHonour = [...(stars.length < TURNS || g.edition === '' || g.rng.chance(0.55) ? [judge] : []), ...odd];
@@ -274,7 +275,7 @@ const whose: Round = {
     await g.wait(0.7); void g.say('whose.bags').catch(() => {});
     let next = 0; const line = [...guests].sort((a, b) => a.x - b.x); await g.loop((_, t) => { while (next < line.length && t > (next / line.length) * 0.8) { const q = line[next]!; q.u.redraw(makeCutout(face(q.p), 256)); q.vy = 5; q.u.punch(0.35); w.bits.burst('paper', q.u.x, q.u.y + 1.6, q.u.z + 0.3, 5, { colours: ['#f3c79c', '#d9a873'], speed: 4 }); g.play('paper', { vol: 0.5, rate: 0.9 + next * 0.02 }); next++; } return next >= line.length && t > 1; });
     // the best eye gets the frame. House contestants never do
-    const real = new Set(g.people), order = g.rank(p => of.get(p)!.pts, g.players, 0.5), best = order.map(l => l.filter(p => real.has(p))).find(l => l.length)!, champ = of.get(best[0]!)!;
+    const order = g.rank(p => of.get(p)!.pts, g.players, 0.5), best = order.map(l => l.filter(p => real.has(p))).find(l => l.length)!, champ = of.get(best[0]!)!;
     lens.shadow = false; lens.hang(face(champ.p), 'portrait', '#ffd34d', g.rng); lens.k = 1; room(true); w.look({ y: 5.3, z: 21, ly: 4.6 }, 1); await g.hush(0.9); g.sound.dip(0.02, 0.05); await g.wait(0.4); g.sound.dip(1, 0.3); room(false);
     const side = champ.x > 0 ? 1 : -1; champ.idle = g.now + 9; champ.u.mood = 'cheer'; champ.z = 8.6; champ.y = 0; champ.x = side * 3.3; champ.vy = 9; champ.u.scale = 1.85; w.look({ x: side * 0.8, y: 5, z: 21.5, lx: side * 0.5, ly: 4, lz: 0 }, 0.6); g.hit({ x: champ.x, y: 1, z: 8.6, tall: 2 }, 3, champ.p.c); g.play('win'); g.play('cheer'); w.bits.confetti(0, 9, 3); w.tag(champ.u, champ.p.name, { c: champ.p.c, size: 1.4 }); g.hud.prompt(`${champ.p.name} has the best eye!`, undefined, true);
     for (const q of guests) if (q !== champ) { q.idle = g.now + 9; q.u.mood = 'cheer'; } reg.mood = 'cheer'; dot.mood = 'dance'; await g.loop((_, t) => { lens.shut = 1 - clamp(t / 0.35); return t > 2.1; }); w.untag(champ.u);

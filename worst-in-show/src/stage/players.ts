@@ -33,6 +33,8 @@ export interface Player {
   missed: number;
   /** on stage only because there are few of us: a house contestant, or somebody who went to bed and is sleepwalking */
   extra?: 'fill' | 'walk';
+  /** has asked for a helping hand: see Game.kind */
+  help?: boolean;
   /** joined after this round began */
   late: boolean;
   /** whole shows won tonight, and whole shows finished as the grandest disaster */
