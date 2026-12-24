@@ -69,7 +69,7 @@ export async function ceremony(g: Game, all: Player[] = [...g.all], wreck: Playe
   const both = wreck === win;
   /** why they won, in one line. A close finish is the best story of the evening, and it has to be told */
   const margin = () => { const q = order[1], by = q ? win.score - q.score : 0, pts = win.score.toLocaleString('en-GB'); return !q || !win.score ? 'Best in Show, the whole evening' : by <= 0 ? `${pts} points, exactly like ${q.name}. The judges tossed a sausage` : by <= win.score * 0.12 ? `${pts} points. ${q.name} missed it by ${by.toLocaleString('en-GB')}!` : `${pts} points, ${by.toLocaleString('en-GB')} more than ${q.name}`; };
-  const awards = shareOut(order, g.rng), date = dateInWords();
+  const awards = shareOut(order, g.rng, g.memo('awards', () => ({} as Record<string, string[]>))), date = dateInWords();
   // the quiet ones first: whoever has been on screen least, and nobody who is about to get a top prize unless we are very few
   // whoever came last is always among them: that is the saddest seat in the house, and it gets a rosette
   const tail = order[order.length - 1]!, fame = new Map(all.map(p => [p, p.spot + p.prizes.length * 2 + (p === win || p === wreck ? 100 : p === tail ? -50 : order.indexOf(p) < 3 ? 6 : 0) + g.rng.next() * 0.5]));

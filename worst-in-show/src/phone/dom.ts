@@ -37,6 +37,8 @@ export function press(el: HTMLElement, fn: (e: PointerEvent) => void): HTMLEleme
 }
 
 export const SVG = {
+  loud: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8h5l8 6V6l-8 6Z" fill="currentColor"/><path d="M21 12q3 4 0 8M25 8q6 8 0 16"/></svg>',
+  quiet: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8h5l8 6V6l-8 6Z" fill="currentColor"/><path d="M22 12l7 8M29 12l-7 8"/></svg>',
   undo: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6 5 13l7 7"/><path d="M6 13h13a7 7 0 0 1 0 14h-6"/></svg>',
   bin: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h22M12 9V5h8v4M8 9l2 18h12l2-18M14 14v8M18 14v8"/></svg>',
   eyes: '<svg viewBox="0 0 40 32"><g fill="#fff" stroke="#1d1a26" stroke-width="2.4"><circle cx="11" cy="16" r="9"/><circle cx="29" cy="16" r="9"/></g><circle cx="13" cy="19" r="4.4" fill="#1d1a26"/><circle cx="31" cy="13" r="4.4" fill="#1d1a26"/></svg>',

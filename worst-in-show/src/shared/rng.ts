@@ -13,10 +13,16 @@ export class Rng {
   bell() { return (this.next() + this.next() + this.next()) / 1.5 - 1; }
 }
 
+/** A sentence as a number. */
+export function hash(t: string): number { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193); return h >>> 0; }
+
 /** Hands out every item once in random order before repeating any, and never the same twice running. */
 export class Bag<T> {
   private left: T[] = []; private last: T | undefined;
   constructor(private all: readonly T[], private rng: Rng) {}
+  /** what came out last and what is still inside, as numbers, so that another phone can go on with the very same bag */
+  get state(): number[] { return [this.last === undefined ? -1 : this.all.indexOf(this.last), ...this.left.map(x => this.all.indexOf(x))]; }
+  set state(l: number[]) { this.last = this.all[l[0] ?? -1]; this.left = l.slice(1).map(i => this.all[i]).filter((x): x is T => x !== undefined); }
   next(): T {
     if (!this.left.length) { this.left = this.rng.shuffle(this.all); if (this.left.length > 1 && this.left[this.left.length - 1] === this.last) this.left.unshift(this.left.pop()!); }
     return (this.last = this.left.pop()!);

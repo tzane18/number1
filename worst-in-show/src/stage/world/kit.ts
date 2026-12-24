@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { inkBox, type Doodle } from '../../shared/doodle';
 import { wob } from '../../shared/doodle';
+import { dice } from '../../shared/steady';
 import { makeCutout, FRAMES, type Cutout } from './cutout';
 
 /**
@@ -21,7 +22,8 @@ function grain(): THREE.Texture {
   if (grainTex) return grainTex;
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d')!;
   g.fillStyle = '#fbfaf8'; g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 2600; i++) { const v = Math.random(); g.strokeStyle = v < 0.5 ? `rgba(120,95,60,${0.03 + Math.random() * 0.05})` : `rgba(255,255,255,${0.12 + Math.random() * 0.2})`; g.lineWidth = 0.6 + Math.random() * 1.6; const x = Math.random() * 512, y = Math.random() * 512, a = Math.random() * 0.5 - 0.25, l = 10 + Math.random() * 60; for (const ox of [0, -512, 512]) { g.beginPath(); g.moveTo(x + ox, y); g.lineTo(x + ox + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } }
+  // painted once for the whole evening, so whoever comes later must not throw the dice for it at another moment
+  dice.aside(() => { for (let i = 0; i < 2600; i++) { const v = Math.random(); g.strokeStyle = v < 0.5 ? `rgba(120,95,60,${0.03 + Math.random() * 0.05})` : `rgba(255,255,255,${0.12 + Math.random() * 0.2})`; g.lineWidth = 0.6 + Math.random() * 1.6; const x = Math.random() * 512, y = Math.random() * 512, a = Math.random() * 0.5 - 0.25, l = 10 + Math.random() * 60; for (const ox of [0, -512, 512]) { g.beginPath(); g.moveTo(x + ox, y); g.lineTo(x + ox + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } } });
   grainTex = new THREE.CanvasTexture(c); grainTex.wrapS = grainTex.wrapT = THREE.RepeatWrapping; grainTex.colorSpace = THREE.SRGBColorSpace; grainTex.repeat.set(0.16, 0.16); grainTex.anisotropy = 4;
   return grainTex;
 }

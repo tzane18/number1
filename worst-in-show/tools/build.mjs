@@ -42,6 +42,8 @@ if (want('web')) {
   await mkdir(join(web, 'a'), { recursive: true });
   // clamp() is younger than min() and max(), so write it with those
   const css2 = { name: 'css', setup(b) { b.onLoad({ filter: /\.css$/ }, async f => ({ contents: (await readFile(f.path, 'utf8')).replace(/clamp\(([^,()]+),\s*([^,()]+),\s*([^,()]+)\)/g, 'max($1, min($2, $3))'), loader: 'css' })); } };
+  // three.js throws four dice for the name of every object it makes. On several phones that share their dice it uses its own instead
+  const three = { name: 'three', setup(b) { b.onLoad({ filter: /three\/build\/three\.core\.js$/ }, async f => { const js = await readFile(f.path, 'utf8'), own = js.replaceAll('Math.random() * 0xffffffff | 0', '__ownDice() * 0xffffffff | 0'); if (own === js) throw new Error('three.js makes its names in another way now'); return { contents: "const __ownDice = ( typeof window !== 'undefined' && window.wisFirst ) ? window.wisFirst.chance : Math.random;\n" + own, loader: 'js' }; }); } };
   // phones: whatever the family still has in a drawer. The TV page: a laptop with a reasonably new browser. Solo: both of them in one page, on one phone
   const page = (name, target) => build({
     entryPoints: { [name]: join(root, `src/${name}/main.ts`) },
@@ -49,13 +51,13 @@ if (want('web')) {
     outdir: join(web, 'a'), entryNames: '[name]-[hash]', chunkNames: 'c-[hash]', assetNames: '[name]-[hash]', metafile: true,
     loader: { '.woff2': 'file', '.svg': 'text', '.png': 'file', '.jpg': 'file' }, define: { __DEV__: String(dev), __BUILD__: JSON.stringify(stamp) }, logLevel: 'warning', legalComments: 'none',
     supported: { destructuring: true, /* it works everywhere we go; the tool frets about one rare corner of it */ 'exponent-operator': false /* the same powers on every phone */ },
-    plugins: [scan, css2], external: ['/fonts/*', '/audio/*'], // served from public/ as they are
+    plugins: [scan, css2, three], external: ['/fonts/*', '/audio/*'], // served from public/ as they are
   });
-  const old = ['es2019', 'safari12', 'chrome70', 'firefox68'], stamp = await audioStamp(), all = await Promise.all([page('phone', old), page('stage', ['es2022', 'safari15.4', 'chrome100']), page('solo', old)]);
+  const old = ['es2019', 'safari12', 'chrome70', 'firefox68'], stamp = await audioStamp(), all = await Promise.all([page('phone', old), page('stage', ['es2022', 'safari15.4', 'chrome100']), page('solo', old), page('phones', old)]);
   const res = { metafile: { outputs: Object.assign({}, ...all.map(r => r.metafile.outputs)) } };
   const files = Object.entries(res.metafile.outputs);
   const find = (name, ext) => { const f = files.find(([p, o]) => o.entryPoint?.endsWith(name) || (p.endsWith(ext) && p.includes('/' + name.split('/').at(-2) + '-') && ext === '.css')); return f && '/a/' + f[0].split('/').at(-1); };
-  const js = { phone: find('src/phone/main.ts', '.js'), stage: find('src/stage/main.ts', '.js'), solo: find('src/solo/main.ts', '.js') };
+  const js = { phone: find('src/phone/main.ts', '.js'), stage: find('src/stage/main.ts', '.js'), solo: find('src/solo/main.ts', '.js'), phones: find('src/phones/main.ts', '.js') };
   // on the TV page the shared dice have to be on the table before anything else reaches for them, so this goes straight into the page
   const first = (await build({ entryPoints: [join(root, 'src/stage/first.ts')], bundle: true, format: 'iife', minify: true, write: false, target: ['es2022', 'safari15.4', 'chrome100'], logLevel: 'warning' })).outputFiles[0].text.trim();
   const css = {};
@@ -68,7 +70,7 @@ if (want('web')) {
     const all = Buffer.concat(parts), f = `sfx-${createHash('sha1').update(all).digest('hex').slice(0, 8)}.bin`; await writeFile(join(web, 'audio', f), all);
     await writeFile(bank, JSON.stringify({ ...JSON.parse(await readFile(bank, 'utf8')), pack: { f, at } }));
   }
-  for (const [page, file] of [['phone', 'index.html'], ['stage', 'tv.html'], ['solo', 'solo.html']]) {
+  for (const [page, file] of [['phone', 'index.html'], ['stage', 'tv.html'], ['solo', 'solo.html'], ['phones', 'phones.html']]) {
     let html = await readFile(join(root, 'src', page, 'index.html'), 'utf8');
     html = html.replace('<!--css-->', css[page] ? `<link rel="stylesheet" href="${css[page]}">` : '').replace('<!--js-->', () => (page === 'stage' ? `<script>${first}</script>\n` : '') + `<script type="module" src="${js[page]}" onerror="boot()"></script>`);
     await writeFile(join(web, file), html);

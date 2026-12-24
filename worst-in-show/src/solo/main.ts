@@ -1,6 +1,7 @@
 import '../shared/old';
 import './style.css';
 import { Room, type Port, type RoomState } from '../server/room';
+import { halves } from '../shared/halves';
 import type { Near } from '../shared/near';
 import type { Role } from '../shared/wire';
 
@@ -41,26 +42,6 @@ function line(url: string): WebSocket {
   return s as unknown as WebSocket;
 }
 
-// ---------------------------------------------------------------- who gets how much of the screen
-let full = true;
-/**
- * Upright, the stage is a little squarer than a television, which makes everything written on it a third bigger, and the buttons get the rest.
- * Sideways they share the width. While somebody types or draws, the buttons have it all: there is nothing to see on the stage then.
- */
-function size() {
-  const v = window.visualViewport, W = innerWidth, H = Math.round(v ? Math.min(innerHeight, v.height * v.scale) : innerHeight), css = getComputedStyle(document.documentElement), inset = (s: string) => parseFloat(css.getPropertyValue('--' + s)) || 0;
-  phone.style.height = H + 'px'; phone.style.transform = v && v.offsetTop > 1 ? `translateY(${v.offsetTop}px)` : '';
-  const t = inset('t'), r = inset('r'), b = inset('b'), l = inset('l'), w = W - l - r, h = H - t - (v && innerHeight - v.height * v.scale > 120 ? 0 : b), wide = w > h * 1.05;
-  const put = (el: HTMLElement, x: number, y: number, ww: number, hh: number) => { el.style.cssText = `left:${Math.round(x)}px;top:${Math.round(y)}px;width:${Math.round(ww)}px;height:${Math.round(hh)}px`; };
-  document.documentElement.classList.toggle('beside', wide);
-  let pad: [number, number, number, number];
-  if (wide) { const pw = Math.max(290, Math.min(w * 0.36, 460)), sw = w - pw, sh = Math.min(h, sw * 0.75); put(top, l, t + (h - sh) / 2, sw, sh); pad = [l + sw, t, pw, h]; }
-  else { const sh = Math.min(w * 0.75, Math.max(w * 0.5625, h * 0.44)); put(top, l, t, w, sh); pad = [l, t + sh, w, h - sh]; }
-  if (full) pad = [l, t, w, h];
-  put(bottom, ...pad); bottom.classList.toggle('full', full); near.covered = full;
-  buttons.contentDocument?.documentElement?.classList.toggle('beside', wide); // the element is missing for a moment while the page is still arriving
-}
-
 // ---------------------------------------------------------------- the two halves
 let show: { unlock(): void; begin(): void } | null = null, pressed = false;
 const near: Near = {
@@ -68,18 +49,16 @@ const near: Near = {
   // it may come back a second time, when the phone took its graphics away and the stage had to start again
   enter(s) { show = s; if (pressed) s.begin(); else ready(); },
   broken() { clearTimeout(slow); go.hidden = true; who.textContent = 'This browser cannot draw the show.'; hint.textContent = 'Try Chrome or Safari, or another phone.'; },
-  full(on) { if (on === full) return; full = on; size(); },
+  full(on) { screen.full(on); },
   touched() { show?.unlock(); },
 };
 (window as unknown as { wisNear: Near }).wisNear = near;
+const screen = halves(phone, top, bottom, (wide, full) => { near.covered = full; buttons?.contentDocument?.documentElement?.classList.toggle('beside', wide); /* the element is missing for a moment while the page is still arriving */ });
 const frame = (box: HTMLElement, title: string, src: string) => { const f = document.createElement('iframe'); f.title = title; f.allow = 'autoplay; screen-wake-lock; fullscreen'; f.src = src; box.append(f); return f; };
 /** the tests ask for one event, a certain seed and so on, just like on the TV page */
 const extra = location.search.length > 1 ? '&' + location.search.slice(1) : '';
-const buttons = frame(bottom, 'Your buttons', '/?solo'), stage = frame(top, 'The show', '/tv?solo' + extra);
-buttons.addEventListener('load', size); stage.addEventListener('load', size);
-for (const e of ['resize', 'orientationchange']) addEventListener(e, size);
-window.visualViewport?.addEventListener('resize', size); window.visualViewport?.addEventListener('scroll', size);
-size();
+const buttons: HTMLIFrameElement | null = frame(bottom, 'Your buttons', '/?solo'), stage = frame(top, 'The show', '/tv?solo' + extra);
+buttons.addEventListener('load', screen.size); stage.addEventListener('load', screen.size); screen.size();
 
 // ---------------------------------------------------------------- the cover
 /** the button works when the stage behind it does: a press that comes too early could not wake the sound */

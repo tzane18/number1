@@ -1,10 +1,10 @@
 import { NEAR } from '../../shared/near';
 import { chance } from '../../shared/steady';
 import './style.css';
-import qrcode from 'qrcode-generator';
 import type { Clock } from '../clock';
 import type { Player } from '../players';
 import { papercut } from '../../shared/papercut';
+import { qrSvg } from '../../shared/qr';
 import type { Doodle } from '../../shared/doodle';
 import { ROSE, SPLAT, TOMATO } from '../../shared/art';
 
@@ -31,13 +31,6 @@ export function pic(d: Doodle | null | undefined, res = 200): HTMLCanvasElement 
     pics.set(d, src);
   }
   out.width = src.width; out.height = src.height; out.getContext('2d')!.drawImage(src, 0, 0); return out;
-}
-
-export function qrSvg(text: string): string {
-  const q = qrcode(0, 'M'); q.addData(text, /^[0-9A-Z $%*+\-./:]+$/.test(text) ? 'Alphanumeric' : 'Byte'); q.make();
-  const n = q.getModuleCount(), m = 3; let d = '';
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + m} ${y + m}h1v1h-1z`;
-  return `<svg viewBox="0 0 ${n + m * 2} ${n + m * 2}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
 
 /** Everything flat that sits in front of the toy theatre. */
@@ -103,6 +96,8 @@ export class Hud {
   // ---------------------------------------------------------------- curtain
   shut = false;
   async close() { if (this.shut) return; this.shut = true; this.curtain.classList.add('moving'); void this.curtain.offsetWidth; this.curtain.classList.add('shut'); await this.clock.wait(0.64); }
+  /** the curtain is down at once: something else goes on behind it */
+  drop() { this.shut = true; this.curtain.classList.add('shut', 'moving'); }
   async open() { if (!this.shut) return; this.shut = false; this.curtain.querySelector('.titlecard')?.remove(); this.curtain.classList.remove('shut'); await this.clock.wait(0.62); if (!this.shut) this.curtain.classList.remove('moving'); }
   /** Paint a title on the closed curtain. */
   title(name: string, how: string, no = '', o: { /** what is different this time */ twist?: string; /** tonight's record */ record?: string } = {}) { this.curtain.querySelector('.titlecard')?.remove(); this.curtain.append(h('div.titlecard', null, no ? h('div.no', null, no) : null, h('h2.show' + (name.length > 14 ? '.long' : ''), null, name), how ? h('p.card', null, how) : null, o.twist ? h('div.twist', null, h('b', null, 'This time: '), o.twist) : null, o.record ? h('div.rec', null, o.record) : null));

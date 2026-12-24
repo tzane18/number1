@@ -2,6 +2,7 @@ import type { Lines } from '../content/lines';
 import { cleanDoodle, inkBox, type Doodle } from '../shared/doodle';
 import type { Choice, DrawPad, Fx, Input, Pad, PadKind, ToPhone } from '../shared/proto';
 import { Rng } from '../shared/rng';
+import { STEADY } from '../shared/steady';
 import type { Sfx, Sound } from './audio/audio';
 import { botDoodle, botThink } from './bots';
 import type { Clock } from './clock';
@@ -83,6 +84,8 @@ export class Game {
   played: string[] = [];
   /** traps for the grand final, each chosen by somebody who was Worst in Show tonight. Label them: "Goose, by Ruth" */
   traps: { p: Player; what: Trap }[] = [];
+  /** Several phones work out this show, each for itself. Then nothing may depend on what only one of them can know, such as how late its loudspeaker is. */
+  readonly steady = STEADY;
   /** how hard it should be: -1 gentle, 0 as it was made, 1 brutal. Events read it with `tough` */
   level = 0;
   /** how long it should take: -1 quick, 0 as it was made, 1 long. Events read it with `span` */
@@ -99,6 +102,9 @@ export class Game {
    */
   memo<T extends object>(key: string, fresh: () => T): T { return (this.memory[key] ??= fresh()) as T; }
   memory: Record<string, object> = {};
+  /** What is left of an event when the curtain has closed, as plain data for the other phones. */
+  pack() { return { seq: this.padSeq, memory: this.memory, edition: this.edition, venue: this.venue, played: this.played, level: this.level, length: this.length }; }
+  unpack(s: ReturnType<Game['pack']>) { this.padSeq = s.seq; this.memory = s.memory; this.edition = s.edition; this.venue = s.venue; this.played = s.played; this.level = s.level; this.length = s.length; }
   /** set by a round to react the instant a thumb moves */
   onInput: ((p: Player, i: Input) => void) | null = null;
   /** set by a round to make robots play it properly. Return true when handled, false to use the general one */

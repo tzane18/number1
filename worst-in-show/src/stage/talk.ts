@@ -1,5 +1,5 @@
 import { LINES, pieces, voiceKey, type Line } from '../content/lines';
-import { Bag, type Rng } from '../shared/rng';
+import { Bag, hash, type Rng } from '../shared/rng';
 import type { Sound } from './audio/audio';
 import type { Clock } from './clock';
 import type { Player } from './players';
@@ -15,7 +15,8 @@ export interface SayOpts {
 export class Talk {
   private bags = new Map<string, Bag<Line>>();
   /** what has already been said about whom: the same words for the same person twice in an evening sound like a machine */
-  private told = new WeakMap<Player, Set<string>>();
+  private told = new WeakMap<Player, Set<number>>();
+  /** bags from the phone that runs the show, until they are needed here */ private packed: Record<string, number[]> = {};
   private until = 0;
   /** who was named last, and when */
   private named: Player | null = null; private namedAt = -99;
@@ -49,6 +50,10 @@ export class Talk {
     void this.sound.speak(parts);
     await this.clock.wait(secs + 0.08);
   }
+  /** Everything the two of them remember, as plain data: which lines are still in which bag, and what has been said about whom. */
+  pack(ps: Player[]) { return { bags: { ...this.packed, ...Object.fromEntries([...this.bags].map(([k, b]) => [k, b.state])) }, told: ps.map(p => [p.slot, ...(this.told.get(p) ?? [])]) }; }
+  /** The same memory as on another phone. */
+  unpack(s: ReturnType<Talk['pack']>, ps: Player[]) { this.bags.clear(); this.packed = s.bags; this.until = 0; this.named = null; this.namedAt = -99; for (const [slot, ...l] of s.told) { const p = ps.find(q => q.slot === slot); if (p) this.told.set(p, new Set(l)); } }
   hush() { this.until = 0; this.sound.shush(); this.hud.hush(); }
   /** Fetch recordings for lines that are about to be needed. */
   prime(keys: string[], ps: Player[] = []) {
@@ -63,10 +68,10 @@ export class Talk {
     // a line that needs a name we were not given cannot be used
     const ok = all.filter(l => (!l.t.includes('{p}') || o.p) && (!l.t.includes('{q}') || o.q)); if (!ok.length) return null;
     const bk = key + (o.p ? 'p' : '') + (o.q ? 'q' : '');
-    let bag = this.bags.get(bk); if (!bag) this.bags.set(bk, (bag = new Bag(ok, this.rng)));
+    let bag = this.bags.get(bk); if (!bag) { this.bags.set(bk, (bag = new Bag(ok, this.rng))); const was = this.packed[bk]; if (was) { bag.state = was; delete this.packed[bk]; } }
     let l = bag.next(); if (!o.p) return l;
-    const old = this.told.get(o.p) ?? new Set<string>(); this.told.set(o.p, old);
-    for (let i = 1; i < ok.length && old.has(l.t); i++) l = bag.next();
-    old.add(l.t); return l;
+    const old = this.told.get(o.p) ?? new Set<number>(); this.told.set(o.p, old);
+    for (let i = 1; i < ok.length && old.has(hash(l.t)); i++) l = bag.next();
+    old.add(hash(l.t)); return l;
   }
 }

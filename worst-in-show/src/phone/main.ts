@@ -1,12 +1,12 @@
 import '../shared/old';
 import './style.css';
 import { cleanDoodle, inkBox, type Doodle } from '../shared/doodle';
-import { NEAR } from '../shared/near';
+import { ALONE, NEAR } from '../shared/near';
 import { cleanName, inkOn, PROTO, type FromPhone, type Fx, type Input, type Me, type Pad, type ToPhone } from '../shared/proto';
 import { ordinal } from '../shared/rng';
 import { CLOSE, cleanCode, randomId } from '../shared/wire';
 import { Link, wsBase } from '../net/link';
-import { h, press } from './dom';
+import { h, press, SVG } from './dom';
 import { still } from './mini';
 import { CUSTOM, PADS } from './pads';
 import type { PadCtx, Widget } from './pads/types';
@@ -16,6 +16,8 @@ import { buzz, play, rewakeSound, unlockSound } from './sound';
 
 const app = document.getElementById('app')!;
 if (NEAR) document.documentElement.classList.add('near');
+/** Several people play without a television. This phone shows what another one runs: src/phones/main.ts */
+const FOLLOW = NEAR?.many === 'follow';
 const store = { get(k: string) { try { return localStorage.getItem('wis.' + k); } catch { return null; } }, set(k: string, v: string) { try { localStorage.setItem('wis.' + k, v); } catch { /* private window */ } } };
 
 /**
@@ -25,7 +27,7 @@ const store = { get(k: string) { try { return localStorage.getItem('wis.' + k); 
 const keeps = (() => { store.set('try', '1'); return store.get('try') === '1'; })();
 const pid = (() => { const id = (keeps ? store.get('pid') : /[#&]s=([a-z0-9]{8,24})/.exec(location.hash)?.[1]) || randomId(); store.set('pid', id); return id; })();
 const tail = keeps ? '' : '#s=' + pid;
-let code = NEAR ? 'SOLO' : cleanCode(/^\/([a-zA-Z]{4})\/?$/.exec(location.pathname)?.[1] || new URLSearchParams(location.search).get('c') || '');
+let code = NEAR ? NEAR.code ?? 'SOLO' : cleanCode(/^\/([a-zA-Z]{4})\/?$/.exec(location.pathname)?.[1] || new URLSearchParams(location.search).get('c') || '');
 let name = cleanName(store.get('name'));
 let doodle: Doodle | null = null;
 try { const d = cleanDoodle(JSON.parse(store.get('doodle') || 'null')); if (inkBox(d)) doodle = d; } catch { /* first visit */ }
@@ -43,11 +45,13 @@ let idle = true;
 /** TV time minus phone time, from the quickest of the last few round trips */
 let offset = 0, samples: { rtt: number; off: number; at: number }[] = [], frozen: number | null = null;
 const now = () => frozen ?? performance.now() + offset;
+/** Where the picture is on this very phone, its own clock counts, a little behind the real one: everybody is judged by what they have seen. */
+if (FOLLOW) setInterval(() => { const t = NEAR!.time?.(); if (t === null || t === undefined || frozen !== null) return; const off = t - performance.now(); offset = Math.abs(off - offset) > 90 ? off : offset + (off - offset) * 0.25; }, 90);
 function hold(on: boolean, b: number) {
   document.querySelector('.paused')?.remove();
   // between two shows there are pictures to look at and to save, so the pause only takes a corner
   if (on && free) { frozen = b; app.append(h('div.paused.corner', null, 'Paused', me?.host ? press(h('button.btn.go', null, 'Carry on'), () => tell({ t: 'host', do: 'resume' })) : null)); return; }
-  if (on && NEAR) { frozen = b; app.append(rest()); return; }
+  if (on && NEAR && (ALONE || me?.host)) { frozen = b; app.append(rest()); return; }
   if (on) { frozen = b; app.append(h('div.flash.paused', { style: 'background:rgba(20,16,26,.86);color:#fff;animation:none' }, h('b', null, 'Paused'), h('span', null, 'Back in a moment'), ...(me?.host ? [press(h('button.btn.go', { style: 'pointer-events:auto;margin-top:18px' }, 'Carry on'), () => tell({ t: 'host', do: 'resume' }))] : []))); return; }
   if (frozen !== null || Math.abs(now() - b) > 3000) { frozen = null; samples = []; offset = b - performance.now(); syncClock(); }
 }
@@ -58,7 +62,7 @@ function rest() {
 }
 function sample() { tell({ t: 'clk', a: performance.now() }); }
 function clocked(a: number, b: number) {
-  if (frozen !== null) return;
+  if (frozen !== null || (FOLLOW && typeof NEAR!.time?.() === 'number')) return;
   const n = performance.now(), rtt = n - a;
   samples.push({ rtt, off: b - (a + n) / 2, at: n });
   samples = samples.filter(s => n - s.at < 240000).slice(-24);
@@ -89,9 +93,11 @@ const snug = typeof ResizeObserver === 'function' ? new ResizeObserver(all => { 
 function chrome() {
   if (!me) return;
   app.style.setProperty('--me', me.c); app.style.setProperty('--on', inkOn(me.c));
-  topBar.replaceChildren(press(h('button.face' + (free ? '.free' : ''), { 'aria-label': 'my contestant' }, still(me.d, 88)), openMe), h('div.id', null, h('div.who', null, me.name), me.score ? h('div.pts', null, me.score.toLocaleString() + (NEAR ? `, ${ordinal(me.rank)} of ${me.of}` : '')) : null), h('i.dot'), ...(!me.host ? [] : NEAR && !free ? [press(h('button.menu.halt', { 'aria-label': 'pause' }, h('i'), h('i')), () => tell({ t: 'host', do: 'pause' }))] : [press(h('button.menu', { 'aria-label': NEAR ? 'more' : 'host controls' }, '⚙'), openHost)]));
+  topBar.replaceChildren(press(h('button.face' + (free ? '.free' : ''), { 'aria-label': 'my contestant' }, still(me.d, 88)), openMe), h('div.id', null, h('div.who', null, me.name), me.score ? h('div.pts', null, me.score.toLocaleString() + (NEAR ? `, ${ordinal(me.rank)} of ${me.of}` : '')) : null), h('i.dot'), ...(FOLLOW ? [speaker()] : []), ...(!me.host ? [] : NEAR && !free ? [press(h('button.menu.halt', { 'aria-label': 'pause' }, h('i'), h('i')), () => tell({ t: 'host', do: 'pause' }))] : [press(h('button.menu', { 'aria-label': NEAR ? 'more' : 'host controls' }, '⚙'), openHost)]));
   snug?.disconnect(); snug?.observe(topBar.children[1]!.firstElementChild!);
 }
+/** Two shows next to each other in one room make a mess, so whoever sits with the others can switch theirs off, at any time. */
+function speaker() { const b = press(h('button.menu.snd', null), () => { NEAR!.noise!(NEAR!.loud === false); say(); play('pop'); }), say = () => { const on = NEAR!.loud !== false; b.innerHTML = on ? SVG.loud : SVG.quiet; b.setAttribute('aria-label', on ? 'switch the show’s sound off' : 'switch the show’s sound on'); }; say(); return b; }
 function show(el: HTMLElement, mode: 'plain' | 'mine' | 'dark') {
   app.className = mode === 'plain' ? '' : 'mine' + (mode === 'dark' ? ' dark' : '') + (link && !link.up ? ' off' : '');
   if (mode === 'plain') { view = null; widget?.close?.(); widget = null; padId = -1; app.replaceChildren(el); return; }
@@ -102,7 +108,7 @@ function show(el: HTMLElement, mode: 'plain' | 'mine' | 'dark') {
 const doors = h('div.doors'); let next: [string, string][] = [];
 function knobs() {
   const on = free && !!me && !selfie;
-  doors.replaceChildren(...(on ? next : []).map(([k, t], i) => press(h('button.btn.' + (i ? 'pale' : 'go'), null, t), () => { if (k === 'menu') openGames(); else tell({ t: 'host', do: k }); })));
+  doors.replaceChildren(...(on ? next : []).map(([k, t], i) => press(h('button.btn.' + (i ? 'pale' : 'go'), null, t), () => { if (k === 'menu') openGames(); else if (k === 'invite') NEAR!.invite!(); else tell({ t: 'host', do: k }); })));
 }
 /** Whoever types, draws, reads a long list or looks at their certificate gets the whole phone. Everybody else sees the show above. */
 if (NEAR) new MutationObserver(() => NEAR!.full(!!document.querySelector('.join, .pad.draw, .pad.keep, .tall, .field'))).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -152,7 +158,7 @@ function faceless() { if (free && idle && me && !me.d && !doodle && !selfie) ask
 
 function fx(f: Fx) {
   if (f.v) buzz(f.v);
-  if (f.s && !NEAR) play(f.s); // on one phone the show makes the same noise at the same time
+  if (f.s && (!NEAR || NEAR.loud === false)) play(f.s); // where the show itself can be heard, it makes the same noise at the same time
   // the longest word decides: CHAMPION has to fit on a small phone too
   const long = Math.max(1, ...(f.m ?? '').split(' ').map(x => x.length)), size = Math.floor(Math.min(150, innerWidth * Math.min(0.21, 1.2 / long), NEAR ? innerHeight * 0.3 : 999));
   if (f.f || f.m) { const el = h('div.flash', { style: `background:${f.f ?? 'rgba(20,16,26,.8)'};color:${f.f ? inkOn(f.f) : '#fff'}` }, f.m ? h('b', { style: `font-size:${size}px` }, f.m) : null, f.sub ? h('span', null, f.sub) : null); app.append(el); setTimeout(() => el.remove(), f.ms ?? 1100); }
@@ -187,7 +193,7 @@ function openList(ask: string, list: [string, string][]) {
 /** Between shows anybody may have a change of heart about their face. */
 function openMe() {
   if (!free || selfie) { ctx.boop(); play('squeak'); return; }
-  const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.mid', null, me?.name ?? ''), press(h('button.btn.go', null, 'Draw a new contestant'), () => { close(); doodle = null; draft = null; askDoodle(); }), press(h('button.btn.pale', null, 'Change my name'), () => { close(); askName(); }), h('div.panel', null, toggle('Make it easier for me', 'Kinder rules, and nobody is told', !!me?.help, (el, fn) => press(el, fn), on => tell({ t: 'help', on })).el, ...ownToggles()), press(h('button.btn', null, 'Close'), close)));
+  const close = () => veil.remove(), veil = h('div.veil', { onclick: (e: Event) => { if (e.target === veil) close(); } }, h('div.card.host', null, h('div.mid', null, me?.name ?? ''), press(h('button.btn.go', null, 'Draw a new contestant'), () => { close(); doodle = null; draft = null; askDoodle(); }), press(h('button.btn.pale', null, 'Change my name'), () => { close(); askName(); }), NEAR?.many ? press(h('button.btn.pale', null, 'Invite somebody else'), () => { close(); NEAR!.invite!(); }) : null, h('div.panel', null, toggle('Make it easier for me', 'Kinder rules, and nobody is told', !!me?.help, (el, fn) => press(el, fn), on => tell({ t: 'help', on })).el, ...ownToggles()), press(h('button.btn', null, 'Close'), close)));
   app.append(veil);
 }
 
@@ -195,13 +201,15 @@ function openMe() {
 const logo = (sm = false) => h('h1.logo' + (sm ? '.sm' : ''), { html: 'Worst<i>IN</i>Show' });
 
 function askCode(err = '') {
+  // the code belongs to the page around these buttons
+  if (NEAR) { const away = (to: string) => press(h('button.btn', null, to ? 'Try again' : 'Start my own show'), () => { parent.location.href = to || '/phones'; }); show(h('div.join', null, logo(), h('div.mid', null, err || 'That did not work.'), away('/phones?' + code), away('')), 'plain'); return; }
   const box = h<HTMLInputElement>('input.field.code', { type: 'text', maxLength: 4, value: code, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, placeholder: 'ABCD', inputMode: 'text', enterKeyHint: 'go', 'aria-label': 'room code' });
   const go = () => { code = cleanCode(box.value); if (code.length === 4) { box.blur(); joined = false; fresh = true; connect(); } else play('no'); };
   box.addEventListener('input', () => { box.value = cleanCode(box.value); if (box.value.length === 4) go(); });
   box.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   // somebody who opens the short address on a laptop is most likely the one who is setting up the television
   const desk = innerWidth >= 900 && matchMedia('(pointer: fine)').matches;
-  show(h('div.join', null, logo(), desk ? h('div.mid', null, 'Is this the big screen that everybody will look at?') : null, desk ? h('a.btn.go', { href: '/tv' }, 'Yes, open the show here') : null, h('div.mid', null, desk ? 'Or join in with the four letters from the TV' : 'Type the four letters from the TV'), box, h('div.err', null, err), press(h('button.btn' + (desk ? '.pale' : '.go'), null, 'Join'), go), desk ? null : h('div.small', null, 'No TV open yet? On the big screen go to ', h('b', null, location.host + '/tv')), h('a.btn.pale', { href: '/solo' }, 'Play alone here')), 'plain');
+  show(h('div.join', null, logo(), desk ? h('div.mid', null, 'Is this the big screen that everybody will look at?') : null, desk ? h('a.btn.go', { href: '/tv' }, 'Yes, open the show here') : null, h('div.mid', null, desk ? 'Or join in with the four letters from the TV' : 'Type the four letters from the TV'), box, h('div.err', null, err), press(h('button.btn' + (desk ? '.pale' : '.go'), null, 'Join'), go), desk ? null : h('div.small', null, 'No TV open yet? On the big screen go to ', h('b', null, location.host + '/tv')), h('a.btn.pale', { href: '/phones' }, 'No TV? Play on your phones'), h('a.btn.pale', { href: '/solo' }, 'Play alone here')), 'plain');
   if (!desk) setTimeout(() => box.focus(), 60);
 }
 
@@ -250,21 +258,21 @@ function askWho(who: { slot: number; name: string; c: string; d: Doodle | null }
   show(h('div.join', null, h('div.big', null, 'Are you one of these?'), h('div.seats', null, ...who.map(w => press(h('button.card.seat', null, still(w.d, 160), w.name), () => { joined = true; name = w.name; doodle = w.d; tell({ t: 'hi', v: PROTO, was: w.slot }); }))), press(h('button.btn.go', null, 'No, I am new'), askName)), 'plain');
 }
 
-function hello() { tell({ t: 'hi', v: PROTO, n: joined ? name : undefined, d: joined && fresh ? doodle : undefined }); }
+function hello() { tell({ t: 'hi', v: PROTO, n: joined ? name : undefined, d: joined && fresh ? doodle : undefined, ...(NEAR?.many ? { pic: 1 as const, lead: FOLLOW ? undefined : 1 as const } : {}) }); }
 
 // ---------------------------------------------------------------- connection
 function connect() {
   link?.stop();
   me = null; padId = -1; early = null; selfie = null;
   const looking = h('div.mid', null, NEAR ? 'One moment…' : 'Finding the room…'); show(h('div.join', null, logo(), looking), 'plain');
-  if (!NEAR) setTimeout(() => { if (looking.isConnected) looking.textContent = 'Still looking. Is this phone online? If it is, the TV knows what is wrong.'; }, 7000);
+  if (!ALONE) setTimeout(() => { if (looking.isConnected) looking.textContent = NEAR ? (tvHere ? 'Still looking. Is this phone online?' : 'The show is on somebody else’s phone, and they are looking at something else. Tell them to open it again!') : 'Still looking. Is this phone online? If it is, the TV knows what is wrong.'; }, 7000);
   link = new Link(() => `${wsBase()}/ws/${code}?role=phone&pid=${pid}`, {
     open() { samples = []; hello(); syncClock(); if (games?.el.isConnected) games.again(); if (rules?.el.isConnected) rules.again(); },
     status(up) { app.classList.toggle('off', !up); if (up) document.querySelector('.lost')?.remove(); else if (me && !document.querySelector('.lost')) setTimeout(() => { if (link && !link.up && me && !document.querySelector('.lost')) app.append(h('div.card.lost', null, 'Reconnecting. Your seat is safe.')); }, 1200); },
     wedged() { location.reload(); },
     refused(c) {
       if (c === CLOSE.REPLACED) show(h('div.join', null, logo(), h('div.mid', null, 'You are playing in another tab on this phone.'), press(h('button.btn.go', null, 'Play here instead'), connect)), 'plain');
-      else askCode(c === CLOSE.NO_ROOM ? 'No show with that code. Check the TV!' : c === CLOSE.FULL ? 'That room is completely full.' : 'That did not work. Try again?');
+      else askCode(c === CLOSE.NO_ROOM ? (NEAR ? 'There is no show with this link any more.' : 'No show with that code. Check the TV!') : c === CLOSE.FULL ? 'That room is completely full.' : 'That did not work. Try again?');
     },
     text(raw) {
       if (raw === 'H0' || raw === 'H1') {
@@ -273,7 +281,8 @@ function connect() {
         // and whoever the TV has drawn already needs no introduction
         samples = []; syncClock(); if (joined ? fresh : !document.querySelector('.field')) hello(); return;
       }
-      if (raw[0] === 'W') { const w = JSON.parse(raw.slice(1)) as { slot: number; stage: boolean }; slot = w.slot; if (!NEAR && location.pathname.slice(1).toUpperCase() !== code) history.replaceState(null, '', '/' + code + tail); return; }
+      if (raw[0] === '~') return; // for the picture
+      if (raw[0] === 'W') { const w = JSON.parse(raw.slice(1)) as { slot: number; stage: boolean }; slot = w.slot; tvHere = w.stage; if (!NEAR && location.pathname.slice(1).toUpperCase() !== code) history.replaceState(null, '', '/' + code + tail); return; }
       let m: ToPhone; try { m = JSON.parse(raw) as ToPhone; } catch { return; }
       if (m.t === 'clk') clocked(m.a, m.b);
       else if (m.t === 'me') { me = m.me; joined = true; name = me.name; if (me.d) { doodle = me.raw ?? me.d; fresh = false; } else if (doodle && !selfie && !fresh) { fresh = true; hello(); } chrome(); flushQueue(); if (early) { const [i, p] = early; early = null; mount(i, p); } }
@@ -285,6 +294,8 @@ function connect() {
       else if (m.t === 'rules') rules?.take(m);
       else if (m.t === 'ask') { if (!joined) { if (m.who.length) askWho(m.who); else askName(); } }
       else if (m.t === 'hold') hold(m.on, m.b);
+      // no television here: the show wants to be on this phone too
+      else if (m.t === 'phones') { if (!NEAR) location.replace('/phones?' + code + tail); }
       else if (m.t === 'slip') { offset -= m.ms; for (const s of samples) s.off -= m.ms; }
       else if (m.t === 'gone') { joined = false; fresh = true; me = null; askName(); }
     },

@@ -16,20 +16,22 @@ export type Heard =
  * order of things the same on every phone, however fast or slow it is.
  */
 export class Beat {
-  private inbox: Heard[] = []; private owed = 0; private rung = false; private bell = new MessageChannel();
-  /** a fingerprint of the show every half second, for the tests */ trail: number[] | null = null; every = 30; /** the same, part by part */ parts: Record<string, unknown>[] = [];
+  private inbox: Heard[] = []; protected owed = 0; private rung = false; private bell = new MessageChannel();
+  /** a fingerprint of the show every half second, for the tests, and after how many steps it was taken */ trail: number[] | null = null; steps: number[] = []; every = 30; /** the same, part by part */ parts: Record<string, unknown>[] = [];
   /** called with everything that has been heard, before anything is done about it */ note: ((h: Heard) => void) | null = null;
   constructor(private clock: Clock, private world: World, private act: { step(): void; hear(h: Heard): void; print(parts?: Record<string, unknown>): number }) { this.bell.port1.onmessage = () => { this.rung = false; if (this.turn()) this.ring(); }; }
   hear(h: Heard) { this.inbox.push(h); this.ring(); }
   /** once for every picture, with the time that has passed */
   frame(real: number) { if (!this.clock.paused) this.owed = Math.min(this.owed + real * this.clock.speed, 0.25 * this.clock.speed); this.ring(); }
+  /** this phone is about to fall asleep: whatever has been heard is dealt with right now */
+  settle() { while (this.inbox.length) this.turn(); }
   protected ring() { if (!this.rung) { this.rung = true; this.bell.port2.postMessage(0); } }
   /** One piece of work. False when there is nothing to do. */
   protected turn(): boolean {
     const h = this.inbox.shift(); if (h) { this.note?.(h); this.act.hear(h); return true; }
     if (this.clock.paused || this.owed < TICK) return false; this.owed -= TICK; this.step(); return true;
   }
-  protected step() { this.act.step(); if (this.trail && this.clock.n % this.every === 0) { const p = {}; this.trail.push(this.act.print(p)); this.parts.push(p); } }
+  protected step() { this.act.step(); if (this.trail && this.clock.n % this.every === 0) { const p = {}; this.trail.push(this.act.print(p)); this.steps.push(this.clock.n); this.parts.push(p); } }
 }
 
 const buf = new Float64Array(1), bits = new Uint32Array(buf.buffer);

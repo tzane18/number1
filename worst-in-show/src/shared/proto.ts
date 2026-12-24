@@ -1,5 +1,5 @@
 import type { Doodle } from './doodle';
-import { NEAR } from './near';
+import { ALONE } from './near';
 import type { GameCard, Rules } from './rules';
 
 /**
@@ -45,7 +45,7 @@ export interface BtnPad {
  * How long a phone gathers taps before it sends them. A single tap leaves at once and so does everybody who jumps in a rhythm.
  * Whoever hammers for seconds is gathered into fewer messages: thirty happy thumbs would otherwise eat a day's allowance of the relay in an evening.
  */
-export const gather = (burst: number) => (NEAR ? 30 : burst < 4 ? 210 : burst < 10 ? 330 : 480);
+export const gather = (burst: number) => (ALONE ? 30 : burst < 4 ? 210 : burst < 10 ? 330 : 480);
 /** after so long without a message a burst is over */
 export const CALM = 1100;
 
@@ -113,10 +113,14 @@ export type ToPhone =
   | { t: 'hold'; on: boolean; b: number }
   /** the TV stopped for a while and its clock fell behind by this much */
   | { t: 'slip'; ms: number }
-  | { t: 'gone' };
+  | { t: 'gone' }
+  /** there is no television here: this phone should open the page with the show on it */
+  | { t: 'phones' };
 
 export type FromPhone =
-  | { t: 'hi'; n?: string; d?: Doodle | null; v: number; /** saved seat token from another life */ was?: number }
+  | { t: 'hi'; n?: string; d?: Doodle | null; v: number; /** saved seat token from another life */ was?: number; /** there is a page with the show on it around these buttons, and perhaps it is the very phone that runs it */ pic?: 1; lead?: 1 }
+  /** a phone that shows the show itself knows so many (i) of the things that happened in scene k, and would like the rest */
+  | { t: 'look'; k: number; i: number }
   | { t: 'in'; id: number; i: Input }
   | { t: 'boop' }
   | { t: 'host'; do: string }

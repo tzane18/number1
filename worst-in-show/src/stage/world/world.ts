@@ -20,6 +20,7 @@ const LIGHT: Record<Mix, { sky: string; hemi: [string, string, number]; sun: [st
 
 /** Where the camera is and what it looks at. */
 export interface Shot { x: number; y: number; z: number; lx: number; ly: number; lz: number; fov: number }
+const HOME: Shot = { x: 0, y: 7, z: 24, lx: 0, ly: 2.4, lz: 0, fov: 30 };
 
 /**
  * The toy theatre. One renderer, one crew of puppets, one bag of confetti, and a `set` group
@@ -41,7 +42,7 @@ export class World {
   private ticks: ((dt: number, t: number) => void)[] = [];
   private t = 0;
   // camera rig
-  shot: Shot = { x: 0, y: 7, z: 24, lx: 0, ly: 2.4, lz: 0, fov: 30 };
+  shot: Shot = { ...HOME };
   private goal: Shot = { ...this.shot };
   private from: Shot | null = null; private moveT = 0; private moveFor = 0; private follow = 5;
   private trauma = 0; private kick = 0;
@@ -229,6 +230,10 @@ export class World {
 
   /** Screen position in pixels of a point in the world, for DOM overlays. */
   screen(x: number, y: number, z: number): { x: number; y: number; on: boolean } { const v = V.set(x, y, z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 }; }
+
+  /** seconds that have passed in here */ get time() { return this.t; }
+  /** In a show on several phones every scene begins from the same picture, whoever has or has not seen the one before. */
+  still(t = this.t) { this.t = this.tapeAt = t; this.shot = { ...HOME }; this.goal = { ...HOME }; this.from = null; this.moveT = this.moveFor = this.kick = 0; this.follow = 5; this.light('day'); }
 
   frame(dt: number) { this.step(dt); this.draw(); }
   /** Everybody and everything moves on by this much. */

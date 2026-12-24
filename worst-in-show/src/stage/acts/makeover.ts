@@ -12,10 +12,9 @@ import { buildBackstage, buildRunway, dim, floorAt, GOLD, GREEN, RED, RUN, type 
 export { makeoverLines };
 addLines(makeoverLines);
 
-/** what can go wrong on a runway, and what and whom it has already happened to tonight */
+/** what can go wrong on a runway */
 type Oops = 'edge' | 'hood' | 'stairs' | 'backwards' | 'chicken';
 const OOPS: Oops[] = ['edge', 'hood', 'stairs', 'backwards', 'chicken'];
-const had = new Set<Oops>(), hurt = new Set<string>();
 
 /** Poses nobody has ever held on purpose. `up` is how far off the floor they hang while the picture is taken. */
 const POSES: { mood: Mood; spin?: number; up?: number; punch?: number }[] = [
@@ -125,8 +124,8 @@ async function catwalk(g: Game, ps: Player[], late: Player | null, during: Durin
   const all = groups.flat(), bag = r.shuffle(POSES.map((_, i) => i)); all.forEach((q, i) => { q.pose = bag[i % bag.length]!; });
 
   // somebody always has a bad evening: never the same person, never the same way, until everything has happened
-  const able = all.filter(q => q.p.extra !== 'walk' && (n < 3 || q.group > 0)), wounds = n >= 5 ? 2 : 1;
-  for (let k = 0, first = -1; k < wounds; k++) { if (OOPS.every(o => had.has(o))) had.clear(); let l = able.filter(q => !q.oops && q.group !== first && !hurt.has(q.p.pid)); if (!l.length) { hurt.clear(); l = able.filter(q => !q.oops && q.group !== first); } if (!l.length) break; const q = r.pick(l), o = r.pick(OOPS.filter(z => !had.has(z))); had.add(o); hurt.add(q.p.pid); q.oops = o; first = q.group; }
+  const able = all.filter(q => q.p.extra !== 'walk' && (n < 3 || q.group > 0)), wounds = n >= 5 ? 2 : 1, past = g.memo('makeover', () => ({ had: [] as Oops[], hurt: [] as string[] }));
+  for (let k = 0, first = -1; k < wounds; k++) { if (OOPS.every(o => past.had.includes(o))) past.had = []; let l = able.filter(q => !q.oops && q.group !== first && !past.hurt.includes(q.p.pid)); if (!l.length) { past.hurt = []; l = able.filter(q => !q.oops && q.group !== first); } if (!l.length) break; const q = r.pick(l), o = r.pick(OOPS.filter(z => !past.had.includes(z))); past.had.push(o); past.hurt.push(q.p.pid); q.oops = o; first = q.group; }
   for (const q of all) if (q.oops === 'backwards') { q.real = q.u.cut; q.u.redraw(behind(q.p.extra === 'walk' ? null : q.p.look ?? q.p.d)); }
 
   // the house models have been standing here since Tuesday

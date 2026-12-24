@@ -148,11 +148,11 @@ function build(g: Game, v: Venue, champ: Player | undefined) {
   w.look(shot(near, Math.min(0, -4)), 0); M.move(0, R); for (const q of R.rigs) q.place(0); w.look(shot(near, limo ? 0 : Math.min(0, middle(R) - S)), 0); step(0.001);
 
   const play = async () => {
-    const open = g.hud.open(), said = g.talk.log[g.talk.log.length - 1]; if (said && g.talk.busy) g.hud.caption(said.who, said.text, 1.7);
+    void g.hud.open().catch(() => {}); const said = g.talk.log[g.talk.log.length - 1]; if (said && g.talk.busy) g.hud.caption(said.who, said.text, 1.7);
     live = true; g.pads({ k: 'btn', mode: 'tap', label: 'HONK!', sub: 'You are on board. Hold on' }, all); g.onInput = (p, i) => { if ((i.n ?? 0) > 0 || i.v === 1) press(p); };
     const engine = ['rattle', 'growl', 'wind', 'wind', 'growl'][v.i] as 'rattle' | 'growl' | 'wind'; for (let k = 0; k < 4; k++) g.play(engine, { vol: 0.55, rate: 1 + k * 0.06, delay: k * 0.55 }); g.play('horn', { rate: [1.25, 0.8, 0.62, 0.5, 0.7][v.i], vol: 0.7, delay: 0.25 });
     // the camera runs alongside, then the driver finds the brakes
-    let hush = false; await g.loop((_, k) => { const wait = t < M.stop + 0.05; if (wait) w.chase(shot(near, limo ? 0 : clamp((M.id === 'half' ? R.front.x - (R.rear!.W * SR) / 2 : middle(R)) - (runs ? S : 0), -60, 0)), 9); else w.chase(shot(half), 4); if (!hush && t > M.stop + 0.2) { hush = true; g.sound.dip(0.05, 0.12); } return t >= M.dump || k > 8; }); void open;
+    let hush = false; await g.loop((_, k) => { const wait = t < M.stop + 0.05; if (wait) w.chase(shot(near, limo ? 0 : clamp((M.id === 'half' ? R.front.x - (R.rear!.W * SR) / 2 : middle(R)) - (runs ? S : 0), -60, 0)), 9); else w.chase(shot(half), 4); if (!hush && t > M.stop + 0.2) { hush = true; g.sound.dip(0.05, 0.12); } return t >= M.dump || k > 8; });
     g.sound.dip(1, 0.2); throwOut(); g.ups({ label: 'WIGGLE!', sub: 'You are somewhere in that heap' }, all); w.look(shot(hf), 1.1);
     const lines = r.chance(0.5); g.later(0.8, () => { if (lines) void g.say('op.goose').catch(() => {}); }); g.later(0.95, () => { if (M.leave !== 'stay') { g.play('horn', { rate: 1.3, vol: 0.6 }); g.play(engine, { vol: 0.7 }); } });
     await g.loop((_, k) => k > 3 || riders.every(q => q.st >= 2)); await g.wait(0.1);

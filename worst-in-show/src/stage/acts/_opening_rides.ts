@@ -105,8 +105,10 @@ export interface Mishap { id: string; /** seconds until the brakes, and until ev
 const brake = (d: number, v: number) => (d <= 0 ? 0 : d < 0.5 ? v * d * d : v * (d - 0.25));
 export const KINDS = [4, 3, 3, 3, 3] as const;
 
+/** what this computer remembers of earlier evenings. A show on several phones asks for it before it begins, on the phone that runs it */
+export function pastRides(): number[][] { return KINDS.map((_, i) => { try { return (localStorage.getItem('wis.op' + i) ?? '').split(',').filter(Boolean).map(Number); } catch { return []; /* private window */ } }); }
 /** Which mishap: never the same as last time, even if last time was yesterday. A test asks for a certain one with `g.edition = 'op2'`. */
-export function pickMishap(g: Game, i: number): number { const n = KINDS[i]!, key = 'wis.op' + i, forced = /^op(\d)$/.exec(g.edition); if (forced) return Number(forced[1]) % n; let last: number[] = []; try { last = (localStorage.getItem(key) ?? '').split(',').filter(Boolean).map(Number); } catch { /* private window */ } let left = Array.from({ length: n }, (_, k) => k).filter(k => !last.includes(k)); if (!left.length) { left = Array.from({ length: n }, (_, k) => k).filter(k => k !== last[last.length - 1]); last = last.slice(-1); } const k = g.rng.pick(left); try { localStorage.setItem(key, [...last, k].join(',')); } catch { /* private window */ } return k; }
+export function pickMishap(g: Game, i: number): number { const n = KINDS[i]!, key = 'wis.op' + i, forced = /^op(\d)$/.exec(g.edition); if (forced) return Number(forced[1]) % n; let last = g.memo('rides', pastRides)[i] ?? []; let left = Array.from({ length: n }, (_, k) => k).filter(k => !last.includes(k)); if (!left.length) { left = Array.from({ length: n }, (_, k) => k).filter(k => k !== last[last.length - 1]); last = last.slice(-1); } const k = g.rng.pick(left); g.memo('rides', pastRides)[i] = [...last, k]; try { localStorage.setItem(key, [...last, k].join(',')); } catch { /* private window */ } return k; }
 
 /** Build tonight's vehicle for this many passengers. `half` is half the width of the picture, in the world. */
 export function buildRide(g: Game, i: number, n: number, S: number, half: number, st: number): Ride {

@@ -46,7 +46,14 @@ export class Sound {
     try { const v = Number(localStorage.getItem('wis.vol')); if (v > 0) this.volume = v; } catch { /* private window */ }
     const get = (f: string) => fetch('/audio/' + f + V).then(r => (r.ok ? r.json() : null)).then(m => { if (m) Object.assign(this.man, m as Partial<Manifest>); }).catch(() => {});
     this.ready = Promise.all([get('bank.json'), get('voice/voice.json')]).then(() => {});
+    this.again = () => get('voice/voice.json');
   }
+  private again: () => Promise<void>;
+  /** How long every sentence takes is part of the show, so several phones that work out the same one all have to know it. */
+  async sure() { await this.ready; for (let i = 0; i < 8 && !Object.keys(this.man.lines).length; i++) { await new Promise(ok => setTimeout(ok, 700)); await this.again(); } }
+  /** The picture runs to catch up with the others, and nobody wants to hear that. */
+  rush(on: boolean) { this.rushing = on; if (on) this.shush(); if (this.ctx) this.master.gain.setTargetAtTime(on ? 0 : this.volume, this.ctx.currentTime, 0.05); }
+  private rushing = false;
 
   /** Can the commentator say this name? True until we know better. */
   knows(name: string) { return !Object.keys(this.man.names).length || !!this.nameKey(name); }
@@ -54,6 +61,7 @@ export class Sound {
 
   /** Must be called from a click: browsers keep pages silent until then. */
   unlock(): Promise<void> {
+    if (this.off) return Promise.resolve();
     if (this.ctx) return this.ctx.resume().catch(() => {});
     const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
     const g = (v: number, to: AudioNode) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
@@ -63,7 +71,7 @@ export class Sound {
     const press = c.createDynamicsCompressor(); press.threshold.value = -28; press.knee.value = 12; press.ratio.value = 3; press.attack.value = 0.004; press.release.value = 0.16; press.connect(this.master); this.voiceBus = g(1, press);
     const up = c.resume().catch(() => {});
     // a cable was pulled, or a speaker fell asleep: the browser stops the sound and never starts it again by itself
-    setInterval(() => { if (!this.held && c.state !== 'running' && c.state !== 'closed') void c.resume().catch(() => {}); }, 2000);
+    setInterval(() => { if (!this.held && !this.off && c.state !== 'running' && c.state !== 'closed') void c.resume().catch(() => {}); }, 2000);
     void this.ready.then(() => { for (const n of ['pop', 'boing', 'ding', 'tick', 'go', 'join', 'whoosh', 'curtain', 'cheer', 'thud', 'splat'] as Sfx[]) for (const f of this.man.sfx[n] ?? []) void this.load('/audio/sfx/' + f); if (this.wantMusic) this.music(this.wantMusic); });
     return up;
   }
@@ -87,7 +95,7 @@ export class Sound {
   // ---------------------------------------------------------------- effects
   /** Play an effect. `rate` changes pitch, `pan` -1..1, `delay` in seconds. */
   play(name: Sfx, o: { vol?: number; rate?: number; pan?: number; delay?: number; vary?: number } = {}) {
-    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const c = this.ctx; if (!c || c.state !== 'running' || this.rushing) return;
     const n = c.currentTime + (o.delay ?? 0);
     // the same sound many times at once is just noise: thin it out
     this.live = this.live.filter(l => n - l.at < 0.09);
@@ -179,7 +187,7 @@ export class Sound {
   prime(keys: Say[]) { if (this.ctx) for (const k of keys) void this.recording(k); }
   /** Speak recordings back to back. Resolves with the total length in seconds, or 0 when nothing could be played. */
   async speak(parts: Say[]): Promise<number> {
-    const c = this.ctx; if (!c || c.state !== 'running') return 0;
+    const c = this.ctx; if (!c || c.state !== 'running' || this.rushing) return 0;
     const id = ++this.speech, bufs = await Promise.all(parts.map(p => this.recording(p)));
     if (bufs.some(b => !b) || id !== this.speech) return 0;
     this.quiet();
@@ -192,7 +200,10 @@ export class Sound {
   private speech = 0;
   private quiet() { for (const s of this.talking) { try { s.stop(); } catch { /* finished */ } } this.talking = []; }
   shush() { this.speech++; this.quiet(); if (this.ctx) for (const g of [this.duck, this.aside]) { g.gain.cancelScheduledValues(this.ctx.currentTime); g.gain.setTargetAtTime(1, this.ctx.currentTime, 0.15); } }
-  pause(on: boolean) { this.held = on; if (!this.ctx) return; if (on) void this.ctx.suspend(); else void this.ctx.resume(); }
+  pause(on: boolean) { this.held = on; if (!this.ctx || this.off) return; if (on) void this.ctx.suspend(); else void this.ctx.resume(); }
+  /** This phone keeps quiet, because another one in the same room makes the noise. Switching it on only works inside a press. */
+  mute(on: boolean) { this.off = on; if (!on) { void this.unlock().then(() => { if (this.held) void this.ctx?.suspend(); }); return; } void this.ctx?.suspend(); }
+  private off = false;
 }
 
 /** Quick cartoon noises made from nothing, used when a recording is missing. */

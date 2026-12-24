@@ -44,16 +44,13 @@ const IDEAS: Idea[] = [
   { t: 'Best Excuse', why: 'It involved the sun, the wind and a duck' }, { t: 'Courage in a Cardigan', why: 'There was no cardigan. There was courage' }, { t: 'Finest Dramatic Pause', why: 'We are still not sure it has ended' }, { t: 'Perfect Attendance', why: 'Turned up, and then stayed' },
 ];
 
-/** the certificates somebody already has from earlier shows of this evening */
-const had = new WeakMap<Player, Set<string>>();
-
-/** One award each, never the same one twice, not even in the next show, and the ones with a true story behind them go first. */
-export function shareOut(order: Player[], rng: Rng): Map<Player, Award> {
+/** One award each, never the same one twice, not even in the next show, and the ones with a true story behind them go first. `had` knows what everybody has from earlier shows. */
+export function shareOut(order: Player[], rng: Rng, had: Record<string, string[]>): Map<Player, Award> {
   const out = new Map<Player, Award>(), used = new Set<Idea>(), all: { p: Player; a: Idea; v: number }[] = [];
-  order.forEach((p, i) => { for (const a of IDEAS) { const f = a.fit ? a.fit(p, i, order.length) : 1; if (f > 0 && !had.get(p)?.has(a.t)) all.push({ p, a, v: f + rng.next() * 0.9 }); } });
+  order.forEach((p, i) => { for (const a of IDEAS) { const f = a.fit ? a.fit(p, i, order.length) : 1; if (f > 0 && !had[p.pid]?.includes(a.t)) all.push({ p, a, v: f + rng.next() * 0.9 }); } });
   all.sort((x, y) => y.v - x.v);
   for (const { p, a } of all) { if (out.has(p) || used.has(a)) continue; used.add(a); out.set(p, { title: a.t, why: typeof a.why === 'function' ? a.why(p) : a.why }); }
-  for (const [p, a] of out) had.set(p, (had.get(p) ?? new Set<string>()).add(a.title));
+  for (const [p, a] of out) (had[p.pid] ??= []).push(a.title);
   order.forEach((p, i) => { if (!out.has(p)) out.set(p, { title: `Special Prize Number ${i + 1}`, why: 'We ran out of names, never of admiration' }); });
   return out;
 }

@@ -1,5 +1,5 @@
 import { Link, wsBase } from '../net/link';
-import { NEAR, stageWords } from '../shared/near';
+import { ALONE, NEAR, stageWords } from '../shared/near';
 import type { FromPhone, ToPhone } from '../shared/proto';
 import { chance } from '../shared/steady';
 import { CLOSE, cleanCode, randomCode, randomId, type JoinInfo, type StageWelcome } from '../shared/wire';
@@ -17,27 +17,31 @@ export interface NetEvents {
 /** the relay forgets a room after a fortnight, so there is no point in remembering it for longer */
 const KEEP_MS = 13 * 24 * 60 * 60 * 1000;
 
+/** a phone can have a room of its own and one that it opened as the big screen */
+const ROOM = NEAR?.many ? 'wis.phones' : 'wis.room';
 /** how long messages to phones may wait for company, in ms */
-const GATHER = NEAR ? 0 : 50;
+const GATHER = ALONE ? 0 : 50;
 interface Letter { all: boolean; to: Set<number>; body: string }
 
 /** The TV's end of the relay. */
 export class Net {
-  code = ''; private key = ''; private link: Link | null = null;
+  code = ''; private key = ''; private link: Link | null = null; private mute = false;
   /** bytes and messages, for the load tests */
   sent = 0; got = 0;
   constructor(private ev: NetEvents, want?: string) {
-    if (NEAR) { this.code = 'SOLO'; this.key = 'solo'; this.open(); return; }
+    // this phone only watches: another one does the talking
+    if (NEAR?.many === 'follow') { this.mute = true; return; }
+    if (ALONE) { this.code = 'SOLO'; this.key = 'solo'; this.open(); return; }
     let old: { code: string; key: string; at: number } | null = null;
-    try { old = JSON.parse(localStorage.getItem('wis.room') || 'null'); } catch { /* private window */ }
+    try { old = JSON.parse(localStorage.getItem(ROOM) || 'null'); } catch { /* private window */ }
     const forced = cleanCode(want ?? '');
     if (old && Date.now() - old.at < KEEP_MS && (!forced || forced === old.code)) { this.code = old.code; this.key = old.key; }
     else { this.code = forced.length === 4 ? forced : randomCode(chance); this.key = randomId(); }
     this.remember(); this.open();
   }
-  private remember() { try { localStorage.setItem('wis.room', JSON.stringify({ code: this.code, key: this.key, at: Date.now() })); } catch { /* private window */ } }
+  private remember() { try { localStorage.setItem(ROOM, JSON.stringify({ code: this.code, key: this.key, at: Date.now() })); } catch { /* private window */ } }
   /** Forget the room so the next page load starts a new one. */
-  static forget() { try { localStorage.removeItem('wis.room'); } catch { /* private window */ } }
+  static forget() { try { localStorage.removeItem(ROOM); } catch { /* private window */ } }
 
   private open() {
     this.link?.stop();
@@ -69,7 +73,7 @@ export class Net {
    * one, not thirty. Order is kept for every single phone, and the first message after a pause leaves at once.
    */
   send(to: number | number[] | '*', m: ToPhone) {
-    const body = stageWords(JSON.stringify(m)); if (m.t === 'clk') { this.post('T' + String(to) + '|' + body); return; }
+    if (this.mute) return; const body = stageWords(JSON.stringify(m)); if (m.t === 'clk') { this.post('T' + String(to) + '|' + body); return; }
     const all = to === '*', list = all ? [] : Array.isArray(to) ? to : [to]; if (!all && !list.length) return;
     let same: Letter | null = null;
     for (let i = this.box.length - 1; i >= 0 && !same && !all; i--) { const b = this.box[i]!; if (b.all) break; if (b.body === body) same = b; else if (list.some(s => b.to.has(s))) break; }
@@ -86,7 +90,9 @@ export class Net {
     go();
   }
   private post(text: string) { this.sent++; this.link?.send(text); }
-  save(s: string) { this.sent++; this.link?.send('S|' + s); }
+  /** a line for the picture on certain phones, and not for their buttons */
+  tell(to: number[], line: string) { this.post('T' + to.join(',') + '|' + line); }
+  save(s: string) { if (this.mute) return; this.sent++; this.link?.send('S|' + s); }
   forgetPhone(slot: number) { this.link?.send('F|' + slot); }
   get rtt() { return this.link?.rtt ?? 0; }
 }
