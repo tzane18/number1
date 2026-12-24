@@ -47,18 +47,18 @@ let offset = 0, samples: { rtt: number; off: number; at: number }[] = [], frozen
 const now = () => frozen ?? performance.now() + offset;
 /** Where the picture is on this very phone, its own clock counts, a little behind the real one: everybody is judged by what they have seen. */
 if (FOLLOW) setInterval(() => { const t = NEAR!.time?.(); if (t === null || t === undefined || frozen !== null) return; const off = t - performance.now(); offset = Math.abs(off - offset) > 90 ? off : offset + (off - offset) * 0.25; }, 90);
-function hold(on: boolean, b: number) {
+function hold(on: boolean, b: number, why?: string) {
   document.querySelector('.paused')?.remove();
   // between two shows there are pictures to look at and to save, so the pause only takes a corner
   if (on && free) { frozen = b; app.append(h('div.paused.corner', null, 'Paused', me?.host ? press(h('button.btn.go', null, 'Carry on'), () => tell({ t: 'host', do: 'resume' })) : null)); return; }
-  if (on && NEAR && (ALONE || me?.host)) { frozen = b; app.append(rest()); return; }
-  if (on) { frozen = b; app.append(h('div.flash.paused', { style: 'background:rgba(20,16,26,.86);color:#fff;animation:none' }, h('b', null, 'Paused'), h('span', null, 'Back in a moment'), ...(me?.host ? [press(h('button.btn.go', { style: 'pointer-events:auto;margin-top:18px' }, 'Carry on'), () => tell({ t: 'host', do: 'resume' }))] : []))); return; }
+  if (on && NEAR && (ALONE || me?.host)) { frozen = b; app.append(rest(why ?? 'Paused')); return; }
+  if (on) { frozen = b; app.append(h('div.flash.paused', { style: 'background:rgba(20,16,26,.86);color:#fff;animation:none' }, h('b', null, 'Paused'), h('span', null, why ?? 'Back in a moment'), ...(me?.host ? [press(h('button.btn.go', { style: 'pointer-events:auto;margin-top:18px' }, 'Carry on'), () => tell({ t: 'host', do: 'resume' }))] : []))); return; }
   if (frozen !== null || Math.abs(now() - b) > 3000) { frozen = null; samples = []; offset = b - performance.now(); syncClock(); }
 }
 /** On one phone the pause is also the menu: whoever wants to skip something has the show stopped while they look for the button. */
-function rest() {
+function rest(why: string) {
   const go = (t: string, tone: string, ...then: string[]) => press(h('button.btn.' + tone, null, t), () => { for (const k of ['resume', ...then]) tell({ t: 'host', do: k }); });
-  return h('div.veil.paused', null, h('div.card.host.tall', null, h('div.mid', null, 'Paused'), go('Carry on', 'go'), go('Skip this event', 'pale', 'skip'), press(h('button.btn.pale', null, 'Choose the next game…'), openGames), press(h('button.btn.pale', null, 'Settings…'), openRules), go('Never play this one again', 'pale', 'ban'), go('End the show here', 'warn', 'end')));
+  return h('div.veil.paused', null, h('div.card.host.tall', null, h('div.mid', null, why), go('Carry on', 'go'), go('Skip this event', 'pale', 'skip'), press(h('button.btn.pale', null, 'Choose the next game…'), openGames), press(h('button.btn.pale', null, 'Settings…'), openRules), go('Never play this one again', 'pale', 'ban'), go('End the show here', 'warn', 'end')));
 }
 function sample() { tell({ t: 'clk', a: performance.now() }); }
 function clocked(a: number, b: number) {
@@ -269,6 +269,7 @@ function connect() {
   // whoever ran the show does not come. A phone that has been in it before can do that just as well
   if (NEAR?.heir) setTimeout(() => { const carry = looking.isConnected && !tvHere ? NEAR!.heir!() : null; if (carry) looking.after(press(h('button.btn.go', null, 'Carry on from here'), carry)); }, 20000);
   link = new Link(() => `${wsBase()}/ws/${code}?role=phone&pid=${pid}`, {
+    busy: !!NEAR?.many,
     open() { samples = []; hello(); syncClock(); if (games?.el.isConnected) games.again(); if (rules?.el.isConnected) rules.again(); },
     status(up) { app.classList.toggle('off', !up); if (up) document.querySelector('.lost')?.remove(); else if (me && !document.querySelector('.lost')) setTimeout(() => { if (link && !link.up && me && !document.querySelector('.lost')) app.append(h('div.card.lost', null, 'Reconnecting. Your seat is safe.')); }, 1200); },
     wedged() { location.reload(); },
@@ -296,7 +297,7 @@ function connect() {
       else if (m.t === 'games') games?.take(m);
       else if (m.t === 'rules') rules?.take(m);
       else if (m.t === 'ask') { if (!joined) { if (m.who.length) askWho(m.who); else askName(); } }
-      else if (m.t === 'hold') hold(m.on, m.b);
+      else if (m.t === 'hold') hold(m.on, m.b, m.why);
       // no television here: the show wants to be on this phone too
       else if (m.t === 'phones') { if (!NEAR) location.replace('/phones?' + code + tail); }
       else if (m.t === 'slip') { offset -= m.ms; for (const s of samples) s.off -= m.ms; }

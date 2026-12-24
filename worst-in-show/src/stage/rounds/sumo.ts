@@ -317,6 +317,7 @@ const sumo: Round = {
         await g.wait(0.35);
         // every phone hands in its last aim when the time is up. From a slow one it may still be on its way
         const owing = () => g.ms >= till && g.ms < till + 700 && g.players.some(p => !p.bot && p.on && !p.last?.done); if (owing()) await g.loop(() => !owing()); g.hud.prompt(null);
+        if (on().length < 2) break; // one of the last two has slipped off while they were still aiming
 
         // ---- all the arrows at once: now you know who betrayed you
         for (const f of fs) f.aim = { ...f.p.aim };
@@ -356,7 +357,7 @@ const sumo: Round = {
         for (const z of [...zones]) { if (on().length <= 1) break; await gobble(z); }
         if (last && on().length > 1) await settle();
         if (on().length <= 1 || last) break;
-        g.sound.hurry(1 + turn * 0.04); await shuffle();
+        g.sound.hurry(1 + turn * 0.04); await shuffle(); if (on().length < 2) break; // or while they walked back: nobody has to launch all alone
       }
       S.cheese.calm(); zones = []; inBout = false; phase++;
       await g.loop((_, t) => fs.every(f => !f.out || f.wet) || t > 2.5);

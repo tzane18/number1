@@ -63,8 +63,9 @@ export class Sound {
   unlock(): Promise<void> {
     if (this.off) return Promise.resolve();
     if (this.ctx) return this.ctx.resume().catch(() => {});
-    // an iPhone whose little switch at the side says silent keeps web pages silent too, unless they say that they are here for the sound
-    const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (s) try { s.type = 'playback'; } catch { /* then the switch decides */ }
+    // an iPhone whose little switch at the side says silent keeps web pages silent too, unless they say that they are here for the sound.
+    // A guest who is far away may be in a call with the others on this very phone, and that call must not lose its sound
+    const s = NEAR?.many === 'follow' ? undefined : (navigator as unknown as { audioSession?: { type: string } }).audioSession, ask = (type: string) => { if (s) try { s.type = type; } catch { /* then the switch decides */ } }; ask('playback');
     const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
     const g = (v: number, to: AudioNode) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
     const limit = c.createDynamicsCompressor(); limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 14; limit.attack.value = 0.003; limit.release.value = 0.16; limit.connect(c.destination);
@@ -73,7 +74,8 @@ export class Sound {
     const press = c.createDynamicsCompressor(); press.threshold.value = -28; press.knee.value = 12; press.ratio.value = 3; press.attack.value = 0.004; press.release.value = 0.16; press.connect(this.master); this.voiceBus = g(1, press);
     const up = c.resume().catch(() => {});
     // a cable was pulled, or a speaker fell asleep: the browser stops the sound and never starts it again by itself
-    setInterval(() => { if (!this.held && !this.off && c.state !== 'running' && c.state !== 'closed') void c.resume().catch(() => {}); }, 2000);
+    let ran = false, deaf = 0; // if not a single sound comes through, somebody is in a call here, and the show has to share
+    setInterval(() => { if (c.state === 'running') ran = true; else if (!this.held && !this.off && c.state !== 'closed') { if (!ran && ++deaf === 2) ask('auto'); void c.resume().catch(() => {}); } }, 2000);
     void this.ready.then(() => { for (const n of ['pop', 'boing', 'ding', 'tick', 'go', 'join', 'whoosh', 'curtain', 'cheer', 'thud', 'splat'] as Sfx[]) for (const f of this.man.sfx[n] ?? []) void this.load('/audio/sfx/' + f); if (this.wantMusic) this.music(this.wantMusic); });
     return up;
   }

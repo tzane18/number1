@@ -33,6 +33,8 @@ export class Link {
   rtt = 0;
   private pingAt = 0;
   private hung = 0;
+  /** lines given up soon after they were made. Then the network is slow rather than dead, and every new line gets more time */
+  private hasty = 0;
 
   constructor(private url: () => string, private ev: LinkEvents) {
     addEventListener('online', this.nudge);
@@ -80,13 +82,13 @@ export class Link {
       this.tries = this.hung = 0;
       this.setUp(true);
       clearInterval(this.beat);
-      // nobody can press anything while the phone that runs the show is deaf, so there it takes half the time to find out
-      const quick = !!this.ev.busy && !!NEAR, limit = quick ? 3500 : 7000;
+      // without a television a dead line means buttons that do nothing, or a room that waits, so there it takes half the time to find out
+      const quick = !!this.ev.busy && !!NEAR, born = performance.now(), limit = (quick ? 3500 : 7000) * (1 + this.hasty);
       const dead = () => this.ws === ws && this.pingAt > 0 && Math.min(performance.now() - this.pingAt, performance.now() - this.lastHeard) > limit;
       this.beat = window.setInterval(() => {
         if (document.visibilityState === 'hidden') return;
         // a page that has been busy itself may have the answer waiting already, so it looks twice
-        if (dead()) { setTimeout(() => { if (dead()) this.restart(); }, 200); return; }
+        if (dead()) { setTimeout(() => { if (dead()) { this.hasty = performance.now() - born < 30000 ? Math.min(3, this.hasty + 1) : 0; this.restart(); } }, 200); return; }
         if (this.ev.busy || performance.now() - this.lastHeard > 21000) this.ping();
       }, quick ? 2000 : 4000);
       this.ping();

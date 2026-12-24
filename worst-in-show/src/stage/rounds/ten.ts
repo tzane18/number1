@@ -211,7 +211,7 @@ const ten: Round = {
       counting = false; flips = []; frozen = 0; claps = 0; if (dark) { dark = 0; lights(true); } g.sound.dip(0.6, 0.3); g.hud.prompt(null);
       // anybody who never pressed is fired without being asked
       const idle = fs.filter(f => f.at === null); for (const f of idle) { launch(f, false); g.fx(f.p, { m: 'TOO LATE!', sub: 'The cannon got bored', s: 'hurt', v: [120, 40, 120], ms: 1400 }); }
-      for (const f of fs) { if (f.at !== null) f.at = g.kind(f.p, f.at, target + kinder(f.at - target)); f.err = f.at === null ? ASLEEP : Math.min(LATE, f.at - target); f.errs.push(Math.min(g.kind(f.p, CAP, CAP / 1.5), Math.abs(f.err))); f.raw.push(f.at); }
+      for (const f of fs) { if (f.at !== null) f.at = g.kind(f.p, f.at, target + kinder(f.at - target)); f.err = f.at === null ? ASLEEP : Math.min(LATE, f.at - target); f.errs.push(Math.min(f.at === null ? CAP : g.kind(f.p, CAP, CAP / 1.5), Math.abs(f.err))); f.raw.push(f.at); }
       g.rest('Look at the TV!', g.players, 'Where will you land?'); for (const q of geese) { q.on = false; q.u.visible = false; w.untag(q.u); }
       // ---- up through the clouds, and across to the ruler
       g.play('whoosh', { rate: 0.7 }); w.look({ y: roof.shot.y + 26, ly: roof.shot.ly + 30 }, 0.7); await g.wait(0.6);

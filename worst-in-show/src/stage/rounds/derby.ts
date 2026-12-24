@@ -12,8 +12,12 @@ import { buildStreet, GOOSE, LANE, makeCourse, SNAIL, within, type Course, type 
  * After the photo finish everybody who is home cheers for the snail, and the last ones race it for their dignity.
  */
 const WALK = 1.7, TOP = 6.2;
-/** Everybody's own pair of lungs, the same on the phone and on the stage: seconds of puff, seconds to get it back, seconds of lying down. */
-const lungs = (g: Game, p: Player) => ({ drain: g.tough(4.2, 3.1, 2.3) * g.kind(p, 1, 1.3), fill: g.tough(1.6, 2, 2.2), faint: g.tough(1.9, 3.2, 4) * g.kind(p, 1, 0.66) });
+/**
+ * Everybody's own pair of lungs, the same on the phone and on the stage: seconds of puff, seconds to get it back, seconds of lying down, and how fast they walk while they breathe.
+ * The helping hand is for the two things that small children do. Some never let go: longer lungs and shorter naps. Some let go whenever they like: long steps.
+ * Both end up in the middle of the field, which has been measured. With more help than this, never letting go wins every race.
+ */
+const lungs = (g: Game, p: Player) => ({ drain: g.tough(4.2, 3.1, 2.3) * g.kind(p, 1, g.tough(1.05, 1.26, 1.33)), fill: g.tough(1.6, 2, 2.2), faint: g.tough(1.9, 3.2, 4) * g.kind(p, 1, g.tough(0.9, 0.7, 0.64)), walk: g.kind(p, WALK, g.tough(2.6, 2, 1.9)) });
 
 interface Runner {
   p: Player; u: Puppet; x: number; y: number; z: number; v: number; vy: number;
@@ -37,7 +41,7 @@ const derby: Round = {
   id: 'derby', name: 'The Derby', how: 'Place your bet. Then run, and remember to breathe!', mood: 'nerve', thumb: 'puff', min: 2, max: 40, secs: 65, music: 'race', light: 'day',
   editions: [
     { id: 'fog', name: 'The Foggy Derby', note: 'Thick fog. Look for your own little circle' },
-    { id: 'legs', name: 'The Three Legged Derby', note: 'Tied to a neighbour. Faint and get dragged' },
+    { id: 'legs', name: 'The Three Legged Derby', note: 'Tied to a neighbour. Faint and get dragged', min: 4 },
     { id: 'back', name: 'The Backwards Derby', note: 'Everybody runs backwards. Bottoms count' },
   ],
   lines: {
@@ -135,7 +139,7 @@ async function race(g: Game) {
     if (i.v === 1) {
       if (r.out > 0 && r.out < 0.6) { r.out = 0; r.air = 1; r.vy = 4.2; } // their phone is already up again
       if (!r.held && r.out <= 0) { r.air = (r.air < 1 ? r.air - late / fill : 1) - late / drain; catchUp(TOP); } r.held = true;
-    } else if (i.v === 0) { if (r.held && r.out <= 0) { r.air = Math.min(1, r.air + late / drain + late / fill); catchUp(WALK); } r.held = false; }
+    } else if (i.v === 0) { if (r.held && r.out <= 0) { r.air = Math.min(1, r.air + late / drain + late / fill); catchUp(r.lung.walk); } r.held = false; }
     else if (i.v === 2) { r.held = false; if (r.out <= 0) catchUp(0); faint(r); r.out = Math.min(r.out, lie - late); }
   };
   g.botPlay = (p, dt, send) => {
@@ -194,7 +198,7 @@ async function race(g: Game) {
       }
       const behind = clamp((lead - nose(r)) / 45), ground = mud ? 0.66 * (0.72 + 0.28 * b.grip) : wet ? 0.74 * (0.78 + 0.22 * b.drag) : 1;
       const best = g.extra(r.p) ? Math.max(...folk.map(nose)) : 0, manners = !g.extra(r.p) ? 1 : home1 ? 1.2 : nose(r) > best - 2.5 ? 0.82 : 1; // the staff do not win, and do not lose to snails
-      const want = down ? 0 : manners * (ed === 'legs' ? 1.13 : 1) * (r.held ? TOP * (1 + (b.stride - 1) * 0.22) * (1 + hot * rush) * (1 + behind * push) : WALK) * ground; r.road = ground;
+      const want = down ? 0 : manners * (ed === 'legs' ? 1.13 : 1) * (r.held ? TOP * (1 + (b.stride - 1) * 0.22) * (1 + hot * rush) * (1 + behind * push) : r.lung.walk) * ground; r.road = ground;
       r.v = damp(r.v, want, down ? 2.6 : r.held ? 2.5 / b.heft : 4.5, dt);
       const back = n <= 12 && ed !== 'legs' ? r.lag * (1 - Math.exp(-0.45 * dt)) : r.lag * clamp(dt / Math.max(dt, Math.min(18, 18 * par) - T)); r.lag -= back; r.x += r.v * dt + (T > 0 ? back : 0);
       if (r.owed) { const pay = Math.max(r.owed * (1 - Math.exp(-6 * dt)), r.v * dt * -0.7); r.x += pay; r.owed = Math.abs(r.owed - pay) < 0.001 ? 0 : r.owed - pay; } // never backwards

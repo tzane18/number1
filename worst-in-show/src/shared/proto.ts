@@ -110,7 +110,7 @@ export type ToPhone =
   | { t: 'rules'; rules: Rules; /** everybody here, and who gets a helping hand */ who: [slot: number, name: string, colour: string, helped: boolean][]; /** a game is on, so changes count from the next one */ busy: boolean }
   | { t: 'clk'; a: number; b: number }
   /** the host paused the show at TV time b, or it carries on from b */
-  | { t: 'hold'; on: boolean; b: number }
+  | { t: 'hold'; on: boolean; b: number; /** if nobody has pressed pause */ why?: string }
   /** the TV stopped for a while and its clock fell behind by this much */
   | { t: 'slip'; ms: number }
   | { t: 'gone' }

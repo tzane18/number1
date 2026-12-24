@@ -104,7 +104,7 @@ function welcome(people: string[]) {
 if (lead) { go.classList.add('where'); go.textContent = 'One moment…'; go.disabled = true; }
 else {
   // Guests need not wait for the stage: they have a name to type and a portrait to draw. Two phones with sound next to each other are one too many
-  who.textContent = 'You are invited to a very serious competition. Where are you?'; hint.textContent = 'No TV and no app needed: the show is on your phone, and so are your buttons.'; more.hidden = true; far.hidden = false;
+  who.textContent = 'You are invited to a very serious competition. Where are you?'; hint.textContent = /iPhone/.test(navigator.userAgent) ? 'No TV, no app. If this iPhone makes the noise, it must not be set to silent.' : 'No TV and no app needed: the show is on your phone, and so are your buttons.'; more.hidden = true; far.hidden = false;
   const say = (b: HTMLElement, t: string, s: string) => { b.classList.add('where'); b.textContent = t; const l = document.createElement('small'); l.textContent = s; b.append(l); };
   if (were === asked + 2) who.textContent = 'Somebody else runs the show now. Where are you?';
   if (were.slice(0, 4) === asked && were[4] !== '2') { who.textContent = 'Your seat is still warm.'; go.classList.add('where'); go.textContent = 'Back to the show!'; far.hidden = true; }

@@ -14,7 +14,7 @@ import type { Puppet } from './world/puppet';
 import type { Mix, World } from './world/world';
 
 /** A return visit: same thumb, same goal, and one change you could shout across the room. The first visit is always the plain one. */
-export interface Edition { id: string; /** goes on the title card: "The Foggy Derby" */ name: string; /** what is different, nine words or fewer */ note: string }
+export interface Edition { id: string; /** goes on the title card: "The Foggy Derby" */ name: string; /** what is different, nine words or fewer */ note: string; /** it makes no sense with fewer than this many on the stage */ min?: number }
 
 /** The number behind a result, so that there is a record to beat and everybody can beat their own last go. */
 export interface Marks { of: Map<Player, number>; /** small is good */ less?: boolean; /** "11.2 metres" */ say(n: number): string }
@@ -189,7 +189,7 @@ export class Game {
       const a = awake(), left = a.filter(p => !done(p)), people = a.filter(p => !p.bot);
       if (!left.length && a.length) return true;
       // nobody waits for a robot
-      if (people.length && people.every(done)) for (const p of left) p.bot!.t = Math.min(p.bot!.t, this.rng.range(0, 0.6));
+      if (people.length && people.every(done)) for (const p of left) if (p.bot) p.bot.t = Math.min(p.bot.t, this.rng.range(0, 0.6)); // a person can have finished in this very moment
       // most people have answered: last call for the rest, but never before a slow reader has had ten seconds
       if (o.last !== false && a.length > 4 && left.length <= Math.floor(a.length * 0.2) && hurry === end && this.now - from > 10 && end - this.now > 7) { hurry = this.now + 7; if (o.clock !== false) this.hud.timer(hurry); for (const p of left) this.fx(p, { m: 'Last call!', v: [60, 50, 60], ms: 900 }); }
       return this.now >= hurry;

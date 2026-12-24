@@ -126,7 +126,7 @@ async function evening(g: Game) {
     /** how far from the beat, after taking off what is only the room, the phone or a habit. For somebody with a helping hand it counts a little less */
     const miss = (d: Dancer, e: number) => Math.abs(e - lag - d.own) * g.kind(d.p, 1, 0.72);
     const pose = (d: Dancer, b: Beat, off: number) => { if (d.st === 'stuck' || d.st === 'fly' || d.st === 'star') return; d.l.strike(b.m, b.side, b.m === 'duck' ? (gap / 1000) * 1.55 + SLOW : (gap / 1000) * 0.5, off); if (b.m !== 'duck') d.hop = 0.12; if (ice) d.sv += b.side * (off ? 4.6 : 3) * sc; };
-    /** whoever hammers hits every beat somewhere, and nobody can learn anything from that */ const taps = new Map<Dancer, number>();
+    /** whoever hammers hits every beat somewhere, and nobody can learn anything from that. It only matters alone against the house: in a family a child may drum along */ const taps = new Map<Dancer, number>();
     const judge = (d: Dancer, t: number) => {
       taps.set(d, (taps.get(d) ?? 0) + 1);
       const c = g.level > 0 ? lag + d.own : 0; // where the beats are close together, a slow phone must not hit the next one
@@ -214,7 +214,7 @@ async function evening(g: Game) {
       return made;
     };
     const show = (moves: Move[], pattern: number[], start: number) => { pattern.forEach((x, k) => { const t = start + x * gap, m = moves[k % moves.length]!; onBeat(t, 'drum', { vol: 0.9 }); onBeat(t, 'clap', { vol: 0.5 }); cue(t, () => { S.star(k, 1); teach.forEach((l, i) => l.strike(m, (k % 2 ? -1 : 1) * (i ? -1 : 1), (gap / 1000) * 0.6)); }); }); };
-    const learn = () => { const fair = (d: Dancer) => (taps.get(d) ?? 0) <= counted * 2 + 4, m = ds.filter(d => !d.p.bot && fair(d)).map(d => d.errs.filter((e): e is number => typeof e === 'number').sort((a, b) => a - b)).filter(l => l.length > 2).map(l => l[l.length >> 1]!).sort((a, b) => a - b); if (m.length) lag = clamp(m[m.length >> 1]!, -150, 180);
+    const learn = () => { const alone = ds.filter(q => !q.p.bot).length < 2, fair = (d: Dancer) => !alone || (taps.get(d) ?? 0) <= counted * 2 + 4, m = ds.filter(d => !d.p.bot && fair(d)).map(d => d.errs.filter((e): e is number => typeof e === 'number').sort((a, b) => a - b)).filter(l => l.length > 2).map(l => l[l.length >> 1]!).sort((a, b) => a - b); if (m.length) lag = clamp(m[m.length >> 1]!, -150, 180);
       // somebody who is always a little late is a dancer with a style, not a bad dancer: most of a steady habit is forgiven
       for (const d of ds) if (!fair(d)) d.own = 0; else { const l = d.errs.filter((e): e is number => typeof e === 'number').map(e => e - lag).sort((a, b) => a - b); if (l.length > 3) d.own = clamp(l[l.length >> 1]! * 0.75, -110, 110); } };
     /** 0..100, how much of the dance they were in step for */

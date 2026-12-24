@@ -152,6 +152,10 @@ export class Show {
   private get people() { return this.players.filter(p => !isHouse(p) && this.here(p)); }
   /** how many people an event has to be made for: whoever is alone plays the events for two, with the house creatures as rivals */
   private get heads() { return Math.max(2, this.people.length); }
+  /** how many there are on the stage, together with the creatures of the house. The robots of a test get no company */
+  private get cast() { const n = this.people.length; return this.quick && !this.opt.fill ? this.players.length : Math.max(n, this.rules.house > 1 ? 10 : this.rules.house < 1 ? 3 : n < 5 ? 6 : 0); }
+  /** the special editions of a game that make sense with so many */
+  private kinds(r: Round) { return (r.editions ?? []).filter(e => this.cast >= (e.min ?? 0)); }
   /** everybody who can win something: the house never does, unless you are here all alone */
   /** Everybody who counts, best first. A tie is always broken the same way, so that the crown, the medal and the podium agree. */
   private get table() { return this.rivals.sort((a, b) => b.score - a.score || a.slot - b.slot); }
@@ -163,7 +167,7 @@ export class Show {
    */
   private fillStage() {
     const n = this.people.length; if (!n || (this.quick && !this.opt.fill)) return;
-    const want = this.rules.house > 1 ? Math.max(0, 10 - n) : this.rules.house < 1 ? Math.max(0, 3 - n) : n >= 5 ? 0 : 6 - n; let have = this.players.filter(isHouse).length;
+    const want = this.cast - n; let have = this.players.filter(isHouse).length;
     for (const p of [...this.players].reverse()) if (have > want && isHouse(p) && p.extra) { have--; if (p.extra === 'walk') this.wake(p); else { this.players.splice(this.players.indexOf(p), 1); this.onGone?.(p); } }
     for (const p of this.players) if (have < want && !p.bot && !this.here(p) && p.d) { p.bot = newBot(this.rng, true); p.extra = 'walk'; have++; }
     while (have < want) { this.addBot(true).extra = 'fill'; have++; }
@@ -375,7 +379,7 @@ export class Show {
   /** At once when nothing is on, otherwise straight after this one. A question mark leaves it to chance, and no name at all takes the wish back. */
   private ask(id: string, ed: string | undefined, now: boolean) {
     if (now && this.wall?.busy) return; const show = this.phase === 'show' && !this.single && !this.quitting && this.now !== 'ceremony' && this.lastOn !== FINALE;
-    const r = id === '?' ? this.surprise(!show) : this.games.find(q => q.id === id), form = ed === undefined ? undefined : ed === 'plain' ? '' : r?.editions?.some(e => e.id === ed) ? ed : undefined;
+    const r = id === '?' ? this.surprise(!show) : this.games.find(q => q.id === id), form = ed === undefined ? undefined : ed === 'plain' ? '' : r && this.kinds(r).some(e => e.id === ed) ? ed : undefined;
     if (now) {
       const go = this.go; if (!r || !go) return; const start = () => { if (this.go !== go) return; this.single = r; this.wish = { r, ed: form }; go(); };
       if (id === '?' && this.wall) void this.wall.spin(r.id).then(start).catch(() => {}); else start(); return;
@@ -397,7 +401,7 @@ export class Show {
   private cards(): GameCard[] {
     return this.games.map(r => {
       const w = this.won[r.id], rec = this.records[this.tab(r.id)], fans = [...this.fans].filter(([p, id]) => id === r.id && p.on).map(([p]) => p.name);
-      return { id: r.id, name: r.name, how: r.how, sign: SIGN[r.id] ?? '⭐', n: this.visits[r.id] ?? 0, by: w ? [w.name + (w.more ? ` and ${plural(w.more, 'other')}` : ''), w.c] : undefined, rec: rec ? `${rec.name}, ${rec.say}` : undefined, eds: (r.editions ?? []).map(e => [e.id, e.name, e.note, this.forms[`${r.id}.${e.id}`] ?? 0]), next: this.turn(r)?.id ?? '', out: this.banned.includes(r.id) || undefined, last: r === FINALE || undefined, fans: fans.length ? fans : undefined };
+      return { id: r.id, name: r.name, how: r.how, sign: SIGN[r.id] ?? '⭐', n: this.visits[r.id] ?? 0, by: w ? [w.name + (w.more ? ` and ${plural(w.more, 'other')}` : ''), w.c] : undefined, rec: rec ? `${rec.name}, ${rec.say}` : undefined, eds: this.kinds(r).map(e => [e.id, e.name, e.note, this.forms[`${r.id}.${e.id}`] ?? 0]), next: this.turn(r)?.id ?? '', out: this.banned.includes(r.id) || undefined, last: r === FINALE || undefined, fans: fans.length ? fans : undefined };
     });
   }
   private sendGames() { const p = this.host, w = this.wish; if (p && this.browsing) this.net.send(p.slot, { t: 'games', all: this.cards(), now: this.phase !== 'show', next: w && this.phase === 'show' ? w.r.editions?.find(e => e.id === w.ed)?.name ?? w.r.name : undefined }); this.wall?.draw(this.cards()); }
@@ -432,9 +436,9 @@ export class Show {
   private veil: HTMLElement | null = null;
   /** Somebody outside wants everything to wait, or to go on. */
   pause(on: boolean, big?: string, small?: string) { if (this.opt.hear) this.opt.hear(['hold', on, big, small]); else this.hold(on, big, small); }
-  private hold(on: boolean, big = 'Paused', small = NEAR ? 'Everybody is holding their breath.' : 'Put the kettle on. The host or the space bar carries on.') {
+  private hold(on: boolean, big = 'Paused', small = NEAR ? 'Everybody is holding their breath.' : 'Put the kettle on. The host or the space bar carries on.', why?: string) {
     if (on === this.clock.paused) return; if (!on) this.marooned = false;
-    this.clock.paused = this.lull = on; this.sound.pause(on); this.net.send('*', { t: 'hold', on, b: this.clock.ms });
+    this.clock.paused = this.lull = on; this.sound.pause(on); this.net.send('*', { t: 'hold', on, b: this.clock.ms, why });
     this.drape(on, big, small); this.hostNews();
   }
   /** the sound is on hold */ private lull = false;
@@ -542,11 +546,11 @@ export class Show {
     return best;
   }
   /** What is different this time: what somebody has asked for, or whatever has been on least often. */
-  private twist(r: Round): Edition | null { const w = this.wish; return w?.r === r && w.ed !== undefined ? r.editions?.find(e => e.id === w.ed) ?? null : this.turn(r); }
+  private twist(r: Round): Edition | null { const w = this.wish; return w?.r === r && w.ed !== undefined ? this.kinds(r).find(e => e.id === w.ed) ?? null : this.turn(r); }
   /** The first visit is the plain game, then the editions take turns. The host may want none of them, or nothing else. */
   private turn(r: Round): Edition | null {
     if (this.opt.edition) return r.editions?.find(e => e.id === this.opt.edition) ?? null;
-    const l = r.editions ?? [], n = (e: Edition | null) => this.forms[`${r.id}.${e?.id ?? ''}`] ?? 0, all: (Edition | null)[] = !l.length || !this.rules.twist ? [null] : this.rules.twist > 1 ? l : [null, ...l];
+    const l = this.kinds(r), n = (e: Edition | null) => this.forms[`${r.id}.${e?.id ?? ''}`] ?? 0, all: (Edition | null)[] = !l.length || !this.rules.twist ? [null] : this.rules.twist > 1 ? l : [null, ...l];
     return all.reduce((a, b) => (n(b) < n(a) ? b : a));
   }
 
@@ -689,7 +693,7 @@ export class Show {
   private async event(r: Round, no: string, final: boolean) {
     this.fillStage(); this.train(); const g = this.game, all = this.players;
     // everybody has gone to the kitchen, or home: the house does not play on by itself
-    const crowd = this.humans; if (!this.opt.auto && crowd.length && crowd.every(p => p.extra === 'walk' || !p.on || p.asleep || p.quiet > 0)) { for (const p of crowd) { p.asleep = false; p.missed = 0; } this.hold(true, 'Hello?', 'The judges have noticed that nobody is here.' + (NEAR ? '' : ' The host or the space bar carries on.')); }
+    const crowd = this.humans; if (!this.opt.auto && crowd.length && crowd.every(p => p.extra === 'walk' || !p.on || p.asleep || p.quiet > 0)) { for (const p of crowd) { p.asleep = false; p.missed = 0; } this.hold(true, 'Hello?', 'The judges have noticed that nobody is here.' + (NEAR ? '' : ' The host or the space bar carries on.'), 'Hello? Is anybody there?'); }
     for (const p of crowd) p.quiet++;
     for (const p of all) { p.gain = 0; p.late = false; }
     g.players = all.filter(p => this.here(p)); if (g.players.length < 2) g.players = [...all]; this.sound.room = this.people.length;
