@@ -6,6 +6,7 @@ import { cp, mkdir, readFile, rename, rm, writeFile, readdir, stat } from 'node:
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { twiceIn } from './twice.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dev = process.argv.includes('--dev');
@@ -44,6 +45,8 @@ if (want('web')) {
   const css2 = { name: 'css', setup(b) { b.onLoad({ filter: /\.css$/ }, async f => ({ contents: (await readFile(f.path, 'utf8')).replace(/clamp\(([^,()]+),\s*([^,()]+),\s*([^,()]+)\)/g, 'max($1, min($2, $3))'), loader: 'css' })); } };
   // three.js throws four dice for the name of every object it makes. On several phones that share their dice it uses its own instead
   const three = { name: 'three', setup(b) { b.onLoad({ filter: /three\/build\/three\.core\.js$/ }, async f => { const js = await readFile(f.path, 'utf8'), own = js.replaceAll('Math.random() * 0xffffffff | 0', '__ownDice() * 0xffffffff | 0'); if (own === js) throw new Error('three.js makes its names in another way now'); return { contents: "const __ownDice = ( typeof window !== 'undefined' && window.wisFirst ) ? window.wisFirst.chance : Math.random;\n" + own, loader: 'js' }; }); } };
+  // what a waiting scene shares with its little helpers is written twice, because of a flaw in the engine of Safari: see twice.mjs
+  const rules = await readFile(join(root, 'tsconfig.json'), 'utf8');
   // phones: whatever the family still has in a drawer. The TV page: a laptop with a reasonably new browser. Solo: both of them in one page, on one phone
   const page = (name, target) => build({
     entryPoints: { [name]: join(root, `src/${name}/main.ts`) },
@@ -51,7 +54,7 @@ if (want('web')) {
     outdir: join(web, 'a'), entryNames: '[name]-[hash]', chunkNames: 'c-[hash]', assetNames: '[name]-[hash]', metafile: true,
     loader: { '.woff2': 'file', '.svg': 'text', '.png': 'file', '.jpg': 'file' }, define: { __DEV__: String(dev), __BUILD__: JSON.stringify(stamp) }, logLevel: 'warning', legalComments: 'none',
     supported: { destructuring: true, /* it works everywhere we go; the tool frets about one rare corner of it */ 'exponent-operator': false /* the same powers on every phone */ },
-    plugins: [scan, css2, three], external: ['/fonts/*', '/audio/*'], // served from public/ as they are
+    plugins: [scan, css2, three, twiceIn(join(root, 'src'), rules, dev)], external: ['/fonts/*', '/audio/*'], // served from public/ as they are
   });
   const old = ['es2019', 'safari12', 'chrome70', 'firefox68'], stamp = await audioStamp(), all = await Promise.all([page('phone', old), page('stage', ['es2022', 'safari15.4', 'chrome100']), page('solo', old), page('phones', old)]);
   const res = { metafile: { outputs: Object.assign({}, ...all.map(r => r.metafile.outputs)) } };
