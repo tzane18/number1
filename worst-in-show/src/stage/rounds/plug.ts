@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, plural, smooth } from '../../shared/rng';
 import type { Game, Round } from '../game';
-import type { Player } from '../players';
+import { isHouse, type Player } from '../players';
 import type { Prop } from '../world/kit';
 import type { Puppet } from '../world/puppet';
 import type { Shot } from '../world/world';
@@ -25,7 +25,7 @@ interface Swimmer {
   lung: { drain: number; fill: number; faint: number }; air: number; out: number; held: boolean; over: number;
   trips: number; faints: number; wakes: number; bump: number; k: number; stuck: number; wig: Prop | null; wigT: number; body: Puppet | null;
   /** a flight from here to there */ fx: number; fy: number; fz: number; ta: number; tr: number; dur: number; turns: number; on: Swimmer | null;
-  zone: number; told: number; lump: THREE.Mesh | null; pw: number; ph: number; swam: number; lastR: number;
+  zone: number; told: number; lump: THREE.Mesh | null; pw: number; ph: number; swam: number; lastR: number; /** how far out they have kept themselves lately, 0 to 1 */ merit: number;
 }
 interface State { R: Room; sc: number; ele: Prop; trunk: Trunk; foot: Prop; bum: Prop; duck: Prop; bubbles: Bubbles; hole2: THREE.Group | null; froth: Prop[]; judges: Puppet[] }
 const states = new WeakMap<Game, State>(), px = (n: number) => `calc(${n} * var(--u))`;
@@ -66,21 +66,21 @@ const plug: Round = {
     const sponge = solid([[new THREE.BoxGeometry(5, 1.1, 1.7), '#ffd84a', 0, 0.55], ...[0, 1, 2, 3, 4, 5, 6].map((i): [THREE.BufferGeometry, string, number, number, number] => [new THREE.SphereGeometry(0.17 + (i % 3) * 0.05, 8, 6), '#e0a91c', -2.1 + i * 0.7, 0.3 + (i % 2) * 0.45, 0.82])], 0.95); w.add(sponge, 8.6, 2.6, -9.2);
     const judges = [REGINALD, DOT].map((d, i) => { const u = w.extra(d, i ? '#f062a6' : '#24305e'); u.scale = 1.05; u.place(7.5 + i * 2.3, 3.6, -9); u.mood = 'sit'; u.face = -1; return u; });
     let hole2: THREE.Group | null = null; if (g.edition === 'two') { hole2 = second(); hole2.visible = false; w.add(hole2, 0, 0, 0); }
-    const froth: Prop[] = []; if (g.edition === 'foam') for (let i = 0; i < 9; i++) froth.push(w.prop(FOAM, 3.1, 0, -50, 0, { res: 192 }));
+    const froth: Prop[] = []; if (g.edition === 'foam') for (let i = 0; i < 9; i++) froth.push(w.prop(FOAM, 2.7, 0, -50, 0, { res: 192 }));
     sea = R.water; w.film(tape, R.water.mesh, ele.mesh, duck.mesh); states.set(g, { R, sc, ele, trunk, foot, bum, duck, bubbles, hole2, froth, judges });
     w.look({ x: -7.5, y: 9.6, z: 6, lx: -15, ly: 5.8, lz: -8.6, fov: 34 }, 0);
   },
 
   async play(g) {
     const S = states.get(g)!, { R, sc, ele, trunk } = S, w = g.world, W = R.water, r = g.rng, ed = g.edition, N = g.players.length, all = g.players, main = wide(N);
-    const K = g.span(0.58, 1, 1.55), T_A = 25.5 * K, T_L = clamp((N - 2) * 2.3 + 5, 14, 18.5) * g.span(0.7, 1, 1.4);
-    const champs = new Set(leaders(g)), real = new Set(rivals(g)), named = N <= 12;
+    const K = g.span(0.5, 1, 1.55), T_A = 24.5 * K, T_L = clamp((N - 2) * 2.3 + 5, 14, 18.5) * g.span(0.5, 1, 1.4), brisk = g.span(0.72, 1, 1.1);
+    /** one real person against the house: the house tires a little sooner when it gets serious */ const alone = all.filter(p => !isHouse(p)).length === 1 && N > 1 ? 1.05 : 1, champs = new Set(leaders(g)), real = new Set(rivals(g)), named = N <= 12;
 
     // ------------------------------------------------------------ everybody into something that floats
     const kinds = r.shuffle(VESSELS), seats = r.shuffle(all), sw: Swimmer[] = all.map(p => {
       const i = seats.indexOf(p), u = g.puppet(p), gold = champs.has(p), boat = vessel(gold ? 'duck' : kinds[i % kinds.length]!, p.c); w.set.add(boat); u.scale = sc; u.mood = 'sit'; boat.scale.setScalar(sc);
-      const lung = { drain: g.tough(4.4, 3.5, 2.8) * g.kind(p, 1, 1.25), fill: g.tough(2.1, 2.6, 2.9), faint: g.tough(2.2, 3.1, 3.7) * g.kind(p, 1, 0.65) };
-      return { p, u, boat, gold, house: g.extra(p), sc, st: 'swim', t: 0, a: Math.PI / 2 + ((i + 0.5) / N) * Math.PI * 2, r: RIM - 0.4, vr: 0, hop: 0, vhop: 0, spin: 0, owed: 0, lung, air: 1, out: 0, held: false, over: 0, trips: 0, faints: 0, wakes: 0, bump: 0, k: 0, stuck: 0, wig: null, wigT: 0, body: null, fx: 0, fy: 0, fz: 0, ta: 0, tr: 0, dur: 1, turns: 0, on: null, zone: -1, told: 0, lump: null, pw: u.w, ph: u.h, swam: 0, lastR: RIM };
+      const lung = { drain: g.tough(4.4, 3.5, 2.8) * g.kind(p, 1, 1.25), fill: g.tough(2.1, 2.6, 2.9), faint: g.tough(2.4, 4, 4.8) * g.kind(p, 1, 0.65) };
+      return { p, u, boat, gold, house: g.extra(p), sc, st: 'swim', t: 0, a: Math.PI / 2 + ((i + 0.5) / N) * Math.PI * 2, r: RIM - 0.4, vr: 0, hop: 0, vhop: 0, spin: 0, owed: 0, lung, air: 1, out: 0, held: false, over: 0, trips: 0, faints: 0, wakes: 0, bump: 0, k: 0, stuck: 0, wig: null, wigT: 0, body: null, fx: 0, fy: 0, fz: 0, ta: 0, tr: 0, dur: 1, turns: 0, on: null, zone: -1, told: 0, lump: null, pw: u.w, ph: u.h, swam: 0, lastR: RIM, merit: 0.5 };
     });
     const of = new Map(sw.map(s => [s.p, s])), lumps = Array.from({ length: Math.min(12, N) }, () => { const m = lump(); m.visible = false; w.set.add(m); return m; }), wigs = Array.from({ length: Math.min(9, N) }, () => { const q = w.prop(WIG, 1.25, 0, -60, 0, { res: 128 }); q.mesh.visible = false; return q; }), grips = [0, 1, 2].map(() => { const q = new Grip(); w.set.add(q.mesh); return q; });
 
@@ -102,7 +102,7 @@ const plug: Round = {
     /** awake again before the time is up, and the phone knows it */
     const rouse = (s: Swimmer, v: number) => { if (s.out > 0) { s.out = 0; s.wakes++; } s.air = v; tell(s, { wake: s.wakes, air: +v.toFixed(2) }); };
     const faint = (s: Swimmer) => {
-      if (s.out > 0) return; s.out = s.lung.faint; s.air = 0; s.held = false; s.over = 0; if (s.st !== 'swim' || phase === 'end') return; s.faints++; g.moment(s.p, 1); g.play('deflate', { vol: 0.5, pan: pan(s.u.x) }); g.play('boing', { vol: 0.4, rate: 0.8 }); s.u.punch(-0.3); name(s, named ? undefined : 2.4); say('plug.faint', s.p, 7);
+      if (s.out > 0) return; s.out = s.lung.faint; s.air = 0; s.held = false; s.over = 0; if (s.st !== 'swim' || phase === 'end') return; s.faints++; /* not right at the hole: the replay would follow their feet down under the bath */ if (s.r > edge() + 2) g.moment(s.p, 1); g.play('deflate', { vol: 0.5, pan: pan(s.u.x) }); g.play('boing', { vol: 0.4, rate: 0.8 }); s.u.punch(-0.3); name(s, named ? undefined : 2.4); if (phase !== 'duel') say('plug.faint', s.p, 7);
     };
     g.onInput = (p, i) => {
       const s = of.get(p); if (!s || p.pad?.k !== 'custom' || p.pad.lock || typeof i.v !== 'number') return;
@@ -111,13 +111,15 @@ const plug: Round = {
       else if (i.v === 0) { if (s.held && s.out <= 0) { s.air = Math.min(1, s.air + late / s.lung.drain + late / s.lung.fill); if (rows) s.owed -= ROW * late; } s.held = false; }
       else { if (rows) s.owed -= ROW * late; faint(s); s.out = Math.max(0.1, s.out - late); s.held = false; }
     };
+    const heed = new Map<Swimmer, { st: string; yes: boolean }>();
     g.botPlay = (p, dt, send) => {
       const s = of.get(p), b = p.bot; if (!s || !b || p.pad?.k !== 'custom') return false; if (p.pad.lock) return true; const t = g.ms, press = (on: boolean) => { if (on !== s.held) send({ v: on ? 1 : 0, t }); };
       if (s.out > 0) { b.t = r.range(0.1, 0.5); return true; } b.t -= dt;
       if (s.st === 'pipe') { if (b.t <= 0) { b.t = r.range(0.4, 1); press(r.chance(0.8)); } return true; }
       if (s.held && s.air <= 0.012 && s.st !== 'fly') { send({ v: 2, t }); return true; }
       if (s.st === 'gone') { if (b.t <= 0) { b.t = r.range(0.1, 0.4); press(G.st === 'gulp' && s.air > 0.1); } return true; }
-      if (b.t > 0) return true; b.t = 0.08 + (1 - b.speed) * 0.3 + r.range(0, 0.12); const wise = b.skill > 0.42, k = close(s); if (b.plan < -1 || b.plan > 1) b.plan = 0;
+      if (b.t > 0) return true; b.t = 0.08 + (1 - b.speed) * 0.3 + r.range(0, 0.12); /* do they listen to the pipes this time? the better ones nearly always do */ let q = heed.get(s); if (!q || q.st !== G.st) heed.set(s, q = { st: G.st, yes: G.st === 'gulp' && q ? q.yes : r.next() < clamp((b.skill - 0.15) / 0.6) }); const wise = phase === 'duel' ? b.skill > 0.42 : q.yes, k = close(s); if (b.plan < -1 || b.plan > 1) b.plan = 0;
+      if (phase === 'duel' && wise) { if (s.held ? s.air < 0.05 + (1 - b.skill) * 0.12 : s.air > 0.3) press(!s.held); return true; }
       if (s.held) { if (s.air < b.plan || (wise && G.st === 'groan' && s.air < 0.85 && k > 0.2) || (wise && G.st === 'calm' && k > 0.94 && s.air < 0.8)) { press(false); b.plan = r.range(-0.12, 0.16) * (1.3 - b.skill) + (1 - b.nerve) * 0.07 + 0.05; } }
       else if (G.st === 'gulp' ? s.air > 0.2 : wise && G.st === 'groan' ? k < 0.12 && s.air > 0.6 : s.air > (k < 0.25 ? 0.4 : 0.5 + b.skill * 0.35)) if (k < 0.97 || G.st === 'gulp') press(true);
       return true;
@@ -143,7 +145,7 @@ const plug: Round = {
     const drop = (s: Swimmer) => { const q = holds.get(s); if (q) { q.mesh.visible = false; holds.delete(s); } fingers.delete(s); };
     const cling = (s: Swimmer) => { s.st = 'cling'; s.t = 0; s.r = edge(); if (s.out > 0) rouse(s, 0.6); const q = freeGrip(); if (q) holds.set(s, q); g.play('squeak', { vol: 0.6, pan: pan(s.u.x) }); g.play('gasp', { vol: 0.35 }); name(s, named ? undefined : 3); g.fx(s.p, { m: 'HOLD ON!', v: [40, 30, 40, 30, 40], ms: 800 }); };
     const slurp = (s: Swimmer) => {
-      drop(s); tell(s, { free: true }); s.st = 'slurp'; s.t = 0; s.boat.visible = false; s.fx = s.u.x; s.fy = s.u.y; s.fz = s.u.z; const q = r.range(0.42, 0.62);
+      drop(s); fedAt = g.now; tell(s, { free: true }); s.st = 'slurp'; s.t = 0; s.boat.visible = false; s.fx = s.u.x; s.fy = s.u.y; s.fz = s.u.z; const q = r.range(0.42, 0.62);
       g.play('deflate', { rate: q, vol: 0.9 }); g.play('bubble', { rate: q, vol: 1 }); g.play('splash', { rate: 0.6, vol: 0.5, delay: 0.15 }); g.play('munch', { rate: 0.5, vol: 0.5, delay: 0.3 }); w.bits.burst('drop', 0, W.Y - 0.2, 0, 14, { colours: ['#d6fbf4', '#55cfd4', '#ffffff'], up: 8, speed: 3 }); w.shake(0.12); w.punch(0.25);
       g.fx(s.p, { m: 'SLURP!', sub: phase === 'last' || phase === 'duel' ? 'Down you go' : 'Enjoy the pipes', f: '#1c3a44', v: [160, 40, 60], s: 'hurt', ms: 1200 }); say('plug.down', s.p, 6);
     };
@@ -155,11 +157,12 @@ const plug: Round = {
     const launch = (s: Swimmer, from: { x: number; y: number; z: number }, a: number, rr: number, dur: number, turns: number) => { s.st = 'fly'; s.t = 0; s.fx = from.x; s.fy = from.y; s.fz = from.z; s.ta = a; s.tr = rr; s.dur = dur; s.turns = turns; noodle(s, 1); s.u.scale = s.sc; s.u.visible = true; /* the wave also fetches those who are just inside the hole, and those cannot be seen */ };
     const sneeze = (s: Swimmer) => {
       if (s.lump) { s.lump.visible = false; s.lump = null; } const l = sw.filter(q => q.st === 'swim' && Math.abs(q.r - 6.5) < 3.4), v = l.length ? r.pick(l) : null, om = whirl * dir * Math.pow(11 / 6.5, 0.55), rr = lerp(edge(), rim, 0.56);
-      s.on = v; launch(s, MOUTH, v ? v.a + om * 1.05 : 0.4 + r.range(-0.4, 0.7), rr, 1.05, 1); s.wig = wigs.find(q => !q.mesh.visible) ?? null; if (s.wig) { s.wig.mesh.visible = true; s.wigT = 5.5; } s.u.place(MOUTH.x, MOUTH.y - 1, MOUTH.z); g.moment(s.p, 1.3 + s.trips * 0.1);
+      s.on = v; launch(s, MOUTH, v ? v.a + om * 1.05 : 0.4 + r.range(-0.4, 0.7), rr, 1.05, 1); s.wig = wigs.find(q => !q.mesh.visible) ?? null; if (s.wig) { s.wig.mesh.visible = true; s.wigT = 5.5; } s.u.place(MOUTH.x, MOUTH.y - 1, MOUTH.z); g.later(0.95, () => { if (phase === 'play') g.moment(s.p, 1.3 + s.trips * 0.1); }); /* a replay starts most of a second before its moment, and nobody wants to look at a pipe */
       g.play('horn', { rate: 0.7, vol: 0.55 }); g.play('pop', { vol: 0.9 }); g.play('whoosh', { vol: 0.6 }); w.bits.burst('puff', MOUTH.x, MOUTH.y, MOUTH.z + 0.5, 14, { colours: ['#ffffff', '#ffd3df', '#d6fbf4'], speed: 6, size: 0.5 }); w.shake(0.14); name(s, named ? undefined : 3); say('plug.tap', s.p, 8);
     };
 
     // ------------------------------------------------------------ one step
+    /** a drain that has had nobody for a while pulls harder, but only at whoever is nearest: the trip through the pipes is the best thing here, and nobody should miss it */ const prey = new Set<Swimmer>(); let hungry = 0, fedAt = 0, preyAt = 0, taken = false, pipeK = 0;
     let gurgle = 0, chooseAt = 0, tagAt = 0, turnV = dir, foamK = 1, h2a = 1, h2on = 0, lift = 0, coughAt = 0;
     const suckers = () => { if (!gone.length) return 0; let q = 0; for (const s of gone) if (s.held && s.out <= 0) q++; return q / gone.length; };
     const groan = (len = 1.35) => { G.st = 'groan'; G.t = len; g.play('creak', { rate: 0.5, vol: 0.9 }); g.play('growl', { rate: 0.55, vol: 0.8 }); g.play('rattle', { rate: 0.7, vol: 0.7, delay: 0.3 }); for (const s of sw) if (s.st === 'swim') tell(s, { note: 'Groaning pipes! Save your puff!' }); g.fx(all.filter(p => of.get(p)!.st !== 'gone'), { v: [25, 50, 25, 50, 25, 50, 25] }); if (G.n < 2 && phase === 'play') g.hud.prompt('The pipes are groaning!', 'Save your puff', true); else say('plug.gulp', undefined, 9); };
@@ -174,7 +177,7 @@ const plug: Round = {
         if (blocked <= 0) G.t -= dt;
         if (G.st === 'calm' && G.t <= 0) groan(G.big > 1 ? 0.8 : 1.35); else if (G.st === 'groan' && G.t <= 0) gulp();
         else if (G.st === 'gulp' && G.t <= 0) { G.st = 'calm'; G.big = 1; G.t = phase === 'last' ? lerp(2.6, 0.7, x) : 4.7; g.hud.prompt(null); for (const s of sw) if (s.st === 'swim' || s.st === 'gone') { s.zone = -1; tell(s, { note: s.st === 'gone' ? 'Get your puff back' : '' }); } }
-        const base = PULL * (phase === 'play' ? 1 + clamp((N - 10) / 20) * 0.1 : 1) * g.tough(0.85, 1, 1.1) * (phase === 'play' ? lerp(0.6, 1.14, clamp((g.now - began) / 6)) : 0.8 + x * 0.7); want = base * (G.st === 'gulp' ? (phase === 'last' ? 2.4 : 3) * G.big * (1 + 0.3 * suckers()) : 1); if (blocked > 0) want = -0.35;
+        const base = PULL * (phase === 'play' ? 1.1 + clamp((N - 10) / 20) * 0.12 : 1) * g.tough(0.85, 1, 1.1) * (phase === 'play' ? lerp(0.6, 1.14, clamp((g.now - began) / 6)) : g.span(1.45, 1, 1) * (0.8 + x * 0.7) * (1 + clamp((N - 10) / 20) * 0.22)); want = base * (G.st === 'gulp' ? (phase === 'last' ? 2.4 : 3) * G.big * (1 + 0.3 * suckers()) : 1); if (blocked > 0) want = -0.35;
       }
       pull = damp(pull, want, G.st === 'gulp' ? 7 : 5, dt); const run = phase === 'bob' ? 0.05 : phase === 'end' ? quiet : blocked > 0 ? 0.1 : (0.4 + x * 0.35) * (G.st === 'gulp' ? 1.9 : 1) * (phase === 'duel' ? 2 : 1); whirl = damp(whirl, run, 2.2, dt); turnV = damp(turnV, dir, 2, dt); W.turn += whirl * turnV * dt * 1.5; W.suck += (Math.max(0, pull) * 0.1 + (phase === 'duel' ? 0.2 : 0)) * dt;
       flow = damp(flow, phase === 'bob' ? 0 : blocked > 0 ? 0.12 : G.st === 'gulp' ? 2.7 : 1.5, 3, dt); if (phase !== 'end') W.deep = flow;
@@ -189,11 +192,11 @@ const plug: Round = {
     const swim = (s: Swimmer, dt: number, real: number) => {
       // lungs, in real time, like the ones on the phone
       if (s.out > 0) { s.out -= real; s.air = 0; if (s.out <= 0) { s.air = 1; s.out = 0; } } else if (s.held) { s.air = Math.max(0, s.air - real / s.lung.drain); if (s.air <= 0) { s.over += real; if (s.over > 0.7) faint(s); } } else { s.over = 0; s.air = Math.min(1, s.air + real / s.lung.fill); }
-      const row = paddle(s) ? ROW * lerp(0.97, 1.03, clamp((s.p.body.stride - 0.82) / 0.38)) * g.kind(s.p, 1, 1.06) : 0;
+      /* a stroke against the gulp is worth nearly twice as much as one in calm water: whoever has saved some puff for it shoots outwards, and everybody can see that */ const row = paddle(s) ? ROW * (phase === 'duel' ? 1 : G.st === 'gulp' ? 1.65 : 0.84) * lerp(0.97, 1.03, clamp((s.p.body.stride - 0.82) / 0.38)) * g.kind(s.p, 1, 1.06) : 0;
       let v: number;
-      if (phase === 'duel') v = s.t < 0 ? 0 : row ? -0.5 : -1.65; else { let c = pull * (s.gold ? 0.92 : 1); if (c > 0) c *= lerp(1.18, 0.84, close(s)); if (phase === 'last' && pull > 0) c *= (hurry < 1 || low.has(s) ? hurry : 1) * (s.house && crowd ? 1.35 : 1); v = row - c; }
+      const tired = alone > 1 && isHouse(s.p) ? alone : 1; if (phase === 'duel') v = s.t < 0 ? 0 : (row ? -0.5 : -1.65) * tired * g.span(1.35, 1, 1); else { let c = pull * (s.gold ? 0.92 : 1); if (c > 0) c *= lerp(1.18, 0.84, close(s)); if (phase === 'play' && pull > 0 && prey.has(s)) c *= 1 + hungry; if (phase === 'last' && pull > 0) c *= (hurry < 1 || low.has(s) ? hurry : 1) * (s.house && crowd ? 1.35 : tired); v = row - c; }
       s.vr = damp(s.vr, v, 9, dt); s.r += s.vr * dt; if (s.owed) { const q = s.owed * Math.min(1, real * 6); s.r += q; s.owed -= q; if (Math.abs(s.owed) < 0.004) s.owed = 0; } if (s.r > rim) s.r = damp(s.r, rim, 8, dt);
-      s.a += whirl * turnV * Math.pow(11 / Math.max(s.r, 2), 0.55) * dt * (phase === 'duel' ? 0.75 : 1); s.bump -= dt; s.swam += dt;
+      s.a += whirl * turnV * Math.pow(11 / Math.max(s.r, 2), 0.55) * dt * (phase === 'duel' ? 0.75 : 1); s.bump -= dt; s.swam += dt; s.merit = damp(s.merit, close(s), 0.16, dt);
       s.vhop -= 13 * dt; s.hop = Math.max(0, s.hop + s.vhop * dt); if (s.hop <= 0 && s.vhop < 0) s.vhop = 0;
     };
     /** how much harder it pulls when the end is late */ let hurry = 1; /** the two or three who are nearest to the hole: only they feel it */ const low = new Set<Swimmer>();
@@ -204,10 +207,10 @@ const plug: Round = {
       s.boat.position.set(q.x, q.y + bob + s.hop, q.z); s.boat.rotation.set(near * Math.sin(s.a) * 0.2, (s.out > 0 ? g.now * 1.5 : 0) + (Math.abs(f) > 0.25 ? 0 : 0), near * -Math.cos(s.a) * 0.2 + Math.sin(g.now * 1.9 + s.a) * 0.04); s.boat.scale.set(s.sc * (u.face < 0 ? -1 : 1), s.sc, s.sc);
       if (pad && r.chance(dt * (N > 14 ? 1.4 : 4))) w.bits.burst('drop', q.x - Math.cos(s.a) * s.sc, q.y + 0.2, q.z + 0.5 * s.sc, 2, { colours: ['#ffffff', '#d6fbf4'], up: 3.4, speed: 1.6, size: 0.2, life: 0.6 });
     }; let cheerT = 0;
-    const jostle = () => {
+    const jostle = (dt: number) => { const beat60 = Math.min(3, dt * 60);
       const l = sw.filter(s => s.st === 'swim' && s.hop < 0.6), D = 1.95 * sc * (phase === 'last' ? 0.9 : 1);
-      for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const a = l[i]!, b = l[j]!, m = Math.max(1.6, (a.r + b.r) / 2); let da = (a.a - b.a) % (Math.PI * 2); if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2; const along = da * m, d = Math.hypot(along, a.r - b.r); if (d >= D) { if (d < D * 2.1) { const q = ((along >= 0 ? 1 : -1) * (D * 2.1 - d) * 0.011) / m; a.a += q; b.a -= q; } continue; }
-        const push = (D - d) * 0.13, sg = along >= 0 ? 1 : -1, up = a.r >= b.r ? a : b; if (up.r < rim * 0.8) up.r += push * (phase === 'last' ? 1 : 0.5); const wa = b.p.body.heft / (a.p.body.heft + b.p.body.heft); a.a += (sg * push * 2 * wa) / m; b.a -= (sg * push * 2 * (1 - wa)) / m;
+      for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const a = l[i]!, b = l[j]!, m = Math.max(1.6, (a.r + b.r) / 2); let da = (a.a - b.a) % (Math.PI * 2); if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2; const along = da * m, d = Math.hypot(along, a.r - b.r); if (d >= D) { if (d < D * 2.1) { const q = ((along >= 0 ? 1 : -1) * (D * 2.1 - d) * (N > 6 ? 0.03 : 0.014) * beat60) / m; a.a += q; b.a -= q; } continue; }
+        const push = (D - d) * 0.13, sg = along >= 0 ? 1 : -1, up = a.r >= b.r ? a : b; if (up.r < rim * 0.8) up.r += push * (phase === 'last' ? (N > 14 ? 2 : 1.2) : 0.5); const wa = b.p.body.heft / (a.p.body.heft + b.p.body.heft); a.a += (sg * push * 2 * wa) / m; b.a -= (sg * push * 2 * (1 - wa)) / m;
         if (d < D * 0.82 && a.bump <= 0 && b.bump <= 0 && phase === 'play') { a.bump = b.bump = 2.6; for (const s of [a, b]) { setAir(s, s.air - 0.07); s.u.jolt(0.12); s.vhop = Math.max(s.vhop, 1.1); } if (r.chance(0.5)) g.play('thud', { vol: 0.22, rate: 1.3, pan: pan(a.u.x) }); } }
     };
     const actor = (s: Swimmer, dt: number, real: number) => {
@@ -246,8 +249,8 @@ const plug: Round = {
       const due = 2 + (N - 2) * (1 - clamp((x - 0.1) / 0.88)), late = l.length - due; hurry = clamp(1 + late * 0.6, 0.6, 2.8); low.clear(); for (const s of [...l].sort((a, b) => a.r - b.r).slice(0, N > 16 ? 3 : 2)) low.add(s); if (late < 0) return;
       let near = l.filter(s => s.r < edge() + 0.5 && s.st === 'swim'); if (crowd && men.length <= 2 && pets.length) { near = pets.filter(s => s.st === 'swim'); near.sort((a, b) => a.r - b.r); near.length = Math.min(1, near.length); }
       if (!near.length && late > 1.2 && x > 0.3) near = l.filter(s => s.st === 'swim').sort((a, b) => a.r - b.r).slice(0, 1).filter(s => s.r < edge() + 2.2); if (!near.length) return;
-      // whoever has least air left, and a wide bottom holds on a little longer
-      const v = (s: Swimmer) => s.air + (paddle(s) ? 0.3 : 0) - (s.out > 0 ? 0.5 : 0) + s.pw * 0.02; const s = near.reduce((a, b) => (v(b) < v(a) ? b : a)); gone.push(s); cling(s); nextOut = g.now + (N > 20 ? 0.55 : N > 10 ? 0.8 : 1.15); if (l.length <= 5) nextOut = Math.max(nextOut, g.now + 1.3); s.p.spot++;
+      // whoever has kept closest to the hole all this time and has least air left, and a wide bottom holds on a little longer
+      const v = (s: Swimmer) => s.air + (paddle(s) ? 0.3 : 0) - (s.out > 0 ? 0.5 : 0) + s.pw * 0.02 + s.merit * 2.6; const s = near.reduce((a, b) => (v(b) < v(a) ? b : a)); gone.push(s); cling(s); nextOut = g.now + (N > 20 ? 0.45 : N > 10 ? 0.8 : 1.15) * g.span(0.6, 1, 1); if (l.length <= 5) nextOut = Math.max(nextOut, g.now + g.span(0.9, 1.3, 1.3)); s.p.spot++;
     };
 
     // ------------------------------------------------------------ traps
@@ -290,16 +293,18 @@ const plug: Round = {
 
     // ------------------------------------------------------------ everything that runs in the background
     const camera = (dt: number) => {
+      if (phase === 'play' && !taken && g.now - began > 0.6) { pipeK = damp(pipeK, sw.some(s => s.st === 'pipe') ? 1 : 0, 1.6, dt); w.chase({ ...main, y: main.y + pipeK * 0.6, z: main.z + 0.5 + pipeK * 1.1, ly: main.ly + 0.35 + pipeK * 1.1 }, 3); return; }
       if (phase !== 'last') return; const x = smooth(clamp((g.now - lastAt) / T_L)), d = lerp(main.z, 16.5, x); w.chase({ x: 0, y: lerp(main.y, 6.4, x), z: d, lx: 0, ly: lerp(main.ly, -1.2, x), lz: -0.8, fov: 34 }, 2.5); void dt;
     };
     let tellAt = 0;
     const step = (dt0: number) => {
-      const dt = slowed(g, dt0); water(dt); if (blocked > 0) blocked -= dt; cheerT -= dt; for (const s of sw) actor(s, dt, dt0); jostle();
+      const dt = slowed(g, dt0); water(dt); if (blocked > 0) blocked -= dt; cheerT -= dt; for (const s of sw) actor(s, dt, dt0); jostle(dt);
       for (let i = beasts.length - 1; i >= 0; i--) if (beasts[i]!.step(dt)) beasts.splice(i, 1);
-      if (phase === 'play') { for (const s of sw) if (s.st === 'swim') { if (s.r < edge()) { if (blocked > 0) s.r = edge(); else cling(s); } if (S.hole2 && h2on >= 1 && s.hop < 0.4 && Math.hypot(s.u.x - S.hole2.position.x, (s.u.z - S.hole2.position.z) / SQ) < 1.2) slurp(s); } }
+      if (phase === 'play') { for (const s of sw) if (s.st === 'swim') { if (s.r < edge()) { if (blocked > 0) s.r = edge(); else cling(s); } if (S.hole2 && h2on >= 1 && s.hop < 0.4 && Math.hypot(s.u.x - S.hole2.position.x, (s.u.z - S.hole2.position.z) / SQ) < 1.7) slurp(s); } }
       else if (phase === 'last') for (const s of sw) if (s.st === 'swim' && s.r < edge() + 0.2) s.r = edge() + 0.2;
-      if (S.hole2) { const on = phase === 'play' && g.now - began > 4 ? 1 : 0; h2on = clamp(h2on + (on ? dt * 0.7 : -dt * 2)); h2a -= turnV * dt * 0.16; const rr = 7.2 + Math.sin(g.now * 0.5) * 2, q = S.hole2; q.visible = h2on > 0; q.position.set(Math.cos(h2a) * rr, W.at(rr), Math.sin(h2a) * rr * SQ); q.scale.set(h2on, 1, h2on * SQ); q.rotation.y -= turnV * dt * 3; }
+      if (S.hole2) { const on = phase === 'play' && g.now - began > 4 ? 1 : 0; h2on = clamp(h2on + (on ? dt * 0.7 : -dt * 2)); h2a -= turnV * dt * 0.16; const rr = 7.2 + Math.sin(g.now * 0.5) * 2, q = S.hole2; q.visible = h2on > 0; q.position.set(Math.cos(h2a) * rr, W.at(rr), Math.sin(h2a) * rr * SQ); q.scale.set(h2on * 1.45, 1, h2on * 1.45 * SQ); q.rotation.y -= turnV * dt * 3; }
       if (S.froth.length) { foamK = damp(foamK, G.st !== 'calm' || (phase !== 'play' && phase !== 'last') || blocked > 0 ? 0 : 1, 4, dt); S.froth.forEach((q, i) => { const a = i * 0.7 + W.turn * 0.7, rr = i ? 1.4 + (i % 3) * 0.75 : 0; q.mesh.position.set(Math.cos(a) * rr * (2 - foamK), W.Y - 1.1, Math.sin(a) * rr * SQ * (2 - foamK) + 0.8); q.mesh.scale.setScalar(Math.max(0.001, foamK)); q.mesh.visible = foamK > 0.02; }); }
+      if (g.now > preyAt) { preyAt = g.now + 0.5; prey.clear(); hungry = phase === 'play' && blocked <= 0 ? clamp((g.now - Math.max(began, fedAt) - (N > 14 ? 1.5 : N > 7 ? 3 : 5) * Math.min(1, K)) * (0.12 / Math.min(1, K)), 0, g.span(1.6, 0.9, 0.9)) : 0; if (hungry) for (const s of sw.filter(q => q.st === 'swim').sort((a, b) => a.r - b.r).slice(0, N > 14 ? 3 : N > 7 ? 2 : 1)) prey.add(s); }
       choose(); nose(dt); camera(dt);
       if (!named && g.now > tagAt && (phase === 'play' || phase === 'last')) { tagAt = g.now + 0.6; for (const s of sw.filter(q => q.st === 'swim').sort((a, b) => a.r - b.r).slice(0, 5)) name(s, 0.9, 0.85); }
       if (g.now > tellAt) { tellAt = g.now + 0.3; for (const s of sw) if (s.st === 'swim' && !s.p.bot && (phase === 'play' || phase === 'last')) { const c = close(s), z = c > 0.55 ? 0 : c > 0.26 ? 1 : 2; if (z !== s.zone) { s.zone = z; tell(s, { tone: ['#0f7f8c', '#d9730d', '#d8261c'][z], ...(G.st === 'calm' ? { note: ['Safe, for now', 'Careful!', 'DANGER! PADDLE!'][z] } : {}) }); } } }
@@ -326,7 +331,7 @@ const plug: Round = {
     await g.loop(() => g.now - began >= T_A && blocked <= 0 && G.st !== 'gulp');
 
     // ------------------------------------------------------------ 3. the bath is taken
-    G.st = 'calm'; G.t = 99; g.hud.prompt(null); w.look({ ...main, y: main.y + 1, ly: 3, fov: 37 }, 1); g.sound.dip(0.35, 0.3); ele.mesh.visible = false; E.mode = 'none';
+    taken = true; G.st = 'calm'; G.t = 99; g.hud.prompt(null); w.look({ ...main, y: main.y + 1, ly: 3, fov: 37 }, 1); g.sound.dip(0.35, 0.3); ele.mesh.visible = false; E.mode = 'none';
     for (let i = 0; i < 2; i++) { g.play('stamp', { rate: 0.45 }); g.play('thud', { rate: 0.4 }); w.shake(0.35); g.fx(all, { v: [60] }); W.wave = 0.5; W.wx = -14; W.wz = -8; W.wt = 0; if (!i) say('plug.elephant', undefined, 2.5); await g.wait(0.55); }
     const foot = S.foot.mesh, bum = S.bum.mesh; foot.visible = true; let ft = 0; const shF = shade(), shB = shade(); shF.position.set(-5.6, 0.2, -2.4); shB.position.set(-1.5, 0.22, -2); shB.visible = false; shF.scale.set(3.2, 1, 2.2);
     g.during(dt => { ft += dt; foot.position.y = ft < 2.6 ? lerp(15, -2.6, smooth(ft / 0.62)) : foot.position.y + dt * 30; if (ft > 3.4) { foot.visible = false; return true; } });
@@ -338,20 +343,20 @@ const plug: Round = {
     const ringed = [...sw].sort((a, b) => (((a.a % 6.2832) + 6.2832) % 6.2832) - (((b.a % 6.2832) + 6.2832) % 6.2832)); ringed.forEach((s, i) => { const from = s.st === 'pipe' ? MOUTH : { x: s.u.x, y: Math.max(0, s.u.y), z: s.u.z }; drop(s); if (s.lump) { s.lump.visible = false; s.lump = null; } if (s.st === 'pipe') s.u.place(from.x, from.y, from.z); launch(s, from, ((i + 0.5) / N) * Math.PI * 2 + 0.2, RIM - 0.3, 1.5 + (i % 5) * 0.09, i % 2 ? 1 : 3); rouse(s, 1); tell(s, { free: true, label: 'PADDLE!', rest: 'let go to breathe', note: 'Wheeeee!' }); s.on = null; s.owed = 0; });
     g.fx(all, { m: 'WHOOSH!', v: [200], ms: 1200 }); g.play('cheer', { vol: 0.6, delay: 0.3 });
     let sink = 0; g.during(dt => { sink += dt; if (sink < 0.5) bum.position.y = -1.6 - Math.sin(sink * 6) * 0.6; else bum.position.y -= dt * 9; if (sink > 1.6) { bum.visible = false; return true; } });
-    await g.wait(1.25); ele.mesh.visible = true; E.mode = 'bath'; ele.mesh.position.set(-7.7, -14, -6.9); let et = 0; g.during(dt => { et += dt; ele.mesh.position.y = lerp(-14, -4.4, smooth(et / 0.9)); return et > 1; }); g.play('horn', { rate: 0.8, vol: 0.5 }); w.bits.burst('puff', -8.6, 1, -4.6, 12, { colours: ['#ffffff', '#ffd3df'], size: 0.6, speed: 5 });
+    await g.wait(1.25); ele.mesh.visible = true; E.mode = 'bath'; let et = 0; g.during(dt => { et += dt; /* she sits behind everybody while the water is high, and follows it down */ const q = phase === 'wave' ? 0 : phase === 'last' ? smooth(clamp((g.now - lastAt) / T_L * 1.5)) : 1; ele.mesh.position.set(lerp(-8.5, -7.7, q), lerp(-14, lerp(-2.5, -4.4, q), smooth(et / 0.9)), lerp(-8, -6.9, q)); }); g.play('horn', { rate: 0.8, vol: 0.5 }); w.bits.burst('puff', -8.6, 1, -4.6, 12, { colours: ['#ffffff', '#ffd3df'], size: 0.6, speed: 5 });
     await g.wait(0.9); let sq = 0; g.during(dt => { sq += dt; R.wheel.rotation.z = -smooth(sq / 0.8) * 5; return sq > 0.8; }); g.play('squeak', { rate: 0.6 }); g.play('squeak', { rate: 0.8, delay: 0.3 }); g.play('creak', { rate: 1.6, delay: 0.5 });
-    R.last.visible = true; let lt = 0; g.during(dt => { lt += dt; const k = clamp(lt / 0.45), y = lt < 2.9 ? lerp(14, 4.6, k * k) + (k >= 1 ? Math.abs(Math.sin((lt - 0.45) * 9)) * 0.6 * Math.exp(-(lt - 0.45) * 4) : 0) : 4.6 + (lt - 2.9) ** 2 * 14; R.last.position.y = y; R.last.rotation.z = Math.sin(lt * 5) * 0.03; if (lt > 4) { R.last.visible = false; return true; } });
+    R.last.visible = true; R.last.position.x = 1.9; let lt = 0; g.during(dt => { lt += dt; const k = clamp(lt / 0.45), y = lt < 2.9 ? lerp(14, 4.6, k * k) + (k >= 1 ? Math.abs(Math.sin((lt - 0.45) * 9)) * 0.6 * Math.exp(-(lt - 0.45) * 4) : 0) : 4.6 + (lt - 2.9) ** 2 * 14; R.last.position.y = y; R.last.rotation.z = Math.sin(lt * 5) * 0.03; if (lt > 4) { R.last.visible = false; return true; } });
     await g.wait(0.5); g.play('bell'); g.play('stamp'); w.shake(0.25); g.sound.dip(1, 0.3); g.sound.hurry(1.1);
 
     // ------------------------------------------------------------ 4. last water
     // whoever is still in the air is there by now
-    await g.loop(() => sw.every(s => s.st === 'swim')); phase = 'last'; lastAt = g.now; nextOut = g.now + 1.5; G.st = 'calm'; G.t = 2.2; for (const s of sw) { rouse(s, 1); s.zone = -1; tell(s, { note: 'LAST WATER!' }); } g.fx(all, { m: 'LAST WATER!', sub: 'Down is down now', v: [90, 40, 90], ms: 1300 }); say('plug.last', undefined, 1.5);
+    await g.loop(() => sw.every(s => s.st === 'swim')); phase = 'last'; lastAt = g.now; nextOut = g.now + 1.5; G.st = 'calm'; G.t = 2.2; for (const s of sw) { rouse(s, 1); s.zone = -1; s.merit = 0.5; tell(s, { note: 'LAST WATER!' }); } g.fx(all, { m: 'LAST WATER!', sub: 'Down is down now', v: [90, 40, 90], ms: 1300 }); say('plug.last', undefined, 1.5);
     let hurried = 0; await g.loop(() => { const x = (g.now - lastAt) / T_L; if (x > 0.5 && !hurried) { hurried = 1; g.sound.hurry(1.2); } const l = alive(); if (x < 0.65 && l.length <= 2) return false; return l.length <= 2 && !(crowd && l.some(s => s.house)) && !sw.some(s => s.st === 'cling'); });
 
     // ------------------------------------------------------------ 5. two are left
     const two = alive(); if (!two.length) { g.finish({ order: all.map(p => [p]) }); return; } G.st = 'calm'; G.t = 99; phase = 'duel'; g.hud.prompt(null); g.sound.dip(0, 0.15); g.sound.hurry(1); w.own = null; g.play('gasp'); for (const s of two) { s.t = -1.9; rouse(s, Math.max(s.air, 0.45)); s.owed = 0; tell(s, { note: 'TWO LEFT! PADDLE!', tone: '#d8261c' }); g.fx(s.p, { m: 'LAST TWO!', v: [60, 60, 60, 60], ms: 1300 }); }
     w.look({ x: 0, y: 1.7, z: 9.5, lx: 0, ly: -2.2, lz: -0.4, fov: 43 }, 1.7); for (const s of two) name(s, undefined, 1.3); for (const s of gone) w.untag(s.u);
-    const mid = two[0]!.a; two.forEach((s, i) => { const a0 = s.a, r0 = s.r, sc0 = s.sc, a1 = mid + i * Math.PI, d = ((((a1 - a0) % 6.2832) + 9.4248) % 6.2832) - 3.1416, air = clamp((s.air - 0.45) * 0.6, 0, 0.3); let t = 0, was = 0; g.during(dt => { t += dt; const k = smooth(t / 1.7); s.a += d * (k - was); was = k; s.r = lerp(r0, 4.7 + air, k); s.sc = lerp(sc0, 1.15, k); s.boat.scale.setScalar(s.sc); return t >= 1.7; }); });
+    const mid = two[0]!.a; two.forEach((s, i) => { const a0 = s.a, r0 = s.r, sc0 = s.sc, a1 = mid + i * Math.PI, d = ((((a1 - a0) % 6.2832) + 9.4248) % 6.2832) - 3.1416, air = clamp((s.air - 0.45) * 0.5, 0, 0.25) + clamp(s.merit) * 0.45; let t = 0, was = 0; g.during(dt => { t += dt; const k = smooth(t / 1.7); s.a += d * (k - was); was = k; s.r = lerp(r0, 4.7 + air, k); s.sc = lerp(sc0, 1.15, k); s.boat.scale.setScalar(s.sc); return t >= 1.7; }); });
     let grow = 0; g.during(dt => { grow += dt; W.hole = lerp(1.9, 2.35, smooth(grow / 1.7)); return grow > 1.7; }); g.fx(all, { v: [40, 200, 40, 200, 40] });
     let first: Swimmer | null = null, beat = 0; const by = g.now + 9.5;
     if (two.length > 1) {
@@ -362,21 +367,21 @@ const plug: Round = {
     const far = (s: Swimmer) => s.r + s.owed, pair = [...two].sort((a, b) => (Math.abs(far(a) - far(b)) > 0.06 ? far(b) - far(a) : b.u.w - a.u.w || a.p.slot - b.p.slot)), win = pair[0]!, lose = pair[1] ?? null; phase = 'end'; quiet = 0.75; g.sound.dip(0, 0.1); win.u.visible = true;
     for (const p of all) if (!p.bot) g.up(p, { lock: true, note: '', label: p === win.p ? 'STILL THERE!' : 'Look!', rest: 'Look up' }); win.st = 'show'; win.r = Math.max(win.r, 4.3); win.out = 0; win.held = false;
     const orbit = (dt: number, om: number) => { win.a += om * dt * turnV; seat(win, dt); win.u.mood = 'flail'; };
-    let spinBy = 1.0, riding = true; g.during(dt => { if (!riding) return true; orbit(slowed(g, dt), spinBy); if (win.r > 4.3) win.r = damp(win.r, 4.3, 2, dt); });
+    let spinBy = 1.0, riding = true, aside = !!lose; /* while the other one hangs there, they stay at the side: nobody may stand in front of that glove */ g.during(dt => { if (!riding) return true; if (aside) { const to = Math.cos(win.a) < 0 ? Math.PI + 0.2 : -0.2, d = ((((to - win.a) % 6.2832) + 9.4248) % 6.2832) - 3.1416; win.a += d * Math.min(1, dt * 1.6); orbit(slowed(g, dt), 0); win.r = damp(win.r, 4, 2, dt); return; } orbit(slowed(g, dt), spinBy); if (win.r > 4.3) win.r = damp(win.r, 4.3, 2, dt); });
     const gloves = grips[0]!;
     if (lose) {
       // one white glove, and then not even that
-      drop(lose); for (const s of sw) if (s !== lose) drop(s); lose.st = 'show'; lose.r = edge(); g.play('squeak', { rate: 0.7 }); name(lose, undefined, 1.3); lose.sc *= 1.25; w.look({ x: 0, y: 1.4, z: 9.2, lx: 0, ly: -1.7, lz: -0.6, fov: 39 }, 1.2); let t = 0, had = 8;
+      drop(lose); for (const s of sw) if (s !== lose) drop(s); lose.st = 'show'; lose.r = edge(); g.play('squeak', { rate: 0.7 }); name(lose, undefined, 1.3); lose.sc *= 1.5; w.look({ x: 0, y: 1.4, z: 9.2, lx: 0, ly: -1.7, lz: -0.6, fov: 39 }, 1.2); let t = 0, had = 8;
       await g.loop(dt => { t += dt; const back = -Math.PI / 2, d = ((((back - lose.a) % 6.2832) + 9.4248) % 6.2832) - 3.1416; lose.a += d * Math.min(1, dt * 5); const left = hang(lose, clamp((t - 0.3) / 1.9), gloves, t > 0.9); lose.boat.position.y -= dt * 4; lose.boat.rotation.z += dt * 5; if (t > 0.6) lose.boat.visible = false; if (left < had) { had = left; g.play('tick', { rate: 0.7 + left * 0.07 }); g.fx(all, { v: [10] }); } return t > 2.25; });
       gloves.mesh.visible = false; gone.push(lose); lose.fx = lose.u.x; lose.fy = lose.u.y; lose.fz = lose.u.z; let z = 0; g.play('deflate', { rate: 0.4 }); g.play('munch', { rate: 0.5, delay: 0.25 }); g.play('bubble', { rate: 0.38 }); g.fx(lose.p, { m: 'SLURP!', sub: 'So very close', v: [200], s: 'hurt', ms: 1500 }); w.untag(lose.u);
       await g.loop(dt => { z += dt; const k = clamp(z / 0.6), u = lose.u; noodle(lose, lerp(2.15, 3.3, k)); u.scale = lose.sc * lerp(1, 0.28, k); u.x = lerp(lose.fx, 0, k); u.z = lerp(lose.fz, 0, k); u.y = lose.fy - k * k * 1.5; u.spin += dt * 14; u.visible = k < 1; return z >= 0.6; }); lose.u.y = lose.fy;
       quiet = 0.5; g.later(1, () => { noodle(lose, 1); lose.t = 0; lose.u.visible = true; away(lose); });
     }
-    await g.wait(1); // nothing at all
+    await g.wait(1); aside = false; // nothing at all
 
     // ------------------------------------------------------------ 6. the champion, on a finger of water
-    w.look({ x: 0, y: 3, z: 11.6, lx: 0, ly: -1.9, lz: 0, fov: 38 }, 0.9); g.later(1.1, () => w.look({ x: 0, y: 2.1, z: 8.6, lx: 0, ly: -2, lz: 0, fov: 37 }, 1.5)); W.deep = 1.8; let ride = 0, tock = 0; const r1 = win.r; g.play('slide', { rate: 0.5, vol: 0.6 });
-    await g.loop(dt => { ride += dt; const k = clamp(ride / 2.3); spinBy = lerp(1, 5.4, k * k); win.r = lerp(r1, 1.25, k * k); quiet = 0.5 + k; W.R = lerp(W.R, 5.2, dt); tock -= dt; if (tock <= 0) { tock = lerp(0.5, 0.16, k); g.play('bubble', { rate: lerp(0.5, 1.1, k), vol: 0.5 }); g.fx(win.p, { v: [12] }); } return k >= 1; });
+    w.look({ x: 0, y: 3, z: 11.6, lx: 0, ly: -1.9, lz: 0, fov: 38 }, 0.9); g.later(1.5 * brisk, () => w.look({ x: 0, y: 2.1, z: 8.8, lx: 0, ly: -2, lz: 0, fov: 37 }, 1.5)); W.deep = 1.8; let ride = 0, tock = 0; const r1 = win.r; g.play('slide', { rate: 0.5, vol: 0.6 });
+    await g.loop(dt => { ride += dt; const k = clamp(ride / (2.3 * brisk)); spinBy = lerp(1, 5.4, k * k); win.r = lerp(r1, 2.15, k * k); quiet = 0.5 + k; W.R = lerp(W.R, 5.2, dt); tock -= dt; if (tock <= 0) { tock = lerp(0.5, 0.16, k); g.play('bubble', { rate: lerp(0.5, 1.1, k), vol: 0.5 }); g.fx(win.p, { v: [12] }); } return k >= 1; });
     riding = false; const u = win.u, a0 = { x: u.x, y: u.y, z: u.z }; let up = 0; g.play('jump'); win.boat.rotation.z = 0.5;
     // they lose the boat, they turn over once, they sit
     const big = Math.min(1.75, 1.55 * Math.sqrt(1.2 / Math.max(0.8, win.pw))), seatY = () => W.Y - 0.35 - (u.legLen + u.h * 0.3) * u.scale;
@@ -384,7 +389,7 @@ const plug: Round = {
     await g.loop(dt => { up += dt; const k = clamp(up / 0.62); u.scale = lerp(win.sc, big, k); u.x = lerp(a0.x, 0, k); u.z = lerp(a0.z, 0.1, k); u.y = lerp(a0.y, seatY(), k * k) + Math.sin(k * Math.PI) * 2.6; u.spin = (1 - k) * Math.PI * 2; u.mood = 'flail'; win.boat.position.y -= dt * 7; win.boat.position.x *= 1 - dt * 5; win.boat.position.z *= 1 - dt * 5; win.boat.rotation.x += dt * 7; W.hole = lerp(W.hole, 1.05 * u.w * big * 0.62, Math.min(1, dt * 7)); return k >= 1; });
     win.boat.visible = false; quiet = 0; whirl = 0; sit(seatY()); u.punch(-0.5); g.play('pop', { rate: 0.45 }); g.play('thud', { rate: 0.7 }); g.play('squeak', { rate: 0.5, delay: 0.05 }); w.shake(0.35); w.bits.burst('drop', 0, W.Y + 0.3, 0.8, 20, { colours: ['#ffffff', '#d6fbf4'], up: 6, speed: 4 }); g.fx(win.p, { m: 'PLUG!', sub: 'You are stuck', v: [250], ms: 1600 });
     let still = true, jig = 0, pulledUp = 0; const hole0 = u.w * big * 0.56; W.hole = hole0; g.during(dt => { if (!still) return true; W.deep = damp(W.deep, 0.35, 6, dt); W.hole = hole0; sit(seatY() + pulledUp, jig); });
-    w.look({ x: 0.3, y: 0.9, z: 9.4, lx: 0, ly: -0.9, lz: 0, fov: 34 }, 1.5); w.untag(u); await g.wait(1.35); g.play('tick', { rate: 1.6 }); w.bits.burst('drop', MOUTH.x * 0.2, 3, 1, 1, { up: 0, speed: 0 }); await g.wait(0.55);
+    w.look({ x: 0.3, y: 0.9, z: 9.4, lx: 0, ly: -0.9, lz: 0, fov: 31 }, 1.5); w.untag(u); await g.wait(1.35 * brisk); g.play('tick', { rate: 1.6 }); w.bits.burst('drop', MOUTH.x * 0.2, 3, 1, 1, { up: 0, speed: 0 }); await g.wait(0.55);
     // a trunk comes down, feels about, and takes hold
     E.mode = 'reach'; E.k = 0; const top = () => E.tip.set(u.x + 0.1, u.y + u.tall * 0.96, 0.05); top(); g.play('creak', { rate: 0.8, vol: 0.6 }); await g.loop(() => { top(); return E.k >= 1; });
     for (const f of [0.28, 0.5]) { g.play('stretch', { rate: 0.7 + f }); g.play('squeak', { rate: 0.5 + f, vol: 0.5 }); let t = 0; await g.loop(dt => { t += dt; const k = Math.sin(clamp(t / 0.5) * Math.PI); pulledUp = k * f; jig = Math.sin(t * 50) * 0.05 * k; noodle(win, 1 + k * f * 0.9); top(); return t >= 0.5; }); }
@@ -392,9 +397,9 @@ const plug: Round = {
 
     // ------------------------------------------------------------ 7. POP
     g.play('pop', { rate: 0.6 }); g.play('bang', { rate: 1.3, vol: 0.7 }); g.sound.dip(1, 0.1); g.play('win'); g.play('cheer'); g.play('fanfare', { delay: 0.35 }); g.hit(u, 3, win.p.c); w.punch(1.2); w.bits.burst('drop', 0, W.Y, 0.4, 60, { colours: ['#ffffff', '#d6fbf4', '#55cfd4'], up: 15, speed: 6 }); S.bubbles.x = 0; S.bubbles.y = 0; S.bubbles.z = 1; S.bubbles.on = 1; g.fx(all, { m: win.p.name + '!', sub: 'Saved the bath', f: win.p.c, v: [90, 50, 90, 50, 200], s: 'win', ms: 2600 });
-    { const e = h('div', { style: `position:absolute;left:0;right:0;top:${px(46)};text-align:center;font:800 ${px(win.p.name.length > 9 ? 150 : 200)}/1 Shantell,sans-serif;color:#ffd34d;-webkit-text-stroke:${px(26)} #1d1a26;paint-order:stroke fill` }, win.p.name + '!'); g.hud.layer.append(e); e.animate([{ transform: 'scale(.2) rotate(-7deg)' }, { transform: 'scale(1.18) rotate(2deg)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); g.later(2.5, () => e.remove()); } say('plug.win', win.p, 0); w.look({ x: 0.3, y: 3.2, z: 11.4, lx: -0.7, ly: 3.55, lz: -1, fov: 40 }, 0.5); W.hole = 1.9; let fly = 0; for (const s of gone) s.u.mood = 'cheer'; for (const q of S.judges) q.mood = 'cheer';
-    g.during(dt => { fly += dt; const k = smooth(fly / 0.9), y = lerp(seatY(), 1.1, k) + Math.sin(fly * 2.4) * 0.16 * k; u.mood = 'cheer'; u.x = Math.sin(fly * 1.7) * 0.7 * k; u.y = y; u.z = lerp(0.1, 1.2, k); u.spin = Math.sin(fly * 1.7) * -0.16; u.vx = 0; E.tip.set(u.x, u.y + u.tall * 0.95, u.z - 0.08); W.deep = damp(W.deep, 1.5, 2, dt); quiet = 0.8; W.Y -= dt * 0.12; W.R = Math.max(3, W.R - dt * 0.5); });
-    await g.wait(0.7); g.play('clap', { vol: 0.8 }); await g.wait(1.95);
+    let cry: HTMLElement | null = null; const shout = () => { const e = cry = h('div', { style: `position:absolute;left:0;right:0;top:${px(46)};text-align:center;font:800 ${px(win.p.name.length > 9 ? 150 : 200)}/1 Shantell,sans-serif;color:#ffd34d;-webkit-text-stroke:${px(26)} #1d1a26;paint-order:stroke fill` }, win.p.name + '!'); g.hud.layer.append(e); e.animate([{ transform: 'scale(.2) rotate(-7deg)' }, { transform: 'scale(1.18) rotate(2deg)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); g.play('stamp', { vol: 0.6 }); }; g.later(0.35, () => say('plug.win', win.p, 0)); w.look({ x: 0.2, y: 3.3, z: 10.1, lx: -0.55, ly: 3.2, lz: 0, fov: 40 }, 0.5); W.hole = 1.9; let fly = 0; /* big, whatever they look like, and the head always stays below the name */ const h1 = u.tall / u.scale, full = clamp(3.4 / h1, big * 0.7, Math.min(big * 1.6, Math.max(big, 3.4 / u.w))), y0 = seatY(), y1 = 4.45 - h1 * full; for (const s of gone) s.u.mood = 'cheer'; for (const q of S.judges) q.mood = 'cheer';
+    g.during(dt0 => { const dt = slowed(g, dt0); fly += dt; if (fly > 1.05 && !cry) shout(); /* the camera goes first */ const k = smooth(clamp((fly - 0.28) / 0.85)), y = lerp(y0, y1, k) + Math.sin(fly * 2.4) * 0.16 * k; u.mood = 'cheer'; u.scale = lerp(big, full, k); u.x = Math.sin(fly * 1.7) * 0.5 * k; u.y = y; u.z = lerp(0.1, 1.2, k); u.spin = Math.sin(fly * 1.7) * -0.16; u.vx = 0; E.tip.set(u.x, u.y + u.tall * 0.95, u.z - 0.08); W.deep = damp(W.deep, 1.5, 2, dt); quiet = 0.8; W.Y -= dt * 0.12; W.R = Math.max(3, W.R - dt * 0.5); });
+    await g.wait(0.7); g.play('clap', { vol: 0.8 }); await g.wait(2.5); (cry as HTMLElement | null)?.remove();
 
     // ------------------------------------------------------------ who, and why
     const order = [win, ...[...gone].reverse()].map(s => [s.p]); for (const s of sw) if (!order.some(l => l[0] === s.p)) order.push([s.p]);

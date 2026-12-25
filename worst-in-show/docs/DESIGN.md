@@ -92,7 +92,7 @@ The TV page is the whole game: rules, physics, picture, sound, robots, saving. P
 
 * **Few messages.** The free plan allows 100,000 a day. The TV bundles everything that happens within a twentieth of a second, phones gather their taps, and a show with thirty people needs roughly 10,000 at the very worst.
 * **Everything is saved** at every event, so a laptop that restarts carries on where it was.
-* **Sound:** two announcers recorded in advance with a free synthetic voice model, including about 5,000 first names in 12,000 spellings (a spelling that nobody thought of finds the name that sounds like it), public domain music and effects. No recordings of real people.
+* **Sound:** two announcers recorded in advance with a free synthetic voice model, including more than 5,700 first names in more than 13,000 spellings (a spelling that nobody thought of finds the name that sounds like it), public domain music and effects. No recordings of real people.
 * **Picture:** three.js, paper cut-outs with a drawn wobble at twelve pictures a second and moving at full speed. It lowers its own quality on a slow laptop.
 
 ## What was left out on purpose

@@ -12,6 +12,7 @@ The live game has two parts, both on Cloudflare's free plan and both used by not
 ```bash
 npm install && npm run build
 npx wrangler deploy --config tools/deploy/wrangler.jsonc           # the relay first: an old TV page works with a new relay, not the other way round
+node tools/deploy/pages.mjs keep <folder of the last build>          # optional: files that only the last version had stay online, for TV pages that are still open
 node tools/deploy/pages.mjs folder /tmp/wis-site                   # puts the site, _worker.js and _routes.json into one folder
 npx wrangler pages deploy /tmp/wis-site --project-name worstinshow --branch main
 ```

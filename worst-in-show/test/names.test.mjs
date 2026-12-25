@@ -9,16 +9,17 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const js = (await build({ stdin: { contents: `export { Names, rough } from './src/shared/names';`, resolveDir: root, loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'error' })).outputFiles[0].text;
 const { Names, rough } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 const list = l => new Names(Object.fromEntries(l.split(' ').map(n => [n.replace(/_/g, ' '), 1])));
-const few = list('tristan katie jackson jaxon sarah john ann mary maryann uncle aunt rob missus smith the_dog mom jayden philip karen karl');
+const few = list('tristan katie jackson jaxon sarah john ann mary maryann uncle aunt rob missus smith the_dog mom jayden philip karen karl farmer joe theo b junior silly');
 
 test('a name is found the way people type it', () => {
-  for (const [typed, want] of [['Tristan', 'tristan'], ['TRISTAN!!', 'tristan'], ['Tristan 2', 'tristan'], ['tristan ❤️', 'tristan'], ['Tristán', 'tristan'], ['Tristan Smith', 'tristan'], ['Mary Ann', 'maryann'], ['The Dog', 'the dog'], ['Mom 🎄', 'mom']]) assert.deepEqual(few.keys(typed), [want], typed);
+  for (const [typed, want] of [['Tristan', 'tristan'], ['TRISTAN!!', 'tristan'], ['Tristan 2', 'tristan'], ['tristan ❤️', 'tristan'], ['Tristán', 'tristan'], ['Tristan Kowalski', 'tristan'], ['Mary Ann', 'maryann'], ['Mary Ann Smith', 'maryann'], ['The Dog', 'the dog'], ['Mom 🎄', 'mom']]) assert.deepEqual(few.keys(typed), [want], typed);
 });
 test('spellings nobody recorded find the name that sounds like them', () => {
-  for (const [typed, want] of [['Tristannnnn', 'tristan'], ['Trystyn', 'tristan'], ['Tristen', 'tristan'], ['Kaytee', null], ['Katey', 'katie'], ['Kati', 'katie'], ['Jhon', 'john'], ['Jakson', 'jackson'], ['Jaxxon', 'jaxon'], ['Jaidyn', 'jayden'], ['Phillip', 'philip'], ['Carren', 'karen'], ['Saraah', 'sarah']]) assert.equal(few.keys(typed)[0] ?? null, want, typed);
+  for (const [typed, want] of [['Tristannnnn', 'tristan'], ['Trystyn', 'tristan'], ['Tristen', 'tristan'], ['Kaytee', null], ['Katey', 'katie'], ['Kati', 'katie'], ['Jhon', 'john'], ['Jakson', 'jackson'], ['Jaxxon', 'jaxon'], ['Jaidyn', 'jayden'], ['Phillip', 'philip'], ['Carren', 'karen'], ['Saraah', 'sarah'], ['Silly', 'silly'], ['Cylie', null]]) assert.equal(few.keys(typed)[0] ?? null, want, typed);
 });
 test('a title and a name are two recordings', () => {
   assert.deepEqual(few.keys('Uncle Rob'), ['uncle', 'rob']); assert.deepEqual(few.keys('aunt Mary Ann'), ['aunt', 'maryann']); assert.deepEqual(few.keys('Mrs. Smith'), ['missus', 'smith']); assert.deepEqual(few.keys('Uncle Zzyx'), ['uncle']); assert.deepEqual(few.keys('Uncle'), ['uncle']);
+  for (const [typed, ...want] of [['Farmer Joe', 'farmer', 'joe'], ['Theo B.', 'theo', 'b'], ['John Jr', 'john', 'junior'], ['Tristan Smith', 'tristan', 'smith'], ['Theo and Rob', 'theo'], ['John John', 'john']]) assert.deepEqual(few.keys(typed), want, typed);
 });
 test('what is no name stays unknown', () => { for (const s of ['', '???', 'Xqzt', 'Zo', 'constructor', 'toString', '🎅']) assert.deepEqual(few.keys(s), [], s); });
 test('different names do not sound the same', () => { for (const [a, b] of [['karen', 'karl'], ['anna', 'ann'], ['john', 'joan'], ['mark', 'marie'], ['tristan', 'christian'], ['sara', 'sam'], ['john', 'jen'], ['christine', 'kristen'], ['dan', 'don'], ['ben', 'bean'], ['megan', 'maggie'], ['quan', 'kane'], ['queenie', 'kennie'], ['yana', 'iyanna']]) assert.notEqual(rough(a), rough(b), a + ' ' + b); });

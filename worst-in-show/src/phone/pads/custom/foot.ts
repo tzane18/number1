@@ -8,7 +8,7 @@ interface FootPad extends CustomPad {
   /** heads on each */ n: number[]; /** where the shadow lies */ sh: number[]; /** carpets that are gone or blocked */ off: number[];
   /** jellies: carpet, and the side to which the foot will slip */ je: [number, number][];
   /** the last seconds are running */ hot: boolean; /** flat as a letter */ flat: boolean; /** the dark: only one carpet has light, and that is where you want to be */ lit: number;
-  /** the final sprint */ run: boolean; place: string; word: string;
+  /** the light has stopped running away */ fix?: boolean; /** the final sprint */ run: boolean; place: string; word: string;
 }
 const TOES = [[21, 9, 11, 14], [42, 7, 8, 11], [58, 9, 7.5, 10], [73, 13, 7, 9], [86, 19, 6, 8]];
 const FOOT = `<svg viewBox="0 0 100 190" preserveAspectRatio="xMidYMid meet" style="position:absolute;left:4%;right:4%;top:3%;width:92%;height:94%"><g fill="#140a24">${TOES.map(([x, y, a, b]) => `<ellipse cx="${x}" cy="${y! + 8}" rx="${a}" ry="${b}"/>`).join('')}<path d="M8 40C22 24 74 26 92 46C99 74 82 96 82 130C82 172 70 184 44 184C18 184 24 146 20 116C16 88 2 62 8 40Z"/></g></svg>`;
@@ -27,7 +27,7 @@ const foot: Make<FootPad> = (pad, ctx) => {
   const paint = () => {
     const dark = s.lit >= 0, bad = dark ? s.lane !== s.lit : s.sh.includes(s.lane), slip = s.je.some(([l, d]) => s.sh.includes(l) && l + d === s.lane), saved = s.je.some(([l]) => l === s.lane) && s.sh.includes(s.lane);
     bars.forEach((q, i) => { const off = s.off.includes(i); q.b.style.opacity = off ? '0.16' : '1'; q.b.style.filter = dark && i !== s.lit ? 'brightness(.42)' : dark ? 'brightness(1.25)' : ''; q.b.style.boxShadow = i === s.lane ? 'inset 0 0 0 9px #fff' : dark && i === s.lit ? 'inset 0 0 0 9px #ffe27a' : 'inset 0 0 0 5px rgba(255,255,255,.35)'; q.shade.style.opacity = !off && s.sh.includes(i) && !dark ? '.86' : '0'; q.num.textContent = off || s.run ? '' : String(s.n[i] ?? 0); q.mine.style.visibility = i === s.lane && !off ? 'visible' : 'hidden'; q.mine.style.transform = s.flat ? 'scaleY(.28) translateY(110%)' : ''; const j = s.je.find(([l]) => l === i); q.jelly.textContent = j && !off ? (j[1] > 0 ? 'jelly \u25b6' : '\u25c0 jelly') : ''; q.jelly.style.fontSize = 'min(6.4vw,8vh,32px)'; });
-    words.textContent = s.word || (s.run ? 'RUN!' : dark ? (bad ? 'INTO THE LIGHT!' : (s.n[s.lit] ?? 0) > 1 ? 'NOT ALONE YET!' : 'YOUR LIGHT! STAY!') : slip ? 'IT SLIPS TO YOU!' : bad && !saved ? (s.flat ? 'FLAT! SLIDE AWAY!' : 'SHADOW! MOVE!') : s.flat ? 'You are a pancake' : `Safe! ${s.place}`);
+    words.textContent = s.word || (s.run ? (s.flat ? 'PEEL! TAP TAP!' : 'RUN! TAP TAP!') : dark ? (bad ? (s.fix ? 'NOW! JUMP!' : 'INTO THE LIGHT!') : s.fix ? 'STAY!' : (s.n[s.lit] ?? 0) > 1 ? 'TOO MANY HERE!' : 'YOUR LIGHT! STAY!') : slip ? 'IT SLIPS TO YOU!' : bad && !saved ? (s.flat ? 'FLAT! SLIDE AWAY!' : 'SHADOW! MOVE!') : s.flat ? 'You are a pancake' : `Safe! ${s.place}`);
     const red = !s.run && !s.word && ((bad && !saved) || slip); el.style.background = red ? '#d8232f' : dark && !s.run ? '#1b1838' : ''; el.style.color = red || (dark && !s.run) ? '#fff' : ''; if (red && !was) { ctx.buzz(dark ? 20 : [30, 30, 30]); } was = red;
   };
   paint();

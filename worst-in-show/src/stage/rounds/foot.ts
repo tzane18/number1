@@ -5,7 +5,7 @@ import { dice } from '../../shared/steady';
 import type { Game, Round } from '../game';
 import type { Player } from '../players';
 import { h, pic } from '../ui/hud';
-import { paint, slab } from '../world/kit';
+import { FONT, letter, paint, slab } from '../world/kit';
 import type { Puppet } from '../world/puppet';
 import { blame, GOOSE, leaders, nasties, PIANO, rider, slowed, trapJelly, type Nasty } from './_final';
 import { bareFoot, bedside, CARPETS, carpet, Count, footShadow, hall, sockFoot, type Bedside, type Foot, type Hall } from './_foot-set';
@@ -23,17 +23,17 @@ interface Runner {
   x: number; y: number; dx: number; home: number; hop: number;
   /** a choice that came after the deadline waits here until the foot has fallen */ buf: number; tapAt: number; dashAt: number; from: number;
   /** seconds left as a pancake */ flat: number; pan: THREE.Object3D; wrap: THREE.Group; slot: number; /** on the sole: where */ stuck: { foot: Rig; x: number; z: number; t: number } | null; /** fluttering down from up there */ fall: { x: number; y: number; z: number; t: number } | null;
-  tum: number; flats: number; how: number; why: string; how_slot: number; calm: number;
+  tum: number; /** taps in the sprint, and when the last one was */ taps: number; tapped: number; flats: number; how: number; why: string; how_slot: number; calm: number;
   think: number; lean: number; leanT: number; to: number; nerve: number; style: number;
-  lit: boolean; wake: number; gone: boolean; leaving: boolean; place: string;
+  lit: boolean; /** where they run in the sprint: the carpets are over, everybody gets room */ goal: number; wake: number; gone: boolean; leaving: boolean; place: string;
 }
 interface Rig { f: Foot; x: number; y: number; z: number; tilt: number; roll: number; sx: number; spread: number; tx: number; ty: number; /** follows its target by itself */ free: boolean; k: number }
-interface Set { L: number; LW: number; SC: number; feet: Rig[]; sock: Rig; shade: THREE.Group[]; wide: THREE.Group; hall: Hall; lanes: THREE.Mesh[]; counts: Count[]; bed: Bedside; judges: Puppet[]; cart: THREE.Group; beam: THREE.Group; rings: THREE.InstancedMesh; crownRing: THREE.Mesh; slots: THREE.Group[]; heap: THREE.Group | null; hemi: THREE.HemisphereLight }
+interface Set { L: number; LW: number; SC: number; feet: Rig[]; sock: Rig; shade: THREE.Group[]; wide: THREE.Group; hall: Hall; lanes: THREE.Mesh[]; counts: Count[]; bed: Bedside; judges: Puppet[]; cart: THREE.Group; beam: THREE.Group; rings: THREE.InstancedMesh; crownRing: THREE.Mesh; slots: THREE.Group[]; heap: THREE.Group | null; hemi: THREE.HemisphereLight; /** the strip of light also falls on whoever stands in it */ spot: THREE.SpotLight; /** three letters that say he is asleep */ zed: THREE.Group }
 let S: Set;
 
 const STEP = 1.2, WIN = 9, LEN = 12.5, PACE = 0.95, BED = 260, HOV = 6.9, GONE = 34;
 /** the gaps between the stamps. The curtain, the final and the bedside come on top */
-const plan = (g: Game) => { const l = g.span([5.6, 5, 4.5], [7.2, 6, 5.6, 6.2, 4.8, 4.4], [7.8, 7.2, 6.8, 6.6, 6.2, 7.2, 6, 5.6, 5.2, 4.9, 4.6]), k = g.tough(1.07, 1, 0.92); return { gaps: l.map(x => x * k), sock: Math.floor(l.length / 2) }; };
+const plan = (g: Game) => { const l = g.span([6.2, 5.6, 5], [7.4, 6.2, 5.8, 6.4, 5.2, 4.8], [7.8, 7.2, 6.8, 6.6, 6.2, 7.2, 6, 5.6, 5.2, 4.9, 4.6]), k = g.tough(1.07, 1, 0.92); return { gaps: l.map(x => x * k), sock: Math.floor(l.length / 2) }; };
 const course = (g: Game) => Math.round(plan(g).gaps.reduce((a, b) => a + b, 0) * 0.86) + 6;
 
 const foot: Round = {
@@ -49,7 +49,7 @@ const foot: Round = {
     'foot.many': [{ w: 'R', t: 'That was nearly a carpet of its own.' }, { w: 'D', t: 'Oh! A whole row of bookmarks!' }, { w: 'R', t: 'Remarkable teamwork. Terrible idea.' }, { w: 'D', t: 'They all agreed! At the wrong moment!' }],
     'foot.one': [{ w: 'R', t: 'Now available as a poster: {p}.' }, { w: 'R', t: 'Would fit under any door now: {p}.' }, { w: 'R', t: 'Pressed and ready: {p}.' }, { w: 'R', t: 'Mind the new rug. It is {p}.' }],
     'foot.calm': [{ w: 'R', t: 'Never moved. Never worried. Well done, {p}.' }, { w: 'D', t: 'Standing still! What a strategy!' }, { w: 'R', t: 'All alone and perfectly round: {p}.' }],
-    'foot.sole': [{ w: 'R', t: 'He has trodden in something. It is {p}.' }, { w: 'D', t: 'Ew! He is looking at us! On his foot!' }, { w: 'R', t: 'Kindly scrape them off, sir.' }],
+    'foot.sole': [{ w: 'R', t: 'He has trodden in something. It is {p}.' }, { w: 'D', t: 'Ew! They are waving at us! From his foot!' }, { w: 'R', t: 'Kindly scrape them off, sir.' }],
     'foot.sock': [{ w: 'R', t: 'He has found a sock. Hold your noses.' }, { w: 'D', t: 'It is twice as wide! And it has a hole!' }, { w: 'R', t: 'That sock has seen things.' }, { w: 'D', t: 'Look at that hole! You could live in it!' }],
     'foot.dark': [{ w: 'D', t: 'Who turned off the lights? Oh. Two feet.' }, { w: 'R', t: 'Both feet. In the dark. Find the light.' }, { w: 'D', t: 'One strip of light! Do not all go at once!' }],
     'foot.peel': [{ w: 'R', t: 'They are peeling. They are up!' }, { w: 'D', t: 'Run, pancakes! Run!' }, { w: 'R', t: 'To the door! Those of you with a shape!' }],
@@ -66,6 +66,8 @@ const foot: Round = {
     // the strip of light
     const beam = new THREE.Group(), add = (geo: THREE.BufferGeometry, o: number, c = '#ffe08a') => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); m.renderOrder = 3; beam.add(m); return m; };
     add(new THREE.PlaneGeometry(LW - 0.2, 40).rotateX(-Math.PI / 2), 0.5).position.y = 0.2; for (const z of [-7, 0, 6]) { const s = add(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-LW * 0.47, 0), new THREE.Vector2(LW * 0.47, 0), new THREE.Vector2(LW * 0.25, 30), new THREE.Vector2(-LW * 0.25, 30)])), z < 0 ? 0.15 : 0.04); s.position.z = z; } beam.visible = false; w.set.add(beam);
+    // it burns from the beginning, at nothing, so that no material has to be made again when it is needed
+    const spot = new THREE.SpotLight('#ffe2a0', 0, 0, Math.atan(LW * 0.5 / 32), 0.25, 0); w.set.add(spot, spot.target);
     // rings in the colour of everybody's shoes
     const ringG = new THREE.RingGeometry(0.62, 0.86, 26).rotateX(-Math.PI / 2), rings = new THREE.InstancedMesh(ringG, new THREE.MeshBasicMaterial({ color: '#fff', side: THREE.DoubleSide }), n), c = new THREE.Color(); g.players.forEach((p, i) => rings.setColorAt(i, c.set(p.c))); rings.frustumCulled = false; w.set.add(rings);
     const star: number[] = []; for (let i = 0; i < 32; i++) { const a = (i / 32) * 6.283, q = i % 2 ? 1.34 : 1.06; star.push(Math.cos(a) * q, Math.sin(a) * q); } const ss = new THREE.Shape(); for (let i = 0; i < 32; i++) ss.lineTo(star[i * 2]!, star[i * 2 + 1]!); const crownRing = new THREE.Mesh(new THREE.ShapeGeometry(ss).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd34d' })); w.set.add(crownRing);
@@ -74,9 +76,10 @@ const foot: Round = {
     const cart = new THREE.Group(); { const b = slab(3.6, 0.3, 2.2, '#3f8f7d'); b.position.y = 0.75; cart.add(b); for (const x of [-1.2, 1.2]) for (const z of [-0.8, 0.8]) { const q = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 16).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), paint('#d8392f')); q.position.set(x, 0.42, z); cart.add(q); } w.set.add(cart); }
     const judges = ([[REGINALD, '#24305e'], [DOT, '#f56fae']] as const).map(([d, q]) => { const u = w.extra(d, q); u.scale = 1; u.mood = 'sit'; return u; });
     let heap: THREE.Group | null = null; if (g.edition === 'wash') { heap = new THREE.Group(); const cols = ['#c9412f', '#fff0d0', '#4d86c9', '#f07db0', '#2f7d6b']; for (let i = 0; i < 26; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), paint(cols[i % 5]!)); m.scale.set(LW * r.range(0.16, 0.26), r.range(0.35, 0.7), r.range(0.9, 1.6)); m.position.set(r.range(-0.3, 0.3) * LW, r.range(0.3, 1.5), (i / 25 - 0.5) * 17); m.rotation.set(r.range(-0.3, 0.3), r.range(0, 3), r.range(-0.3, 0.3)); m.castShadow = true; heap.add(m); } w.set.add(heap); }
+    const zed = new THREE.Group(); zed.visible = false; w.set.add(zed); if (g.edition === 'sleep') { const c = document.createElement('canvas'); c.width = c.height = 128; letter(c.getContext('2d')!, 'Z', 64, 68, 110, 116, { colour: '#fff', font: FONT.hand }); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false })); m.renderOrder = 29; zed.add(m); } }
     const bed = bedside(); bed.g.position.set(0, 0, BED); bed.g.visible = false; w.set.add(bed.g);
     w.light('dusk', { sky: '#5a2f3a', spread: 20 }); w.cam.far = 330; const hemi = w.scene.children.find(o => o instanceof THREE.HemisphereLight) as THREE.HemisphereLight;
-    S = { L, LW, SC, feet, sock, shade, wide, hall: H, lanes, counts, bed, judges, cart, beam, rings, crownRing, slots, heap, hemi };
+    S = { L, LW, SC, feet, sock, shade, wide, hall: H, lanes, counts, bed, judges, cart, beam, rings, crownRing, slots, heap, hemi, spot, zed };
     // the first picture: tiny, at the bottom of an enormous door
     w.look({ x: -half * 0.35, y: 1.6, z: end + 15, lx: 2, ly: 15, lz: end, fov: 52 }, 0);
   },
@@ -86,7 +89,7 @@ const foot: Round = {
     const laneX = (i: number) => (i - (L - 1) / 2) * LW, zOf = (s: number) => -s * STEP, open = Array.from({ length: L }, () => true), COST = g.tough(0.35, 0.5, 0.6), FLAT = g.tough(2.3, 2.8, 3.3), BACK = g.tough(1.4, 2, 2.4);
     const saidAt = new Map<string, number>(); let mode: 'wait' | 'track' | 'hold' | 'dark' | 'judge' | 'sprint' | 'bed' = 'wait', deadline = Infinity, lead = 0, zc = 0, cam: 'free' | 'run' | 'dark' | 'sprint' = 'free', dark = 0, wantDark = 0, lastSay = -9, mult = 1, darkAt = 0, dust = 0;
     /** the carpets in the shadow, and the one that would like to be */
-    let cur: number[] = [], cand = -1, candAt = 0, wideNow = false, lit = -1, shut = -1, champ: Runner | null = null, hot = false, zs = 0, settled = false, mid = 0, landed = false;
+    let cur: number[] = [], cand = -1, candAt = 0, wideNow = false, lit = -1, shut = -1, champ: Runner | null = null, hot = false, zs = 0, settled = false, mid = 0, landed = false, fixed = false, /** steps that are still missing before the dark, for everybody alike */ pull = 0, after = 0;
     const talk = (key: string, p?: Player, gap = 5) => { if (g.now - lastSay < gap || g.now - (saidAt.get(key) ?? -99) < 13) return; lastSay = g.now; saidAt.set(key, g.now); void g.say(key, p ? { p } : {}).catch(() => {}); };
     const tween = (secs: number, fn: (k: number) => void) => { let t = 0; return g.loop(dt => { t += slowed(g, dt); fn(clamp(t / secs)); return t >= secs; }); };
 
@@ -97,7 +100,7 @@ const foot: Round = {
     g.players.forEach((p, i) => {
       const u = w.puppet(p), l = free(), k = order.indexOf(p), lane = l[k % l.length]!, a = top.indexOf(p), d = p.look ?? p.d;
       const pan = new THREE.Group(); { const c = dice.aside(() => pic(d ?? GOOSE, 220)), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(u.w * 1.3 * SC, u.h * 1.75 * SC).translate(0, u.h * 0.875 * SC, 0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95 })); m.receiveShadow = true; pan.add(m); for (const s of [-1, 1]) { const q = new THREE.Mesh(new THREE.CircleGeometry(0.3 * SC, 14).scale(1, 0.8, 1).rotateX(-Math.PI / 2), paint(p.c)); q.position.set(s * 0.36 * SC, 0.01, 0.2 * SC); pan.add(q); } }
-      const f: Runner = { p, u, i, s: WIN * 0.35 + (a >= 0 ? 3 - a : 0) + (((k / l.length) | 0) % 5) * 0.55 + r.range(0, 0.4), lane, debt: 0, pace: 1 + (p.body.stride - 1) * 0.16, x: laneX(lane), y: 0, dx: 0, home: r.range(-0.22, 0.22) * LW, hop: 0, buf: -1, tapAt: -9999, dashAt: -9, from: lane, flat: 0, pan, wrap: new THREE.Group(), slot: -1, stuck: null, fall: null, tum: 0, flats: 0, how: 0, why: '', how_slot: -1, calm: 0, think: r.range(0.5, 2), lean: 0, leanT: 0, to: -1, nerve: r.range(0.6, 3.6), style: r.next(), lit: false, wake: 0, gone: false, leaving: false, place: '' };
+      const f: Runner = { p, u, i, s: WIN * 0.35 + (a >= 0 ? 3 - a : 0) + (((k / l.length) | 0) % 5) * 0.55 + r.range(0, 0.4), lane, debt: 0, pace: 1 + (p.body.stride - 1) * 0.16, x: laneX(lane), y: 0, dx: 0, home: r.range(-0.22, 0.22) * LW, hop: 0, buf: -1, tapAt: -9999, dashAt: -9, from: lane, flat: 0, pan, wrap: new THREE.Group(), slot: -1, stuck: null, fall: null, tum: 0, taps: 0, tapped: -9, flats: 0, how: 0, why: '', how_slot: -1, calm: 0, think: r.range(0.5, 2), lean: 0, leanT: 0, to: -1, nerve: r.range(0.6, 3.6), style: r.next(), lit: false, goal: 0, wake: 0, gone: false, leaving: false, place: '' };
       u.scale = SC; u.flashColour.set('#160f33'); u.place(f.x, 0.14, zOf(f.s)); fs.push(f); of.set(p, f);
     });
     const here = () => fs.filter(f => !f.gone && !f.leaving), front = () => here().reduce((a, b) => (b.s > a.s ? b : a)), heads = () => { const c = Array.from({ length: L }, () => 0); for (const f of here()) c[f.lane]!++; return c; };
@@ -106,8 +109,10 @@ const foot: Round = {
     // ---------------------------------------------------------------- whose carpet is it
     /** the fullest carpet, or the fullest two side by side. If it is a draw the one with the front runner */
     const fullest = (width: number, not = -1): number => { const c = heads(), l = front().lane; let best = -1, v = -1; for (let i = 0; i + width <= L; i++) { let q = 0, ok = false; for (let k = i; k < i + width; k++) { q += c[k]!; if (open[k] && k !== not) ok = true; if (k === l) q += 0.5; } if (!ok || (width === 1 && (!open[i] || i === not))) continue; if (i === cur[0]) q += 0.1; if (q > v) { v = q; best = i; } } return best; };
-    /** the emptiest one that has anybody on it, or a quite empty one as soon as more than half stand in one heap: so the light always runs away from a crowd, and the first to jump after it has it alone. If it is a draw, the one whose best runner is the furthest behind, so that somebody in front has to come to the others */
-    const emptiest = (): number => { const c = heads(), heap = Math.max(...c) > Math.max(1, here().length / 2); let best = -1, v = 1e9; for (let i = 0; i < L; i++) if (open[i] && (c[i] || heap)) { const far = Math.max(-1, ...here().filter(f => f.lane === i).map(f => f.s)); const q = c[i]! * 1000 + far - (i === lit ? 0.05 : 0); if (q < v) { v = q; best = i; } } return best; };
+    /** there is room for one in the light. It begins on the emptiest carpet that has anybody on it, and if that is a draw with the one who is the furthest behind, so that somebody in front has to come to the others. As long as there is one person in it, or nobody, it stays. As soon as there are two it runs away: to an empty carpet if there is one, and the first to jump after it has it alone. Only at the very end it stays where it is, and then everybody who is quick enough shares it and there is a race */
+    const emptiest = (): number => { const c = heads(), l = free(); if (lit >= 0 && open[lit] && (c[lit]! < 2 || l.every(i => c[i]! >= c[lit]!))) return lit; let best = -1, v = 1e9; for (const i of l) if (c[i] || lit >= 0) { const nap = snooze && of.get(snooze)!.lane === i ? 5e5 : 0, q = c[i]! * 1000 + (c[i] ? Math.max(...here().filter(f => f.lane === i).map(f => f.s)) : -Math.abs(i - lit)) + nap; if (q < v) { v = q; best = i; } } return best; };
+    /** somebody who plays alone and has not touched anything all evening. The light does not come to the bedside */
+    const solo = g.people.length === 1 ? g.people[0]! : null; let snooze: Player | null = null;
 
     // ---------------------------------------------------------------- phones
     const pad = (p: Player) => { const f = of.get(p)!; return { k: 'custom' as const, kind: 'foot', cols: CARPETS.slice(0, L).map(c => c[1]), lane: f.lane, n: heads(), sh: [] as number[], off: open.map((o, i) => (o ? -1 : i)).filter(i => i >= 0), je: [] as [number, number][], hot: false, flat: false, lit: -1, run: false, place: '', word: 'Pick a carpet!' }; };
@@ -120,12 +125,14 @@ const foot: Round = {
     };
     /** somebody goes to another carpet, by their own thumb or not */
     const move = (f: Runner, to: number, own: boolean) => {
-      if (to === f.lane || !open[to] || f.gone || f.leaving) return; f.from = f.lane; f.lane = to; f.dx = 0; f.debt += own ? COST : 0; f.calm = 0; if (own) f.dashAt = g.now; if (f.p.pad) (f.p.pad as Record<string, unknown>).lane = to;
+      if (to === f.lane || !open[to] || f.gone || f.leaving) return; f.from = f.lane; f.lane = to; f.dx = 0; f.debt = Math.min(1.5, f.debt + (own ? COST : 0)); f.calm = 0; if (own) f.dashAt = g.now; if (f.p.pad) (f.p.pad as Record<string, unknown>).lane = to;
       if (f.flat <= 0) { f.hop = 0.26; f.u.punch(0.22); g.play('jump', { vol: n > 12 ? 0.1 : 0.22, pan: f.x / 14, rate: 1.3 }); } else g.play('paper', { vol: 0.3, pan: f.x / 14 }); f.u.face = laneX(to) > f.x ? 1 : -1; if (!own) g.up(f.p, { lane: to, push: true });
     };
     g.onInput = (p, i) => {
       const f = of.get(p), to = i.i; if (!f || typeof to !== 'number' || !Number.isInteger(to) || to < 0 || to >= L) return; const t = i.t ?? g.now * 1000; if (t < f.tapAt) return; f.tapAt = t;
-      if (mode === 'sprint' || mode === 'bed') { f.u.punch(0.35); return; }
+      if (mode === 'bed') { f.u.punch(0.35); return; }
+      // the last few steps belong to the thumb as well: a push each, but only eight of them, so that a slow thumb loses next to nothing
+      if (mode === 'sprint') { f.u.punch(f.flat > 0 ? 0 : 0.2); if (f.taps < 8 && g.now - f.tapped > 0.13) { f.taps++; f.tapped = g.now; if (f.flat > 0) { f.flat -= 0.05; f.wrap.scale.set(1.12, 1, 1.12); } else f.s += 0.07; } return; }
       if (!open[to]) { g.up(p, { lane: f.lane, push: true }); return; }
       if (to === f.lane) { f.buf = -1; if (mode === 'wait') f.hop = 0.26; return; }
       // what counts is when the thumb came down, not when we heard of it
@@ -136,11 +143,11 @@ const foot: Round = {
 
     // ---------------------------------------------------------------- robots: some run at once, some wait, one follows the leader. Each leans first
     g.botPlay = (p, dt, send) => {
-      const f = of.get(p), b = p.bot!; if (!f || p.pad?.k !== 'custom') return false; if (mode !== 'track' && mode !== 'dark') return true;
+      const f = of.get(p), b = p.bot!; if (!f || p.pad?.k !== 'custom') return false; if (mode === 'sprint') { if ((f.think -= dt) < 0) { f.think = r.range(0.16, 0.5) / (0.6 + b.speed); send({ i: f.lane, t: g.now * 1000 }); } return true; } if (mode !== 'track' && mode !== 'dark') return true;
       if (f.leanT > 0) { f.leanT -= dt; if (f.leanT <= 0) { f.lean = 0; if (f.to >= 0 && open[f.to]) send({ i: f.to, t: g.now * 1000 }); f.think = r.range(0.35, 1.1) / (0.5 + b.speed); } return true; }
       f.think -= dt; if (f.think > 0) return true; f.think = r.range(0.12, 0.4); const left = deadline - g.now, c = heads(), l = free(), go = (to: number) => { if (to === f.lane) return; f.to = to; f.leanT = mode === 'dark' ? 0.22 : 0.42; f.lean = Math.sign(to - f.lane); };
       const low = () => l.filter(i => i !== f.lane).sort((a, q) => c[a]! - c[q]!)[0] ?? f.lane;
-      if (mode === 'dark') { if (f.lane !== lit) { if (r.chance(0.35 + b.skill * 0.4)) { const none = l.filter(i => !c[i]); go(r.chance(0.62) ? lit : none.length ? r.pick(none) : low()); } } else if (c[lit]! > 1 && here().some(q => q.lane === lit && q.s > f.s) && r.chance(left < 1.6 ? 0.3 : 0.14)) go(low()); return true; }
+      if (mode === 'dark') { if (f.lane !== lit) { if (r.chance((0.3 + b.skill * 0.45 + (fixed ? 0.15 : 0)) * (solo ? g.tough(0.5, 0.85, 1.05) : 1))) go(r.chance(0.8) ? lit : low()); } else if (!fixed && c[lit]! > 1 && here().some(q => q.lane === lit && q.s > f.s) && r.chance(left < 1.6 ? 0.3 : 0.14)) go(low()); return true; }
       const bad = cur.includes(f.lane);
       if (bad && left < (sleep ? 9 : f.nerve + 0.5)) { f.nerve = r.range(0.5, 3.4); go(f.style < 0.14 && front().lane !== f.lane ? front().lane : r.chance(0.35 + b.skill * 0.5) ? low() : r.pick(l)); }
       else if (!bad && r.chance(0.025)) go(r.pick(l)); return true;
@@ -166,7 +173,7 @@ const foot: Round = {
     const stampOn = (lanes: number[], rig: Rig, o: { sock?: boolean; slip?: boolean } = {}) => {
       const hit = here().filter(f => lanes.includes(f.lane)), rest = here().filter(f => !hit.includes(f) && f.flat <= 0), sticky = hit.length && !tap ? r.shuffle(hit).slice(0, Math.min(3, Math.ceil(hit.length / 3))).filter(() => r.chance(hit.length > 2 ? 0.85 : 0.4)) : [];
       boom(rig, LW * lanes.length, 2); for (const f of hit) flatten(f, FLAT, rig, { many: hit.length, stick: sticky.includes(f), ...o }); for (const f of rest) { f.calm++; if (hit.length) g.fx(f.p, { v: [20], ms: 500 }); }
-      const seen = hit.filter(f => !g.extra(f.p)); g.later(0.8, () => { if (sticky.length) { if (seen.length) talk('foot.sole', sticky.find(f => !g.extra(f.p))?.p ?? seen[0]!.p, 3.5); } else if (hit.length > 3) talk('foot.many'); else if (rest.length === 1 && !g.extra(rest[0]!.p)) talk('foot.calm', rest[0]!.p); else if (seen.length) talk('foot.one', g.leastSeen(seen.map(f => f.p))); });
+      const seen = hit.filter(f => !g.extra(f.p)); g.later(0.8, () => { if (sticky.length) { const q = sticky.find(f => !g.extra(f.p)); if (q) talk('foot.sole', q.p, 3.5); } else if (hit.length > 3) talk('foot.many'); else if (rest.length === 1 && rest[0]!.calm > 1 && !g.extra(rest[0]!.p)) talk('foot.calm', rest[0]!.p); else if (seen.length) talk('foot.one', g.leastSeen(seen.map(f => f.p))); });
       if (hit.length) { g.play('gasp', { vol: 0.5 }); g.later(0.6, () => g.play('laugh', { vol: 0.55 })); if (n > 12) for (const f of seen.slice(0, 5)) w.tag(f.u, f.p.name, { c: f.p.c, secs: 1.7, size: 0.85 }); }
       const alone = rest.filter(f => f.calm > 1); if (rest.length === 1 && alone.length && hit.length > 1) w.tag(alone[0]!.u, 'Never moved', { c: alone[0]!.p.c, secs: 1.8, size: 1.15 });
       return sticky;
@@ -204,24 +211,29 @@ const foot: Round = {
       const dz = me.z + 0.9 - rigs.find(x => x.g === hit.o)!.len / 2 - hit.p.z, wrap = S.slots[f.how_slot]; for (const x of m.frames) { for (const z of x.o) if (z.o === hit.o || (z.o === wrap && z.p.y > 1)) z.p.z += dz; for (const z of x.s) if (z.u === f.u && z.scale < 0.1 && z.y > 1) z.z += dz; }
     };
     const draw = () => {
-      if (w.replaying && !tidied) { tidied = true; S.rings.visible = S.crownRing.visible = false; for (const c of counts) c.o.visible = false; S.beam.visible = false; const p = g.result?.worst?.p, f = p && of.get(p); if (f && f.how_slot >= 0) { const s = S.slots[f.how_slot]!; s.clear(); s.add(f.pan); } dark = 0; for (const o of w.set.children) o.visible = o !== S.bed.g && !S.slots.includes(o as THREE.Group); S.rings.visible = S.crownRing.visible = S.beam.visible = false; for (const c of counts) c.o.visible = false; if (f) stage(f); S.hemi.intensity = hemi0; w.sun.intensity = sun0; w.scene.background = sky0; for (const s of [...S.shade, S.wide]) s.visible = false; for (const q of fs) { q.u.flash = 0; if (q.gone) q.u.visible = false; } }
+      if (w.replaying && !tidied) { tidied = true; S.rings.visible = S.crownRing.visible = false; for (const c of counts) c.o.visible = false; S.beam.visible = false; const p = g.result?.worst?.p, f = p && of.get(p); if (f && f.how_slot >= 0) { const s = S.slots[f.how_slot]!; s.clear(); s.add(f.pan); } dark = 0; S.spot.intensity = 0; for (const o of w.set.children) o.visible = o !== S.bed.g && !S.slots.includes(o as THREE.Group); S.rings.visible = S.crownRing.visible = S.beam.visible = false; for (const c of counts) c.o.visible = false; if (f) stage(f); S.hemi.intensity = hemi0; w.sun.intensity = sun0; w.scene.background = sky0; for (const s of [...S.shade, S.wide]) s.visible = false; for (const q of fs) { q.u.flash = 0; if (q.gone) q.u.visible = false; } }
     };
     w.every(draw);
     g.during(real => {
       const dt = slowed(g, real); if (mode === 'bed') return; const all = here(), ld = front(); lead = ld.s; const running = mode === 'track';
-      if (running) { const left = Math.max(2, darkAt - g.now), want = (DOOR - 4.5 - lead) / left / PACE; mult = damp(mult, clamp(want, 0.5, 1.9), 1.5, dt); }
+      if (running) { const left = Math.max(2, darkAt - g.now), want = (DOOR - 4.5 - lead) / left / PACE; mult = damp(mult, clamp(want, lead > DOOR - 3.4 ? 0 : 0.5, 3), 1.5, dt); }
       zc = zOf(Math.min(lead, DOOR + 1) - WIN / 2); zs = damp(zs, zc, 2.2, dt);
+      if (pull > 0) after = Math.max(0, pull - 4.5 * dt);
       for (const f of fs) {
         const u = f.u; if (f.gone) continue; f.hop = Math.max(0, f.hop - dt);
         if (f.leaving) { const tx = H.hole.x + 0.4, dx = tx - f.x, dz = H.hole.z - u.z, d = Math.hypot(dx, dz); if ((f.wake -= dt) > 0) { u.mood = 'idle'; continue; } const v = 15 * dt; if (d < 0.8) { f.gone = true; u.visible = false; w.untag(u); g.play('pop', { vol: 0.4 }); continue; } f.x += (dx / d) * Math.min(v, d); u.z += (dz / d) * Math.min(v, d); u.x = f.x; u.vx = 6; u.vz = 3; u.face = 1; u.mood = 'run'; u.y = 0.1; continue; }
         // ---- along
         if (running && f.flat <= 0 && f.tum <= 0) f.s += PACE * mult * f.pace * dt * (hot && !sleep ? 1.1 : 1);
-        if (f.debt > 0) { const q = Math.min(f.debt, 2.4 * dt); f.debt -= q; f.s -= q; }
-        if (mode === 'sprint' && f.flat <= 0) { f.s += (f.lit ? 3 : 2.15) * f.pace * dt; }
-        else if (mode !== 'sprint') f.s = Math.max(f.s, lead - (mode === 'dark' || mode === 'judge' ? 6.5 : WIN - 1) + (f.i % 5) * 0.12);
+        if (pull > 0) f.s += Math.min(pull, 4.5 * dt);
+        // paid out of their own running, so nobody ever goes backwards, not even a room that presses all the time
+        if (f.debt > 0) { const q = Math.min(f.debt, 0.72 * PACE * (running ? mult : 1.4) * dt); f.debt -= q; f.s -= q; }
+        // every moment in the light is a step towards the door, so whoever keeps finding it is ahead in the race
+        if (mode === 'dark' && f.lane === lit && f.flat <= 0) f.s = Math.max(f.s, Math.min(DOOR - 3, f.s + 1.1 * dt));
+        if (mode === 'sprint' && f.flat <= 0) { f.s += (f.lit ? 3 + clamp((ld.s - f.s) * 0.3, 0, 1.1) : 2.15 + clamp((ld.s - f.s - 1) * 0.2, 0, 0.7)) * (f.p === snooze ? 0.5 : 1) * f.pace * dt; }
+        else if (mode !== 'sprint') f.s = Math.max(f.s, lead - (mode === 'dark' || mode === 'judge' ? 6.5 : WIN - 1.9) + (f.i % 5) * 0.12);
         // ---- across: nobody stands behind anybody
-        const m = Math.max(0.2, LW / 2 - 0.72 * SC); let push = (f.home - f.dx) * 0.8; for (const q of all) if (q !== f && q.lane === f.lane) { const dz = Math.abs(q.s - f.s) * STEP, ox = 1.45 * SC - Math.abs(q.dx - f.dx); if (dz < 1.9 && ox > 0) push += (f.dx > q.dx || (f.dx === q.dx && f.i > q.i) ? 1 : -1) * ox * 5 * (1 - dz / 1.9); } f.dx = clamp(f.dx + clamp(push, -6, 6) * dt, -m, m);
-        const x0 = f.x; f.x = damp(f.x, laneX(f.lane) + f.dx, f.flat > 0 ? 7 : 12, dt); const vx = dt > 0 ? (f.x - x0) / dt : 0, z = zOf(f.s);
+        const race = mode === 'sprint', m = Math.max(0.2, LW / 2 - 0.72 * SC) + (race ? LW * 0.3 : 0), deep = race ? 7 : 1.9; let push = (f.home - f.dx) * 0.8; for (const q of all) if (q !== f && q.lane === f.lane) { const dz = Math.abs(q.s - f.s) * STEP, ox = 1.45 * SC - Math.abs(q.dx - f.dx); if (dz < deep && ox > 0) push += (f.dx > q.dx || (f.dx === q.dx && f.i > q.i) ? 1 : -1) * ox * 5 * (1 - dz / deep); } f.dx = clamp(f.dx + clamp(push, -6, 6) * dt, -m, m);
+        const x0 = f.x; f.x = race && f.lit ? damp(f.x, f.goal, 2.6, dt) : damp(f.x, laneX(f.lane) + f.dx, f.flat > 0 ? 7 : 12, dt); const vx = dt > 0 ? (f.x - x0) / dt : 0, z = zOf(f.s);
         // ---- flat, on the sole, or on their own feet
         if (f.flat > 0) {
           const o = f.wrap; o.scale.x = o.scale.z = damp(o.scale.x, 1, 5, dt); if (!(mode === 'judge')) f.flat -= dt;
@@ -232,10 +244,11 @@ const foot: Round = {
         } else {
           let y = 0.14 + (f.hop > 0 ? Math.sin((f.hop / 0.34) * Math.PI) * 0.8 : 0); if (f.tum > 0) { f.tum -= dt; y += Math.sin(clamp(f.tum / 0.75) * Math.PI) * 2; u.spin = (f.tum / 0.75) * 6.283; if (f.tum <= 0) u.spin = 0; }
           if (S.heap && shut >= 0) y += 2.3 * smooth(1 - Math.abs(f.x - S.heap.position.x) / (LW * 0.6)); u.x = f.x; u.y = y; u.z = z; const goes = running || mode === 'sprint'; u.vx = vx; u.vz = goes ? -3.4 : 0; const danger = (mode === 'track' || mode === 'hold') && cur.includes(f.lane);
-          u.mood = f.tum > 0 ? 'flail' : mode === 'sprint' ? 'run' : mode === 'hold' ? (danger ? 'flail' : 'brace') : mode === 'judge' ? (f.lane === lit ? 'brace' : 'flail') : goes ? 'run' : mode === 'wait' ? 'idle' : Math.abs(vx) > 1 ? 'run' : 'brace'; if (f.lean) u.jolt(f.lean * dt * 5);
-          const shadeK = mode === 'dark' || mode === 'judge' || (dark > 0.05 && mode === 'sprint') ? (f.lane === lit && mode !== 'sprint' ? 0.1 * dark : 0.5 * dark) : danger ? 0.26 : 0; u.flashColour.set(dark > 0.3 && f.lane === lit && mode !== 'sprint' ? '#ffe3a0' : '#160f33'); u.flash = damp(u.flash, shadeK, 14, dt);
+          u.mood = f.tum > 0 ? 'flail' : mode === 'sprint' ? 'run' : mode === 'hold' ? (danger ? 'flail' : 'brace') : mode === 'judge' ? (f.lane === lit ? 'brace' : 'flail') : goes ? 'run' : mode === 'wait' ? (began === Infinity && A.y < HOV - 1 ? 'flail' : 'idle') : Math.abs(vx) > 1 ? 'run' : 'brace'; if (f.lean) u.jolt(f.lean * dt * 5);
+          const shadeK = mode === 'dark' || mode === 'judge' || (dark > 0.05 && mode === 'sprint') ? (f.lane === lit || mode === 'sprint' ? 0 : 0.2 * dark) : danger ? 0.26 : 0; u.flashColour.set(dark > 0.3 ? '#2b2a66' : '#160f33'); u.flash = damp(u.flash, shadeK, 14, dt);
         }
       }
+      pull = after;
       // ---- rings on the floor
       for (const f of fs) { const on = !f.gone && !f.leaving && !f.stuck && !f.fall; O.position.set(f.x, 0.165, zOf(f.s) + 0.1); O.scale.setScalar(on ? SC * (f.flat > 0 ? 1.15 : 1) : 0); O.updateMatrix(); S.rings.setMatrixAt(f.i, O.matrix); } S.rings.instanceMatrix.needsUpdate = true; S.crownRing.position.set(ld.x, 0.155, zOf(ld.s) + 0.1); S.crownRing.scale.setScalar(ld.flat > 0 || mode === 'sprint' ? 0 : SC); S.crownRing.rotation.y += dt;
       // ---- the shadow: it moves only when another carpet has been fuller for a quarter of a second
@@ -243,31 +256,32 @@ const foot: Round = {
       else if (mode === 'track') { const q = fullest(2); if (q !== cur[0]) { if (q !== cand) { cand = q; candAt = g.now; } else if (g.now - candAt > 0.25) cur = [q, q + 1]; } else cand = q; }
       // the last taps may still be on their way: while the picture holds, shadow and light follow them at once
       if (mode === 'hold' && !settled) { const q = fullest(wideNow ? 2 : 1); cur = wideNow ? [q, q + 1] : tap ? [q, fullest(1, q)] : [q]; }
-      if (mode === 'judge' && !settled) lit = emptiest();
-      if (mode === 'dark') { const q = emptiest(); if (q !== lit) { if (q !== cand) { cand = q; candAt = g.now; } else if (g.now - candAt > g.tough(0.4, 0.28, 0.2)) { lit = q; g.play('ding', { vol: 0.5, rate: 0.8 + q * 0.12 }); g.play('gasp', { vol: 0.2 }); } } else cand = q; }
-      S.beam.visible = dark > 0.3 && lit >= 0 && mode !== 'sprint'; if (S.beam.visible) S.beam.position.set(damp(S.beam.position.x, laneX(lit), 16, dt), 0, zs - 4);
+      if (mode === 'dark' && !fixed) { const q = emptiest(); if (q !== lit) { if (q !== cand) { cand = q; candAt = g.now; } else if (g.now - candAt > g.tough(0.4, 0.28, 0.2)) { lit = q; g.play('ding', { vol: 0.5, rate: 0.8 + q * 0.12 }); g.play('gasp', { vol: 0.2 }); } } else cand = q; }
+      S.beam.visible = dark > 0.3 && lit >= 0 && mode !== 'sprint'; if (S.beam.visible) S.beam.position.set(damp(S.beam.position.x, laneX(lit), 16, dt), 0, zs - 4); S.spot.intensity = S.beam.visible ? 3.4 * dark : 0; S.spot.position.set(S.beam.position.x, 26, zs + 20); S.spot.target.position.set(S.beam.position.x, 0, zs - 0.5); S.spot.target.updateMatrixWorld();
       const showing = (mode === 'track' || mode === 'hold') && cur.length > 0; S.wide.visible = showing && wideNow; S.shade.forEach((o, i) => { o.visible = showing && !wideNow && (i === 0 || tap) && cur[i] !== undefined && cur[i]! >= 0; if (o.visible) { o.position.set(damp(o.position.x, laneX(cur[i]!), 13, dt), i * 0.004, zs); const near = 1 + clamp((A.y - 1) / HOV) * 0.05; o.scale.set(near, 1, 1); } }); if (S.wide.visible) S.wide.position.set(damp(S.wide.position.x, (laneX(cur[0]!) + laneX(cur[0]! + 1)) / 2, 11, dt), 0, zs);
       // ---- feet
       if (A.free && showing && !wideNow) A.tx = laneX(cur[0]!); if (sock.free && showing && wideNow) sock.tx = (laneX(cur[0]!) + laneX(cur[0]! + 1)) / 2; if (tap && showing && B.free) B.tx = laneX(cur[1] ?? 0);
       for (const q of [A, B, sock]) { if (q.free) { q.x = damp(q.x, q.tx, 6, dt); q.y = damp(q.y, q.ty + (q.ty < 20 ? Math.sin(g.now * 2.1) * 0.22 : 0), q.k, dt); q.z = damp(q.z, zs, 9, dt); q.tilt = damp(q.tilt, q.ty < 20 ? -0.05 + Math.sin(g.now * 1.3) * 0.03 : 0, 5, dt); q.roll = damp(q.roll, 0, 5, dt); } const G = q.f.g; G.visible = q.y < GONE - 3; G.position.set(q.x, q.y, q.z); G.rotation.set(q.tilt, 0, q.roll); G.scale.set(q.sx, 1, 1); q.f.toes.forEach((t, i) => { const m = i - (q.f.toes.length - 1) / 2; t.rotation.y = damp(t.rotation.y, m * 0.16 * q.spread * (q === B ? -1 : 1), 10, dt); t.rotation.x = -Math.abs(Math.sin(g.now * 3 + i * 0.7)) * 0.16 - q.spread * 0.3; }); }
       // ---- numbers of heads
-      const c = heads(); counts.forEach((q, i) => { const hold = mode === 'hold' || mode === 'judge', d2 = mode === 'dark' || mode === 'judge', bad = d2 ? i === lit : cur.includes(i); q.show(c[i]!, d2 ? (bad ? 2 : 0) : bad ? 1 : 0); q.o.visible = open[i]! && !landed && (mode === 'track' || hold || mode === 'dark'); q.size = damp(q.size, (hold ? (bad ? 1.85 : 1.3) : 1) * (L === 3 ? 1.1 : 0.95), 13, dt); q.o.scale.setScalar(q.size); q.o.position.set(laneX(i) * (1 - Math.max(0, q.size - 1.1) * 0.13), 0.6 + q.size * 0.75, zs + (WIN * STEP) / 2 + 0.7); });
+      const c = heads(); counts.forEach((q, i) => { const hold = mode === 'hold' || mode === 'judge', d2 = mode === 'dark' || mode === 'judge', bad = d2 ? i === lit : cur.includes(i); q.show(c[i]!, d2 ? (bad ? 2 : 0) : bad ? 1 : 0); q.o.visible = open[i]! && !landed && (mode === 'track' || hold || mode === 'dark'); q.size = damp(q.size, (hold ? (bad ? 1.85 : 1.3) : 0.82) * (L === 3 ? 1.1 : 0.95), 13, dt); q.o.scale.setScalar(q.size); q.o.position.set(laneX(i) * (1 - Math.max(0, q.size - 1.1) * 0.13), 0.98 + q.size * 0.62, zs + (WIN * STEP) / 2 + 0.7); });
       for (const j of jellies) { j.y = Math.max(0.14, j.y - 26 * dt); j.z = zs + 1.4; const wb = 1 + Math.sin(g.now * 8) * 0.05; j.o.position.set(laneX(j.lane), j.y, j.z); j.wob.scale.set(1 / wb, wb, 1 / wb); j.arrow.position.set(laneX(j.lane) + j.side * (LW * 0.5 + Math.sin(g.now * 6) * 0.35), 1.9, j.z + 1.6); if (j.ride) j.ride.place(laneX(j.lane), j.y + 2.4, j.z + 0.1); }
       for (let i = acts.length - 1; i >= 0; i--) if (acts[i]!(dt)) acts.splice(i, 1);
       if (S.heap && shut >= 0) S.heap.position.set(damp(S.heap.position.x, laneX(shut), 4, dt), S.heap.position.y, zs - 1);
       // ---- light, lamp, judges
-      dust = Math.max(0, dust - dt); H.lamp.rotation.z = Math.sin(g.now * 2.2) * (0.02 + dust * 0.12); if (dark !== wantDark || dark > 0) { dark = damp(dark, wantDark, 7, dt); if (Math.abs(dark - wantDark) < 0.004) dark = wantDark; S.hemi.intensity = lerp(hemi0, 0.45, dark); w.sun.intensity = lerp(sun0, 0.3, dark); (w.scene.background as THREE.Color).lerpColors(sky0, night, dark); H.beams.forEach((b, i) => ((b.material as THREE.MeshBasicMaterial).opacity = (i % 2 ? 0.2 : 0.1) * (1 - dark))); }
+      dust = Math.max(0, dust - dt); H.lamp.rotation.z = Math.sin(g.now * 2.2) * (0.02 + dust * 0.12); if (dark !== wantDark || dark > 0) { dark = damp(dark, wantDark, 7, dt); if (Math.abs(dark - wantDark) < 0.004) dark = wantDark; S.hemi.intensity = lerp(hemi0, 0.62, dark); w.sun.intensity = lerp(sun0, 0.3, dark); (w.scene.background as THREE.Color).lerpColors(sky0, night, dark); H.beams.forEach((b, i) => ((b.material as THREE.MeshBasicMaterial).opacity = (i % 2 ? 0.2 : 0.1) * (1 - dark))); }
       const jx = H.half - 4.3, jz = zs - 4.6; S.cart.position.set(jx, 0, jz); S.judges.forEach((u, i) => { u.x = jx + (i - 0.5) * 1.6; u.y = 1.05; u.z = jz + 0.2; u.face = -1; u.mood = mode === 'hold' ? 'brace' : 'sit'; });
       if (cam === 'run') w.chase(shot(), 3.2); else if (cam === 'dark') w.chase(shot(0.98), 2.4);
       if (began < g.now) news();
     });
     // where everybody has a phone of their own the picture stays with them, wide enough to show the carpets next to theirs
-    const mine = () => { w.own = (u, s) => ({ x: clamp(u.x, -LW, LW) * 0.75, lx: clamp(u.x, -LW, LW) * 0.75, y: s.y * 0.86, z: zs + (s.z - zs) * 0.8 }); };
+    const mine = () => { w.own = (u, s) => ({ x: clamp(u.x, -LW, LW) * 0.75, lx: clamp(u.x, -LW, LW) * 0.75, y: s.y * 0.92, z: zs + (s.z - zs) * 0.91, ly: s.ly - 0.25 }); };
 
     // ================================================================ curtain up
-    g.later(4, () => g.hud.prompt('Get out of the shadow!', undefined, true)); g.play('wind', { vol: 0.4 }); w.tagAll(g.players);
-    for (const [t, v] of [[1.1, 0.35], [2.3, 0.6], [3.3, 0.9]] as const) g.later(t, () => { g.play('thud', { rate: 0.45, vol: v }); g.play('stamp', { rate: 0.4, vol: v }); w.shake(v * 0.5); dust = v; for (const f of fs) { f.hop = 0.3; f.u.punch(-0.2 * v); } });
-    await g.wait(0.9); w.look({ ...shot(), y: 7, ly: 6 }, 3); await g.wait(2.6); A.ty = HOV; A.k = 3; if (tap) B.ty = HOV + 0.6; cur = [fullest(1)]; A.x = A.tx = laneX(cur[0]!); w.look(shot(), 1); await g.wait(1); A.k = 5; cam = 'run'; mine();
+    g.later(4.3, () => g.hud.prompt('Get out of the shadow!', undefined, true)); g.play('wind', { vol: 0.4 }); w.tagAll(g.players);
+    for (const [t, v] of [[0.5, 0.3], [1.35, 0.55]] as const) g.later(t, () => { g.play('thud', { rate: 0.45, vol: v }); g.play('stamp', { rate: 0.4, vol: v }); w.shake(v * 0.5); dust = v; for (const f of fs) { f.hop = 0.3; f.u.punch(-0.2 * v); } });
+    await g.wait(0.6); { const q = shot(1.12); w.look({ ...q, y: 4.6, ly: 5.1 }, 1.8); } await g.wait(1.75);
+    // he comes in. One step right behind everybody, all of it, toes to pyjamas: nobody has to be told what this is about
+    A.free = false; A.x = A.tx = laneX(cur[0] = fullest(1)); A.z = zs - LEN * 0.5 - 5.4; A.y = GONE - 4; A.spread = 1; for (const f of fs) f.u.mood = 'flail'; g.play('whoosh', { rate: 0.5, vol: 1 }); await tween(0.3, t => { A.y = lerp(GONE - 4, 0.12, t * t); }); boom(A, LW, 2); for (const f of fs) { f.hop = 0.34; g.fx(f.p, { v: [120], ms: 300 }); } g.play('gasp', { vol: 0.6 }); await g.wait(0.95); A.spread = 0; w.look(shot(), 0.9); await tween(0.5, t => { A.y = lerp(0.12, HOV, smooth(t)); }); A.free = true; A.ty = HOV; if (tap) { B.ty = HOV + 0.6; B.tx = laneX(fullest(1, cur[0])); } await g.wait(0.4); cam = 'run'; mine();
     // ---------------------------------------------------------------- the stamps
     mode = 'track'; began = g.now; g.ups({ word: '' }); darkAt = g.now + gaps.reduce((a, b) => a + b, 0) + 0.9; const traps = nasties(g, gaps[0]! + 1.2, gaps.reduce((a, b) => a + b, 0) - gaps[gaps.length - 1]! - 1.6); talk('foot.run', undefined, 3);
     g.during(() => { if (mode !== 'track' || !traps.length) return mode === 'dark'; const left = deadline - g.now; if (wideNow || left > 40 || left < 3) return false; const t = traps[0]!; if (g.now - began >= t.at && roomFor(t)) traps.shift(); return false; });
@@ -276,7 +290,7 @@ const foot: Round = {
       if (wide) { // it goes away, and nobody believes it
         A.ty = GONE + 6; if (tap) B.ty = GONE + 6; cur = []; wideNow = true; cand = -1; g.sound.dip(0.35, 0.3); g.later(0.9, () => { g.sound.dip(1, 0.3); sock.ty = HOV + 0.4; sock.k = 4; sock.x = sock.tx = 0; g.play('horn', { rate: 0.5, vol: 0.5 }); talk('foot.sock', undefined, 1.5); });
       }
-      if (sleep) { const till = deadline - 1.3; g.during(() => { if (mode !== 'track' || g.now > till) return true; if (r.chance(1 / 90)) g.play('snore', { vol: 0.7 }); return false; }); }
+      if (sleep) { const till = deadline - 1.3; let next = g.now + 0.3; g.during(() => { const over = mode !== 'track' || g.now > till; if (over) { S.zed.visible = false; return true; } S.zed.visible = true; if (g.now >= next) { next = g.now + 1.15; g.play('snore', { vol: 0.7 }); } const q = wide ? sock : A; S.zed.children.forEach((z, i) => { const t = (g.now * 0.42 + i / 3) % 1; z.position.set(q.x + LW * 0.36 + t * 2 + Math.sin(t * 7) * 0.3, 6.1 + t * 1.6, zs + 4.6); z.scale.setScalar((0.5 + t) * Math.min(1, (1 - t) * 6)); }); return false; }); }
       await g.loop(() => g.now >= deadline - (sleep ? 1.3 : 2)); hot = true; rig.spread = 1; rig.ty = HOV + 1.3; if (sleep) { g.play('gasp'); void g.hud.big('!', { secs: 0.6, c: '#ffd34d' }).catch(() => {}); } else g.play('roll', { vol: 0.8 }); if (wide) g.during(() => { if (!hot) return true; if (r.chance(0.3)) w.bits.burst('snow', sock.x + r.range(-1, 1) * LW, sock.y + 1, sock.z + r.range(-4, 6), 1, { colours: ['#fff0d0', '#c9412f'], speed: 1, up: 0, gravity: 3, size: 0.3 }); return false; });
       await g.loop(() => g.now >= deadline);
       // ---- everything holds its breath: who is where, in giant figures
@@ -301,36 +315,39 @@ const foot: Round = {
 
     // ================================================================ the end: both feet, one strip of light
     async function ending() {
-      await g.wait(0.3); mode = 'wait'; deadline = Infinity; A.free = B.free = sock.free = true; A.ty = B.ty = sock.ty = GONE + 8; A.k = B.k = 3; w.own = null; for (const f of here()) f.s = Math.max(f.s, lead - 6.5); for (const j of jellies.splice(0)) { j.o.removeFromParent(); j.arrow.removeFromParent(); if (j.ride) w.removePuppet(j.ride); }
-      // the staff know when to go home
-      const staff = here().filter(f => g.extra(f.p)); if (staff.length) { staff.forEach((f, i) => { if (f.flat > 0) rise(f); f.leaving = true; f.wake = 0.25 + i * 0.16; f.u.spin = 0; }); w.tag(staff[0]!.u, 'Tea break!', { secs: 1.6, size: 1.2 }); g.play('bell', { vol: 0.6 }); await g.wait(1.5); }
+      await g.wait(0.3); mode = 'wait'; deadline = Infinity; pull = Math.max(0, DOOR - 4.5 - lead); A.free = B.free = sock.free = true; A.ty = B.ty = sock.ty = GONE + 8; A.k = B.k = 3; w.own = null; for (const f of here()) f.s = Math.max(f.s, lead - 6.5); for (const j of jellies.splice(0)) { j.o.removeFromParent(); j.arrow.removeFromParent(); if (j.ride) w.removePuppet(j.ride); }
+      // the staff know when to go home. Whoever plays alone keeps two of them, the two that are closest, for a fair race
+      const me = solo && of.get(solo)!, crew = here().filter(f => f !== me).sort((a, b) => (me ? Math.abs(a.s - me.s) - Math.abs(b.s - me.s) : 0) || a.i - b.i), staff = solo ? crew.slice(2) : here().filter(f => g.extra(f.p)); if (staff.length) { staff.forEach((f, i) => { if (f.flat > 0) rise(f); f.leaving = true; f.wake = 0.25 + i * 0.16; f.u.spin = 0; }); w.tag(staff[0]!.u, 'Tea break!', { secs: 1.6, size: 1.2 }); g.play('bell', { vol: 0.6 }); await g.wait(1.5); }
       // a handful of people get fewer carpets, or the light would always lie on an empty one
-      const c = here().length, want = c <= 3 ? 2 : c <= 5 ? 3 : L; let l = free(); if (wash && S.heap) { const o = S.heap, y0 = o.position.y; shut = -1; open.fill(true); l = free(); g.play('whoosh'); void tween(0.7, t => { o.position.y = y0 + t * t * 34; }).then(() => { o.visible = false; }).catch(() => {}); }
+      const c = here().length, want = c <= 2 ? 2 : c <= 5 ? 3 : L; let l = free(); if (wash && S.heap) { const o = S.heap, y0 = o.position.y; shut = -1; open.fill(true); l = free(); g.play('whoosh'); void tween(0.7, t => { o.position.y = y0 + t * t * 34; }).then(() => { o.visible = false; }).catch(() => {}); }
       if (l.length > want) { g.play('slide'); g.play('boing', { delay: 0.3 }); const gone: number[] = []; while (l.length > want) { const q = gone.length % 2 ? l.shift()! : l.pop()!; gone.push(q); open[q] = false; } for (const f of here()) if (!open[f.lane]) move(f, l.reduce((a, b) => (Math.abs(b - f.lane) < Math.abs(a - f.lane) ? b : a)), false); void tween(0.9, t => { for (const q of gone) S.lanes[q]!.position.z = -t * t * 90; }).then(() => { for (const q of gone) S.lanes[q]!.visible = false; }).catch(() => {}); await g.wait(0.5); }
       l = free(); mid = l.length < L ? l.reduce((a, i) => a + laneX(i), 0) / l.length : 0;
       // click
       g.sound.dip(0.1, 0.2); g.play('tock', { vol: 1, rate: 0.6 }); wantDark = 1; cam = 'dark'; await g.wait(0.75); talk('foot.dark', undefined, 0.5);
       for (const q of [A, B]) { g.play('thud', { rate: 0.42, vol: 1 }); g.play('stamp', { rate: 0.4, vol: 0.9 }); w.shake(0.35); for (const f of here()) f.hop = 0.3; q.ty = HOV + 0.7; q.k = 4; await g.wait(0.42); }
-      const both = () => { const o = l.filter(i => i !== lit), m = Math.ceil(o.length / 2), a = o.slice(0, m), b = o.slice(m), put = (q: Rig, k: number[], side: number) => { if (k.length) { q.tx = k.reduce((s, i) => s + laneX(i), 0) / k.length; q.sx = damp(q.sx, 1 + (k[k.length - 1]! - k[0]!) * 0.98, 8, 1 / 60); } else { q.tx = laneX(l[side < 0 ? 0 : l.length - 1]!) + side * LW * 1.02; q.sx = 1; } }; put(A, a, -1); put(B, b, 1); };
-      cand = -1; lit = emptiest(); mode = 'dark'; hot = true; const T = g.span(4.8, 6.2, 9); deadline = g.now + T; g.sound.dip(0.75, 0.3); g.sound.hurry(1.25); g.hud.prompt('Into the light!', undefined, true); g.during(() => { if (mode !== 'dark' && mode !== 'judge') return true; if (A.free) both(); return false; });
-      let beat = 0; await g.loop(() => { const left = deadline - g.now; if (g.now > beat) { beat = g.now + clamp(left / 9, 0.16, 0.7); g.play('drum', { vol: 0.8, rate: 0.8 }); A.spread = B.spread = left < 2 ? 1 : 0; } return left <= 0; });
+      const both = () => { const o = l.filter(i => i !== lit), m = Math.ceil(o.length / 2), left = o.filter(i => i < lit), mix = left.length > 0 && left.length < o.length, /* one on each side of the light: never across it */ a = mix ? left : o.slice(0, m), b = mix ? o.filter(i => i > lit) : o.slice(m), put = (q: Rig, k: number[], side: number) => { if (k.length) { q.tx = k.reduce((s, i) => s + laneX(i), 0) / k.length; q.sx = damp(q.sx, 1 + (k[k.length - 1]! - k[0]!) * 0.98, 8, 1 / 60); } else { q.tx = laneX(l[side < 0 ? 0 : l.length - 1]!) + side * LW * 1.02; q.sx = 1; } }; put(A, a, -1); put(B, b, 1); };
+      snooze = solo && of.get(solo)!.tapAt < 0 ? solo : null; cand = lit = -1; lit = emptiest(); mode = 'dark'; hot = true; const T = g.span(5.4, 6.8, 9); deadline = g.now + T; g.sound.dip(0.75, 0.3); g.sound.hurry(1.25); g.hud.prompt('Into the light!', undefined, true); g.during(() => { if (mode !== 'dark' && mode !== 'judge') return true; if (A.free) both(); return false; });
+      let beat = 0; await g.loop(() => { const left = deadline - g.now; if (g.now > beat) { beat = g.now + clamp(left / 9, 0.16, 0.7); g.play('drum', { vol: 0.8, rate: 0.8 }); A.spread = B.spread = left < 2 ? 1 : 0; } if (!fixed && left < g.tough(1.25, 1, 0.8) * (solo ? g.kind(solo, 0.6, 0.8) : c <= 5 ? 0.75 : c <= 12 ? 0.5 : 0.4)) { if (heads()[lit]! > 1) lit = emptiest(); /* it jumps once more, and then it stays */ fixed = true; g.play('bell', { vol: 0.9, rate: 1.3 }); g.hud.prompt('NOW!', undefined, true); g.share({ fix: true, lit }); } return left <= 0; });
       // ---- the music stops. Who is where
-      settled = false; mode = 'judge'; g.sound.dip(0, 0.05); g.hud.prompt(null); await g.wait(0.46); lit = emptiest(); settled = true; news(true); both(); g.play('ding', { rate: 0.7 }); await g.wait(0.95);
+      settled = false; mode = 'judge'; g.sound.dip(0, 0.05); g.hud.prompt(null); await g.wait(0.46); settled = true; news(true); both(); g.play('ding', { rate: 0.7 }); await g.wait(0.95);
       const safe = here().filter(f => f.lane === lit), hit = here().filter(f => f.lane !== lit); A.free = B.free = false; const ya = A.y, yb = B.y, xa = A.x, xb = B.x; g.play('whoosh', { rate: 0.5, vol: 1 }); await tween(0.26, t => { A.y = lerp(ya, 0.12, t * t * t); B.y = lerp(yb, 0.12, t * t * t); A.x = lerp(xa, A.tx, smooth(t * 2)); B.x = lerp(xb, B.tx, smooth(t * 2)); A.tilt = B.tilt = 0; });
       landed = true; boom(A, LW * A.sx, 3); boom(B, LW * B.sx, 3); for (const f of hit) { f.lit = false; flatten(f, 3, A, { many: hit.length, last: true }); } for (const f of safe) { f.lit = true; f.u.mood = 'brace'; } const flash = h('div', { style: 'position:absolute;inset:0;background:#fff6dc;opacity:.85;pointer-events:none' }); if (!w.calm) g.hud.layer.append(flash);
       let t0 = 0; await g.loop(dt => { t0 += dt; flash.style.opacity = String(0.85 * (1 - smooth(t0 / 0.5))); return t0 > 0.55; }); await g.wait(0.75);
       // ---- nothing moves. The feet go up, and there they are
-      g.play('creak', { rate: 0.6 }); await tween(0.7, t => { A.y = lerp(0.12, GONE + 2, t * t); B.y = lerp(0.12, GONE + 2, t * t); }); for (const f of safe) w.tag(f.u, f.p.name, { c: f.p.c, size: safe.length > 6 ? 0.8 : 1.15 }); if (safe.length && safe.length < 4) g.play('ooh'); if (!hit.length || !safe.length) void g.hud.big(hit.length ? 'Nobody!' : 'Missed!', { secs: 0.9 }).catch(() => {}); await g.wait(hit.length && safe.length ? 0.55 : 0.9);
+      g.play('creak', { rate: 0.6 }); await tween(0.7, t => { A.y = lerp(0.12, GONE + 2, t * t); B.y = lerp(0.12, GONE + 2, t * t); }); 
+      // they fan out over the whole hall, the front runner in the middle of them
+      { const o = [...safe].sort((a, b) => b.s - a.s), gap = Math.min(2.1 * SC, (L * LW + 3) / Math.max(1, o.length)), room = Math.max(0, (L * LW + 3 - gap * (o.length - 1)) / 2), at = clamp(laneX(lit), -room, room); o.forEach((f, i) => { f.goal = at + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * gap; }); }
+      if (n > 12) for (const f of here()) w.untag(f.u); for (const f of safe.length > 6 ? [...safe].sort((a, b) => b.s - a.s).slice(0, 3) : safe) w.tag(f.u, f.p.name, { c: f.p.c, size: 1.15 }); if (safe.length && safe.length < 4) g.play('ooh'); if (!hit.length || !safe.length) void g.hud.big(hit.length ? 'Nobody!' : 'Missed!', { secs: 0.9 }).catch(() => {}); await g.wait(hit.length && safe.length ? 0.55 : 0.9);
       // ---- run
       const rank = [...hit].sort((a, b) => b.s - a.s); rank.forEach((f, i) => { f.flat = safe.length ? 1.35 + Math.min(i, 12) * 0.1 + r.range(0, 0.3) : 0.6 + Math.min(i, 14) * 0.13 + r.range(0, 0.34); }); mode = 'sprint'; cam = 'sprint'; wantDark = 0.22; g.share({ run: true, lit: -1, sh: [] }); g.sound.dip(1, 0.1); g.sound.hurry(1.4); g.play('go'); g.play('cheer', { vol: 0.6 }); g.later(1.2, () => talk('foot.peel', undefined, 0.5));
-      let tense = false; await g.loop(() => { const f = here().filter(q => q.flat <= 0).sort((a, b) => b.s - a.s)[0], a = f ?? front(), z = zOf(Math.min(a.s, DOOR)); const k = tense ? 0.66 : 1; w.chase({ x: a.x * 0.75, y: 1 + 6.2 * k, z: z + 2 + 16 * k, lx: a.x * 0.75, ly: 2.6, lz: z - 1, fov: 33 }, 3); if (f && !tense && f.s > DOOR - 1.3) { tense = true; w.slow = 0.3; g.sound.dip(0.05, 0.1); g.play('roll', { vol: 0.7 }); } if (f && f.s >= DOOR + 0.4) { champ = f; return true; } return false; });
+      let tense = false, back = 0, first: Runner | null = null; await g.loop(dt => { const f = here().filter(q => q.flat <= 0).sort((a, b) => b.s - a.s)[0], a = f ?? front(), z = zOf(Math.min(a.s, DOOR)); if (f && f !== first && (!first || f.s > first.s + 0.12)) { if (first && n > 12) w.untag(first.u); else if (first) w.tag(first.u, first.p.name, { c: first.p.c, size: 1 }); first = f; w.tag(f.u, f.p.name, { c: f.p.c, size: 1.5 }); } const k = tense ? 0.66 : 1, next = Math.max(-99, ...here().filter(q => q !== a).map(q => q.s)); back = damp(back, clamp((a.s - next) * STEP - 2.2, 0, 7), 2.5, dt); w.chase({ x: a.x * 0.75, y: 1 + 6.2 * k + back * 0.25, z: z + 2 + 16 * k + back, lx: a.x * 0.75, ly: 2.6, lz: z - 1, fov: 33 }, 3); if (f && !tense && f.s > DOOR - 1.3) { tense = true; w.slow = 0.3; g.sound.dip(0.05, 0.1); g.play('roll', { vol: 0.7 }); } if (f && f.s >= DOOR + 0.4) { champ = f; return true; } return false; });
       w.slow = 1; const best = champ!; news(true); await bedtime(best, safe);
     }
 
     async function bedtime(best: Runner, safe: Runner[]) {
       const w1 = h('div', { style: 'position:absolute;inset:0;background:#fff2c2;opacity:0;pointer-events:none' }); g.hud.layer.append(w1); g.play('chime'); let t = 0; await g.loop(dt => { t += dt; w1.style.opacity = String(clamp(t / 0.3)); return t > 0.34; });
-      const rest = here().filter(f => f !== best).sort((a, b) => b.s - a.s), table = [best, ...rest], B0 = S.bed; g.rest('Look up!'); mode = 'bed'; dark = wantDark = 0; S.hemi.intensity = 1.05; w.sun.intensity = 1.7; (w.scene.background as THREE.Color).set('#26305a'); for (const o of w.set.children) o.visible = o === B0.g; for (const u of S.judges) u.visible = false; w.spread(14); for (const f of table) { if (f.flat > 0) rise(f); f.u.flash = 0; w.untag(f.u); }
-      rest.forEach((f, i) => { const row = i % 3, k = Math.floor(i / 3), per = Math.ceil(rest.length / 3); f.u.visible = true; f.u.scale = rest.length > 16 ? 1 : 1.25; f.u.place((k - (per - 1) / 2) * Math.min(3.4, 24 / per) + (row - 1) * 0.8, -0.2 + row * 1.3, BED - 9.4 - row * 2.4); f.u.mood = 'cheer'; f.u.vx = f.u.vz = 0; });
+      const rest = here().filter(f => f !== best).sort((a, b) => b.s - a.s), table = [best, ...rest], B0 = S.bed; g.rest('Look up!'); mode = 'bed'; dark = wantDark = S.spot.intensity = 0; S.hemi.intensity = 1.05; w.sun.intensity = 1.7; (w.scene.background as THREE.Color).set('#26305a'); for (const o of w.set.children) o.visible = o === B0.g; for (const u of S.judges) u.visible = false; w.spread(14); for (const f of table) { if (f.flat > 0) rise(f); f.u.flash = 0; w.untag(f.u); }
+      rest.forEach((f, i) => { const row = i % 3, k = Math.floor(i / 3), per = Math.ceil(rest.length / 3); f.u.visible = true; f.u.scale = rest.length > 16 ? 1 : 1.25; const px = (k - (per - 1) / 2) * Math.min(3.4, 22 / per) + (row - 1) * 0.8 + 0.01; f.u.place(px + Math.sign(px) * 2.6, -0.2 + row * 1.3, BED - 9.4 - row * 2.4); f.u.mood = 'cheer'; f.u.vx = f.u.vz = 0; });
       for (const f of fs) if (f.gone) f.u.visible = false; const u = best.u; u.scale = 1.7; u.spin = 0; u.vx = u.vz = 0; u.mood = 'flail'; const tall = u.tall, hang = (y: number, x: number) => { B0.hand.position.set(x, y + tall * 0.98, 0.5); u.x = x; u.y = y; u.z = BED + 0.4; }; u.place(3, 12, BED + 0.4); hang(12, 3);
       const wide = { x: 0, y: 8.6, z: BED + 24, lx: 0, ly: 4, lz: BED, fov: 31 }; w.look(wide, 0); B0.g.visible = true; t = 0; await g.loop(dt => { t += dt; w1.style.opacity = String(1 - clamp(t / 0.5)); const k = smooth(t / 1.9); hang(lerp(11, 0, k), lerp(4, 0, k)); u.spin = Math.sin(t * 5) * 0.22 * (1 - k); return t > 1.95; }); w1.remove();
       u.spin = 0; u.mood = 'dizzy'; u.punch(-0.25); g.play('land', { vol: 0.8 }); g.play('win'); w.look({ x: -1.4, y: 6.2, z: BED + 17, lx: -1.4, ly: 3, lz: BED, fov: 31 }, 1.2); g.hud.layer.append(h('div.show', { style: 'position:absolute;left:0;right:0;top:5%;text-align:center;font-family:Shantell;font-weight:800;line-height:1.1;font-size:calc(190 * var(--u));color:#ffd34d;-webkit-text-stroke:calc(26 * var(--u)) #1d1a26;paint-order:stroke fill;pointer-events:none' }, best.p.name)); talk('foot.win', best.p, 0);
