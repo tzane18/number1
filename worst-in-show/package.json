@@ -1,0 +1,25 @@
+{
+  "name": "worst-in-show",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A party game for 3 to 30 players: draw something terrible, then watch it come alive and compete on the TV.",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "start": "node dist/server.mjs",
+    "check": "tsc --noEmit",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "acorn": "^8.19.2",
+    "esbuild": "^0.28.2",
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "ws": "^8.23.4"
+  }
+}

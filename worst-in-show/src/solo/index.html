@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Worst in Show: just you</title>
+<meta name="description" content="Pick a character or draw your own. Enter it in a very serious competition. Everything on one phone.">
+<meta name="theme-color" content="#7a1c26">
+<meta name="color-scheme" content="only light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Worst in Show">
+<link rel="manifest" href="/solo.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/touch.png">
+<meta property="og:title" content="Worst in Show">
+<meta property="og:description" content="Pick a character or draw your own. Enter it in a very serious competition. Everything on one phone.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://worstinshow.pages.dev/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/fonts/abril.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/shantell.woff2" as="font" type="font/woff2" crossorigin>
+<!--css-->
+</head>
+<body>
+<div id="phone">
+<div id="top"></div>
+<div id="bottom"></div>
+<div id="cover">
+<h1>Worst<i>IN</i>Show</h1>
+<p id="who">Just you, this phone, and five terrible rivals</p>
+<button id="go" type="button">Let me in!</button>
+<p id="hint">Turn the sound up: there are two announcers.</p>
+<p id="more"><a href="/phones">Others want to play? No TV needed</a><br><a href="/">Join a show on a TV</a></p>
+</div>
+</div>
+<p id="boot" hidden></p>
+<noscript>This game needs JavaScript.</noscript>
+<script nomodule>document.getElementById('hint').textContent='This phone is too old for the show. Try another one!';</script>
+<script>
+function boot(t){document.getElementById('hint').textContent=t||'The internet tripped over the rug. Tap here to try again.';document.getElementById('hint').onclick=function(){location.reload()}}
+</script>
+<!--js-->
+</body>
+</html>

@@ -1,0 +1,31 @@
+@font-face { font-family: 'Shantell'; src: url('/fonts/shantell.woff2') format('woff2'); font-weight: 300 800; font-display: swap; }
+@font-face { font-family: 'Abril'; src: url('/fonts/abril.woff2') format('woff2'); font-display: swap; }
+/* the notch and the bar at the bottom, where the script can read them */
+:root { --t: env(safe-area-inset-top, 0px); --r: env(safe-area-inset-right, 0px); --b: env(safe-area-inset-bottom, 0px); --l: env(safe-area-inset-left, 0px); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { position: fixed; inset: 0; margin: 0; overflow: hidden; overscroll-behavior: none; background: #6d1f2c; }
+body { font-family: 'Shantell', 'Comic Sans MS', system-ui, sans-serif; font-weight: 700; color: #fff; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* what can be seen, without the notch, the address bar and the keyboard: src/solo/main.ts measures it */
+#phone { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#top, #bottom { position: absolute; overflow: hidden; background: #6d1f2c; }
+#bottom { background: #2b2133; box-shadow: 0 0 18px rgba(0,0,0,.45); }
+#bottom.full { z-index: 2; background: #fff3d9; }
+iframe { display: block; width: 100%; height: 100%; border: 0; }
+#cover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; overflow: auto; text-align: center; padding: calc(16px + env(safe-area-inset-top)) 24px calc(16px + env(safe-area-inset-bottom)); background: repeating-linear-gradient(90deg, #a92330 0, #c8303c 14px, #e0434c 23px, #b92935 35px, #8e1b28 49px); transition: transform .5s cubic-bezier(.6,.02,.25,1); }
+#cover.up { transform: translateY(-101%); } #cover.up > * { pointer-events: none; }
+#cover > * { margin: 0 0 18px; }
+#cover h1 { font-family: 'Abril', Georgia, serif; font-weight: 400; font-size: min(25vw, 19vh, 150px); line-height: .8; color: #fffdf6; text-shadow: 0 .05em 0 rgba(0,0,0,.32); margin-bottom: .22em; }
+#cover h1 i { display: block; font-style: normal; font-size: .36em; line-height: 1.15; letter-spacing: .1em; color: #ffdf94; }
+#cover p { max-width: 21em; font-size: max(18px, min(5.2vw, 26px)); line-height: 1.2; text-wrap: balance; text-shadow: 0 2px 0 rgba(0,0,0,.25); }
+#cover #hint, #cover #more { font-size: max(16px, min(4.3vw, 21px)); }
+#cover button { font: inherit; font-weight: 800; font-size: max(28px, min(8.4vw, 44px)); color: #fff; border: 0; padding: .42em 1.1em .54em; background: #23994a; border-radius: 26px 31px 23px 33px / 31px 23px 33px 26px; box-shadow: 0 8px 0 #14612e, 0 16px 26px rgba(0,0,0,.3); touch-action: manipulation; cursor: pointer; margin-bottom: 26px; }
+#cover button[disabled] { background: rgba(0,0,0,.26); box-shadow: none; } #cover button:not([disabled]):active { transform: translateY(5px); box-shadow: 0 3px 0 #14612e; }
+#cover button.plain { font-size: 18px; font-weight: 700; padding: 12px 18px 14px; background: rgba(0,0,0,.24); box-shadow: none; margin: 0 6px 8px; }
+#cover a { display: inline-block; color: #ffe9b8; padding: 8px; }
+/* a phone held sideways: the name of the show on the left, everything else on the right */
+@media (orientation: landscape) and (max-height: 480px) {
+  #cover { padding-left: calc(46vw + env(safe-area-inset-left)); padding-right: calc(18px + env(safe-area-inset-right)); }
+  #cover > * { margin-bottom: 8px; } #cover button { margin-bottom: 16px; }
+  #cover h1 { position: absolute; left: env(safe-area-inset-left); top: 50%; width: 46vw; margin: 0; font-size: min(16.5vw, 36vh); transform: translateY(-50%); }
+}
+@media (prefers-reduced-motion: reduce) { #cover { transition: none; } }

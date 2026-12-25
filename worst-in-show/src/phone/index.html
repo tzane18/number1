@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Worst in Show</title>
+<meta name="description" content="Pick a character or draw your own. Watch it compete on the big screen. A party game for 3 to 30 people.">
+<meta name="theme-color" content="#fff6e3">
+<meta name="color-scheme" content="only light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/touch.png">
+<meta property="og:title" content="Worst in Show">
+<meta property="og:description" content="Pick a character or draw your own. Watch it compete on the big screen. A party game for 3 to 30 people.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://worstinshow.pages.dev/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/fonts/shantell.woff2" as="font" type="font/woff2" crossorigin>
+<!--css-->
+</head>
+<body>
+<div id="app" aria-live="off"><p id="boot" style="margin:auto;padding:30px;font:700 24px/1.3 Shantell,sans-serif;text-align:center;color:#1d1a26">One moment…</p></div>
+<noscript>This game needs JavaScript.</noscript>
+<script nomodule>document.getElementById('app').innerHTML='<p style="margin:auto;padding:30px;font-size:26px;text-align:center">This phone is too old for the show. Share with the person next to you, or try another one!</p>';</script>
+<script>
+function boot(t){var b=document.getElementById('boot');if(!b)return;b.textContent=t||'The internet tripped over the rug. Tap here to try again.';document.onclick=document.onkeydown=function(){var l=[].slice.call(document.querySelectorAll('script[src],link[rel=stylesheet]')),n=l.length,go=function(){if(--n<1)location.reload()};b.textContent='One moment\u2026';l.forEach(function(x){try{fetch(x.src||x.href,{cache:'reload'}).then(go,go)}catch(e){go()}})}}
+setTimeout(function(){boot('Slow internet today. Tap here to try again, or simply wait.')},15000)
+</script>
+<!--js-->
+</body>
+</html>
