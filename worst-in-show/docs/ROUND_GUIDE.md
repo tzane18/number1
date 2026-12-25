@@ -124,6 +124,18 @@ Without a TV every phone runs the stage by itself (`src/stage/tape.ts`): the sam
 
 `node tools/twins.mjs --only=<id>` plays an event twice, once with the sound on and once without, and compares every step, also in another browser and as a special edition (`<id>:<edition>`). `node tools/phones.mjs` does the same with real phones pages.
 
+The build changes every scene that waits a little, because of a flaw in the engine that all browsers on an iPhone use: `tools/twice.mjs` tells the story, and `tools/engine.mjs` shows it on the bare engine. You never have to think of it, unless the build refuses a scene. Then it shows the beginning of the text, and it is one of these, always together with a little function that uses the same thing:
+
+- something made in the head of a loop is changed in its body (make it before the loop)
+- a little function stands in the head of a loop
+- a case of a `switch` has no braces of its own
+- it uses what a `catch` has caught
+- something is made with `var`, or a function or a class is given another value later (make it with `let`)
+- `super` stands in an arrow function
+- the head of a class waits, or a file waits outside of any function
+
+At the end the build looks at the finished program once more (`tools/doubts.mjs`) and stops if there is anything left that the engine could be wrong about.
+
 ## Grand finals
 
 A show ends with one of the finals (`final: true` on the Round), another one every time, and nobody knows which before its card comes down. It is worth about as much as all the events before it together, and it is the last thing a family remembers. So all the laws above count double, and these come on top.

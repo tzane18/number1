@@ -49,5 +49,7 @@ node tools/gallery.mjs --out=/tmp/gallery                         # picking a ch
 node tools/stars.mjs --out=/tmp/stars.png                         # all the ready made characters in one picture
 node tools/wardrobe.mjs --out=/tmp/wardrobe.png                   # all the clothes, on several kinds of people
 node tools/crowd.mjs --phones=30 --for=100 --speed=3 --chaos      # a full living room over the real relay
-npm test                                                          # the relay, which must never fail on the night, the characters and their clothes
+node tools/engine.mjs <jsc> 1 200                                 # random scenes on the bare engine of Safari, with and without the way around its flaw
+node tools/doubts.mjs dist/web/a/*.js                             # is there anything left that this engine could be wrong about? (every build asks this)
+npm test                                                          # the relay, which must never fail on the night, the names, the characters, their clothes, and the way around the flaw
 ```
