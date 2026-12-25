@@ -50,12 +50,15 @@ const written = kept('written', n => { const s = union(n, written); if (n.type =
 const waits = kept('waits', n => n.type === 'AwaitExpression' || n.type === 'YieldExpression' || (n.type === 'ForOfStatement' && n.await) || parts(n).some(k => !isFn(k) && waits(k)));
 /** every name that is made in it with `var`, by itself and not by a function inside */
 const vars = kept('vars', n => { const s = new Set(n.type === 'VariableDeclaration' && n.kind === 'var' ? n.declarations.flatMap(d => names(d.id)) : []); for (const k of parts(n)) if (!isFn(k)) for (const q of vars(k)) s.add(q); return s; });
-/** does it belong to the same object, so that `this` is still the same? */
-const same = k => !(isFn(k) && k.type !== 'ArrowFunctionExpression') && k.type !== 'ClassBody';
+/** the parts in which `this` is still the same: not in functions of its own, and of a class only in the names that are worked out */
+const around = n => parts(n).flatMap(k => (isFn(k) && k.type !== 'ArrowFunctionExpression' ? [] : k.type === 'ClassBody' ? k.body.filter(m => m.computed).map(m => m.key) : [k]));
 /** does it use `this`? */
-const mine = kept('mine', n => n.type === 'ThisExpression' || n.type === 'Super' || parts(n).some(k => same(k) && mine(k)));
+const mine = kept('mine', n => n.type === 'ThisExpression' || n.type === 'Super' || around(n).some(k => mine(k)));
 /** does an arrow function inside of it use it? */
-const lent = kept('lent', n => (n.type === 'ArrowFunctionExpression' ? mine(n) : parts(n).some(k => same(k) && lent(k))));
+const lent = kept('lent', n => (n.type === 'ArrowFunctionExpression' ? mine(n) : around(n).some(k => lent(k))));
+
+/** what is known outside of any function */
+const bare = { wait: false, brk: null, con: null, me: false, lends: false };
 
 /** The same program, in which the engine can not believe anything of a waiting function that is only true for the moment. */
 export function twice(js) {
@@ -82,7 +85,7 @@ export function twice(js) {
       // (an async generator that says `return` takes a step longer than one that just ends)
       let out = '', at = n.start; for (const k of parts(n)) { out += js.slice(at, k.start) + (k === n.body ? `{ ${doubled(n.body.body, n.body, { ...in0, lends: me }, [], n.async && n.generator ? 'break;' : 'return;', me)} }` : show(k, in0)); at = k.end; } return out + js.slice(at, n.end);
     }
-    if (n.type === 'ClassBody') return text(n, { wait: false, brk: null, con: null, me: false, lends: false });
+    if (n.type === 'ClassBody') { let out = '', at = n.start; for (const m of n.body) for (const k of parts(m)) { out += js.slice(at, k.start) + show(k, m.computed && k === m.key ? c : bare); at = k.end; } return out + js.slice(at, n.end); }
     if (n.type === 'ThisExpression') return c.me ? '__me' : js.slice(n.start, n.end);
     if (n.type === 'Super' && c.me) no('super in an arrow function of a method that waits', n);
     if ((n.type === 'ClassDeclaration' || n.type === 'ClassExpression') && waits(n)) no('the head of a class waits, wait first and make the class then', n);
@@ -110,19 +113,19 @@ export function twice(js) {
   }
   const tree = parse(js, { ecmaVersion: 'latest', sourceType: 'module' }), taken = /\b__(?:turn|kept|me|l\d+)\b/.exec(js);
   if (taken) throw new Error(`twice: ${taken[0]} is a name that only it may use`); if (waits(tree)) no('a file that waits outside of any function', tree.body.find(waits));
-  return show(tree, { wait: false, brk: null, con: null, me: false, lends: false });
+  return show(tree, bare);
 }
 
 /** Nobody can wait without one of these words. (The star takes a few files too many along, which does no harm.) */
 export const WAITS = /\b(?:async|await|yield)\b|\*\s*\w+\s*\(/;
-/** for the build: every file of ours in which somebody waits goes through it, the libraries do not */
+/** For the build of the pages: every file of ours in which somebody waits goes through it, the libraries do not. (Should one of them ever need it: it is plain JavaScript already, so `twice` is enough.) */
 export const twiceIn = (dir, tsconfigRaw, dev) => ({
   name: 'twice', setup(b) {
     const home = realpathSync(dir) + sep; // esbuild says where a file really is, even if the folder is only a link
     b.onLoad({ filter: /\.ts$/ }, async f => {
       if (!f.path.startsWith(home) || f.path.endsWith('.d.ts')) return; const ts = await readFile(f.path, 'utf8'); if (!WAITS.test(ts)) return;
       const { code } = await transform(ts, { loader: 'ts', target: 'esnext', tsconfigRaw, sourcefile: f.path, sourcemap: dev ? 'inline' : false });
-      try { return { contents: twice(code), loader: 'js', resolveDir: dirname(f.path) }; } catch (e) { e.message += ` in ${f.path} (look for the text, the lines are counted without the types)`; throw e; }
+      try { return { contents: twice(code), loader: 'js', resolveDir: dirname(f.path) }; } catch (e) { e.message += ` in ${f.path} (look for the text, the line is the one of the translated file)`; throw e; }
     });
   },
 });

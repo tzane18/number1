@@ -42,6 +42,10 @@ const small = {
   'the name of a property that is worked out': 'async function f() { let k = "a"; const g = () => { const o = { [k]: 1 }; return Object.keys(o)[0]; }; await 0; k = "b"; return g(); } done(f());',
   'the rest of a list': 'async function f() { let [a, ...r] = [1, 2, 3]; const g = () => r; await 0; r = 3; return g(); } done(f());',
   'the fields of a class': 'async function f() { let a = 1; class K { b = a; static #c = 2; } await 0; a = 2; return new K().b; } done(f());',
+  '`this` in the name of a method that is worked out': 'class Q { constructor(n) { this.n = n; } async go() { await 0; return (() => { class K { static [this.n]() {} } return Object.getOwnPropertyNames(K).includes("a"); })(); } } done(new Q("a").go());',
+  'a loop over names': 'async function f() { const l = []; for (const q of [1, 2]) { for (const k in { a: 1, b: 2 }) { const g = () => k + q; await 0; if (k === "a") continue; l.push(g()); } l.push("end"); } return l; } done(f());',
+  'a loop over names that writes to what was there before': 'async function f() { let p = ""; const g = () => p, l = []; await 0; for (p in { a: 1 }) { await 0; l.push(g()); } return l; } done(f());',
+  'a class that belongs to a block': 'async function f() { { class K { static n = 1; } const l = [() => K.n]; await 0; return l[0](); } } done(f());',
   'lines without a semicolon': 'async function f() {\n const l = [], say = a => { l.push(a); return b => l.push("called " + b) }\n const up = () => { x++ }\n say(1)\n let x = 1\n await 0\n up()\n return [l, x]\n}\ndone(f())',
 };
 test('every rule has a small program that needs it', async () => {
@@ -51,10 +55,14 @@ test('every rule has a small program that needs it', async () => {
   }
 });
 test('the independent look is not easily fooled', () => {
-  const turn = body => `async function f(all) { for (const q of all) l: for (let t = 0, k = [q]; ; t = 1) { if (t === 0) continue l; let p = k[0]; ${body} break; } }`; // a block that somebody enters twice by hand
+  const loop = body => `async function f(all) { out: for (const q of all) l: for (let t = 0, k = [q]; ; t = 1) { ${body} let p = k[0]; await 0; during(() => p); break; } }`, turn = body => `async function f(all) { for (const q of all) l: for (let t = 0, k = [q]; ; t = 1) { if (t === 0) continue l; let p = k[0]; ${body} break; } }`; // a block that somebody enters twice by hand
+  assert.deepEqual([...doubts(loop('if (t === 0) continue l;'))], []);
   assert.deepEqual([...doubts(turn('let over = false; over = false; await steps(9); during(() => over ? 0 : p); over = true;'))], []);
   for (const js of [
     turn('let over = false; if (p > 90) over = true; await steps(9); during(() => over ? 0 : p); over = true;'), turn('let best = 0; for (const s of []) best = s; await steps(9); during(() => best + p); best = 9;'), turn('let over = false; p > 90 && (over = true); await steps(9); during(() => over ? 0 : p); over = true;'), turn('let over = false; over ||= p > 90; await steps(9); during(() => over ? 0 : p); over = true;'),
+    turn('let over = false; p > 90 ? (over = true) : 0; await steps(9); during(() => over ? 0 : p); over = true;'), turn('let over = false; try { p.x.y; over = false; } catch {} await steps(9); during(() => over ? 0 : p); over = true;'), turn('let n = 0; await steps(9); during(() => n + p); n++;'), turn('let n = 0; const up = () => { n++; }; await steps(9); during(() => n + p);'),
+    turn('let a = 1; await steps(9); during(() => a + p); [a] = [2];'), turn('let a = 1; await steps(9); during(() => a + p); for (a of [2]);'), loop('if (t === 0) {}'), loop('if (t === 0) continue out;'), loop('await steps(9); if (t === 0) continue l;'),
+    'async function f(x) { switch (x) { case 1: let a = 1; during(() => a); await steps(9); a = 2; } }', 'async function f() { try { h(); } catch (e) { await steps(9); during(() => e); } }', 'class Q { async go() { await steps(9); loop(() => { class K { static [this.n]() {} } }); } }',
     turn('let over = false; await steps(9); over = false; during(() => over ? 0 : p); over = true;'), 'async function f(p) { const a = p * 10; class K { [(await steps(9), "k")]() {} } during(() => a); }', 'async function f() { let a = 1; g(() => a); class K extends (await steps(9), Object) {} }',
     'async function f() { const K = class Me extends (await steps(9), Object) { static who() { return Me.n; } }; }', 'async function f() { class K { #a = 1; [(await steps(9), "k")]() { return this.#a; } } }', 'for (const p of [1, 2]) { let over = false; await steps(9); during(() => over ? 0 : p); over = true; } export {};',
     'async function f() { var over = false; await steps(9); during(() => over); over = true; }', 'async function f() { if (g()) { var over = false; } await steps(9); during(() => over); over = true; }', 'class Q extends P { async go() { await steps(9); loop(() => super.who()); } }', 'async function f() { function g() {} during(() => g()); await steps(9); g = null; }',
@@ -68,6 +76,8 @@ test('what it can not do it refuses, loudly', () => {
   assert.throws(() => twice('async function f() { var a = 1; g(() => a); await 0; a = 2; }'), /made with var/);
   assert.throws(() => twice('async function f() { if (g()) { for (var i = 0; i < 3; i++) g(() => i); } await 0; }'), /made with var/);
   assert.throws(() => twice('async function f() { function a() {} g(() => a()); await 0; a = null; }'), /given another value later/);
+  assert.throws(() => twice('async function f() { class K {} g(() => K); await 0; K = null; }'), /given another value later/);
+  assert.throws(() => twice('async function f() { __l2: for (const q of [1, 2]) { g(() => q); await 0; } }'), /__l2 is a name that only it may use/);
   assert.throws(() => twice('class A extends B { async f() { g(() => super.h()); await 0; } }'), /super in an arrow function/);
   assert.throws(() => twice('async function f() { const K = class Me extends (await 0, Object) { static who() { return Me; } }; }'), /head of a class/);
   assert.throws(() => twice('async function f() { class K { static [(await 0, "a")]() { return K; } } }'), /head of a class/);

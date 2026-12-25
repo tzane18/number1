@@ -48,7 +48,8 @@ export function doubts(js) {
   for (const w of words) { let s = w.s; while (s && !s.made.has(w.name)) s = s.up; if (!s) continue; const m = s.made.get(w.name); if (w.fn !== s.fn) m.lent = true; if (w.write) m.writes.push(w); }
 
   // where does it wait, where does it call something: not counting the functions inside. (Of a class only the head belongs to the function around it)
-  const first = (n, is) => { let at = Infinity; (function look(q) { if (q !== n && isFn(q)) return; if (is(q)) at = Math.min(at, q.start); (q.type === 'ClassBody' ? q.body.filter(m => m.computed).map(m => m.key) : kids(q)).forEach(look); })(n); return at; };
+  const own = q => (q.type === 'ClassBody' ? q.body.filter(m => m.computed).map(m => m.key) : kids(q));
+  const first = (n, is) => { let at = Infinity; (function look(q) { if (q !== n && isFn(q)) return; if (is(q)) at = Math.min(at, q.start); own(q).forEach(look); })(n); return at; };
   const waits = q => q.type === 'AwaitExpression' || q.type === 'YieldExpression' || (q.type === 'ForOfStatement' && q.await), calls = q => q.type === 'CallExpression' || q.type === 'NewExpression' || q.type === 'TaggedTemplateExpression';
   // the blocks that are entered twice:  l: for (let t = 0; ; t = 1) { if (t === 0) continue l; … }   (functions of the block may already stand before the `if`)
   const twice = new Set(); (function look(n) {
@@ -73,7 +74,7 @@ export function doubts(js) {
   const top = first(tree, waits); if (top < Infinity) out.push('the program itself waits, outside of any function, ' + line(top));
   // `this` of a waiting method, lent to a little function
   (function look(n) {
-    if (isFn(n) && n.type !== 'ArrowFunctionExpression' && (n.async || n.generator) && first(n.body, waits) < Infinity) (function mine(q, lent) { if (q.type === 'ThisExpression' || q.type === 'Super') { if (lent) out.push('`this` is lent to a little function, ' + line(q.start)); return; } if ((isFn(q) && q.type !== 'ArrowFunctionExpression') || q.type === 'ClassBody') return; kids(q).forEach(k => mine(k, lent || q.type === 'ArrowFunctionExpression')); })(n.body, false);
+    if (isFn(n) && n.type !== 'ArrowFunctionExpression' && (n.async || n.generator) && first(n.body, waits) < Infinity) (function mine(q, lent) { if (q.type === 'ThisExpression' || q.type === 'Super') { if (lent) out.push('`this` is lent to a little function, ' + line(q.start)); return; } if (isFn(q) && q.type !== 'ArrowFunctionExpression') return; own(q).forEach(k => mine(k, lent || q.type === 'ArrowFunctionExpression')); })(n.body, false);
     kids(n).forEach(look);
   })(tree);
   return Object.assign(out, { seen });

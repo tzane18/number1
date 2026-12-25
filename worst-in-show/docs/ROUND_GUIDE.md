@@ -73,7 +73,7 @@ Files register themselves by existing. **Never edit shared files** (game, world,
 
 ```bash
 cd /home/user/number1/worst-in-show
-export WIS_ROUNDS=<id> WIS_OUT=/tmp/claude-0/s/849879541069/scratchpad/out-<id>     # your own private build
+export WIS_ROUNDS=<id> WIS_OUT=/tmp/out-<id>     # your own private build
 node tools/build.mjs --dev                                                              # 2 seconds
 node tools/see.mjs --only=<id> --bots=10 --for=75 --every=2 --draft --out=$WIS_OUT/pics # plays it with robots, takes pictures
 node tools/see.mjs --only=<id> --bots=30 --nopics --speed=5 --for=30 --seed=3 --out=$WIS_OUT/fast   # quick logic check, prints the result
@@ -124,7 +124,7 @@ Without a TV every phone runs the stage by itself (`src/stage/tape.ts`): the sam
 
 `node tools/twins.mjs --only=<id>` plays an event twice, once with the sound on and once without, and compares every step, also in another browser and as a special edition (`<id>:<edition>`). `node tools/phones.mjs` does the same with real phones pages.
 
-The build changes every scene that waits a little, because of a flaw in the engine that all browsers on an iPhone use: `tools/twice.mjs` tells the story, and `tools/engine.mjs` shows it on the bare engine. You never have to think of it, unless the build refuses a scene. Then it shows the beginning of the text, and it is one of these, always together with a little function that uses the same thing:
+The build changes every scene that waits a little, because of a flaw in the engine that all browsers on an iPhone use: `tools/twice.mjs` tells the story, and `tools/engine.mjs` shows it on the bare engine. You never have to think of it, unless the build refuses a scene. Then it shows the beginning of the text, and it is one of these, nearly always together with a little function that uses the same thing:
 
 - something made in the head of a loop is changed in its body (make it before the loop)
 - a little function stands in the head of a loop
@@ -134,7 +134,7 @@ The build changes every scene that waits a little, because of a flaw in the engi
 - `super` stands in an arrow function
 - the head of a class waits, or a file waits outside of any function
 
-At the end the build looks at the finished program once more (`tools/doubts.mjs`) and stops if there is anything left that the engine could be wrong about.
+At the end the build looks at the finished program once more (`tools/doubts.mjs`) and stops if there is anything left that the engine could be wrong about. Two shapes are known that show up only there: a class with `#private` fields inside of a waiting function, in everything but the TV page, because old phones get it in another form (make it outside), and a library that waits by itself (let `twiceIn` take that file as well).
 
 ## Grand finals
 

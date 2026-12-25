@@ -60,7 +60,7 @@ if (want('web')) {
   const old = ['es2019', 'safari12', 'chrome70', 'firefox68'], stamp = await audioStamp(), all = await Promise.all([page('phone', old), page('stage', ['es2022', 'safari15.4', 'chrome100']), page('solo', old), page('phones', old)]);
   const res = { metafile: { outputs: Object.assign({}, ...all.map(r => r.metafile.outputs)) } };
   const files = Object.entries(res.metafile.outputs);
-  for (const f of await readdir(join(web, 'a'))) if (f.endsWith('.js')) { const left = doubts(await readFile(join(web, 'a', f), 'utf8')); if (left.length) { left.slice(0, 9).forEach(q => console.error('  ' + q.slice(0, 200))); throw new Error(`${f} has ${left.length} places that the engine of Safari could be wrong about, see tools/twice.mjs`); } }
+  for (const f of await readdir(join(web, 'a'))) if (f.endsWith('.js')) { const left = doubts(await readFile(join(web, 'a', f), 'utf8')); if (left.length) { left.slice(0, 9).forEach(q => console.error('  ' + q.slice(0, 200))); throw new Error(`${f} has ${left.length} places that the engine of Safari could be wrong about, see tools/twice.mjs. (With --dev the names are still in there.)`); } }
   const find = (name, ext) => { const f = files.find(([p, o]) => o.entryPoint?.endsWith(name) || (p.endsWith(ext) && p.includes('/' + name.split('/').at(-2) + '-') && ext === '.css')); return f && '/a/' + f[0].split('/').at(-1); };
   const js = { phone: find('src/phone/main.ts', '.js'), stage: find('src/stage/main.ts', '.js'), solo: find('src/solo/main.ts', '.js'), phones: find('src/phones/main.ts', '.js') };
   // on the TV page the shared dice have to be on the table before anything else reaches for them, so this goes straight into the page
